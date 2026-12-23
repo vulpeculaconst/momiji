@@ -391,6 +391,8 @@ type LexiconEntrySummary struct {
 // ItemOverlaySummary summarizes deck-item overlay state for compact list/grid display.
 type ItemOverlaySummary struct {
 	HasOverlay           bool
+	EffectiveDisplayName string
+	EffectiveMeanings    []string
 	ReadingSelectionMode entryoverlay.SelectionMode
 	ActiveReadingCount   int
 	TotalReadingCount    int

@@ -381,6 +381,8 @@ type CollectionContentOverlayDTO struct {
 // CollectionItemOverlaySummaryDTO summarizes a collection item's deck overlay state.
 type CollectionItemOverlaySummaryDTO struct {
 	HasOverlay           bool                         `json:"hasOverlay" doc:"Whether the item carries any non-default deck overlay customizations"`
+	EffectiveDisplayName string                       `json:"effectiveDisplayName,omitempty" doc:"Primary deck-resolved meaning or gloss after applying the deck overlay"`
+	EffectiveMeanings    []string                     `json:"effectiveMeanings" nullable:"false" doc:"Concise deck-resolved active meanings or glosses for display"`
 	ReadingSelectionMode string                       `json:"readingSelectionMode" enum:"all_except_hidden,selected_only" doc:"How canonical readings are selected"`
 	ActiveReadingCount   int                          `json:"activeReadingCount" doc:"Number of active readings after applying the deck overlay"`
 	TotalReadingCount    int                          `json:"totalReadingCount" doc:"Total non-nanori canonical readings plus active nanori and custom readings"`
@@ -1277,6 +1279,10 @@ func toCollectionItemDTO(it CollectionItem) CollectionItemDTO {
 	if rMode == "" {
 		rMode = entryoverlay.SelectionAllExceptHidden
 	}
+	effectiveMeanings := it.OverlaySummary.EffectiveMeanings
+	if effectiveMeanings == nil {
+		effectiveMeanings = make([]string, 0)
+	}
 	return CollectionItemDTO{
 		Entry:         toCollectionEntrySummaryDTO(it.Entry),
 		ParentEntryID: it.ParentEntryID,
@@ -1285,6 +1291,8 @@ func toCollectionItemDTO(it CollectionItem) CollectionItemDTO {
 		Position:      it.Position,
 		OverlaySummary: CollectionItemOverlaySummaryDTO{
 			HasOverlay:           it.OverlaySummary.HasOverlay,
+			EffectiveDisplayName: it.OverlaySummary.EffectiveDisplayName,
+			EffectiveMeanings:    effectiveMeanings,
 			ReadingSelectionMode: string(rMode),
 			ActiveReadingCount:   it.OverlaySummary.ActiveReadingCount,
 			TotalReadingCount:    it.OverlaySummary.TotalReadingCount,

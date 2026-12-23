@@ -1914,6 +1914,10 @@ export interface components {
             activeReadings: components["schemas"]["EffectiveReadingDTO"][];
             /** @description Overlay-added custom readings */
             customReadings: components["schemas"]["CollectionCustomReadingDTO"][];
+            /** @description Primary deck-resolved meaning or gloss after applying the deck overlay */
+            effectiveDisplayName?: string;
+            /** @description Concise deck-resolved active meanings or glosses for display */
+            effectiveMeanings: string[];
             /** @description Whether the item has a deck meaning or reading mnemonic */
             hasMnemonic: boolean;
             /** @description Whether the item has a deck note */

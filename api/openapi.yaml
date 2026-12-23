@@ -1111,6 +1111,14 @@ components:
           items:
             $ref: "#/components/schemas/CollectionCustomReadingDTO"
           type: array
+        effectiveDisplayName:
+          description: Primary deck-resolved meaning or gloss after applying the deck overlay
+          type: string
+        effectiveMeanings:
+          description: Concise deck-resolved active meanings or glosses for display
+          items:
+            type: string
+          type: array
         hasMnemonic:
           description: Whether the item has a deck meaning or reading mnemonic
           type: boolean
@@ -1132,6 +1140,7 @@ components:
           type: integer
       required:
         - hasOverlay
+        - effectiveMeanings
         - readingSelectionMode
         - activeReadingCount
         - totalReadingCount

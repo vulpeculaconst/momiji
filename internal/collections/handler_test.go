@@ -1032,3 +1032,113 @@ func TestHTTPRadicalCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
 	_ = json.Unmarshal(effSunRec.Body.Bytes(), &effSun)
 	assertSingleMeaning("GET /effective?locale=de sun fallback", effSun.Entry.Meanings, "sun")
 }
+
+func TestCollectionItemOverlaySummaryEffectiveMeaningsHTTP(t *testing.T) {
+	srv, fx := newHTTPTestEnv(t, nil)
+	ctx := t.Context()
+
+	kID, kPub := seedKanji(t, fx.database, "刀", "sword", nil)
+	if _, err := fx.database.WriteQueries().InsertKanjiMeaning(ctx, sqlcgen.InsertKanjiMeaningParams{
+		KanjiID: kID, Locale: "de", Meaning: "Messer", IsPrimary: 1, SortOrder: 0,
+	}); err != nil {
+		t.Fatalf("InsertKanjiMeaning(de Messer): %v", err)
+	}
+	_, kHiddenPub := seedKanji(t, fx.database, "無", "nothing", nil)
+
+	deckRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections",
+		`{"title":"Effective Summary HTTP","settings":{"enabledLocales":["en","de"],"primaryLocale":"en"}}`, "owner-tok", "")
+	if deckRec.Code != http.StatusCreated {
+		t.Fatalf("POST /collections = %d %s", deckRec.Code, deckRec.Body.String())
+	}
+	var deck collections.CollectionDetailDTO
+	_ = json.Unmarshal(deckRec.Body.Bytes(), &deck)
+
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/items",
+		fmt.Sprintf(`{"entries":[{"entryId":%q},{"entryId":%q}],"includeComponents":"none"}`, kPub, kHiddenPub),
+		"owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("POST /items = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Hide canonical DE meaning "Messer" and add synonym "Schwert".
+	if rec := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+deck.ID+"/items/"+kPub+"/overlay", `{
+		"translations": {
+			"de": {
+				"meaningSelectionMode": "selected_only",
+				"meaningRules": [],
+				"synonyms": ["Schwert"]
+			}
+		}
+	}`, "owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("PUT /overlay kPub = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Hide all EN meanings with no synonym to assert effectiveMeanings is [] (not null).
+	if rec := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+deck.ID+"/items/"+kHiddenPub+"/overlay", `{
+		"translations": {
+			"en": {
+				"meaningSelectionMode": "selected_only",
+				"meaningRules": [],
+				"synonyms": []
+			}
+		}
+	}`, "owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("PUT /overlay kHiddenPub = %d %s", rec.Code, rec.Body.String())
+	}
+
+	listDeRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items?locale=de", "", "owner-tok", "")
+	if listDeRec.Code != http.StatusOK {
+		t.Fatalf("GET /items?locale=de = %d %s", listDeRec.Code, listDeRec.Body.String())
+	}
+
+	var rawList struct {
+		Items []struct {
+			Entry struct {
+				ID          string `json:"id"`
+				DisplayName string `json:"displayName"`
+			} `json:"entry"`
+			OverlaySummary map[string]any `json:"overlaySummary"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(listDeRec.Body.Bytes(), &rawList); err != nil {
+		t.Fatalf("unmarshal raw list: %v", err)
+	}
+	if len(rawList.Items) != 2 {
+		t.Fatalf("items len = %d, want 2", len(rawList.Items))
+	}
+
+	// First item (刀): canonical entry.displayName is "Messer", overlaySummary has Schwert.
+	kItem := rawList.Items[0]
+	if kItem.Entry.DisplayName != "Messer" {
+		t.Fatalf("entry.displayName = %q, want Messer", kItem.Entry.DisplayName)
+	}
+	if got, _ := kItem.OverlaySummary["effectiveDisplayName"].(string); got != "Schwert" {
+		t.Fatalf("effectiveDisplayName = %v, want Schwert", kItem.OverlaySummary["effectiveDisplayName"])
+	}
+	emRaw, ok := kItem.OverlaySummary["effectiveMeanings"].([]any)
+	if !ok || len(emRaw) != 1 || emRaw[0] != "Schwert" {
+		t.Fatalf("effectiveMeanings = %#v, want [\"Schwert\"]", kItem.OverlaySummary["effectiveMeanings"])
+	}
+
+	// Second item (無): effectiveMeanings must be non-null empty array [] in JSON.
+	listEnRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items?locale=en", "", "owner-tok", "")
+	if listEnRec.Code != http.StatusOK {
+		t.Fatalf("GET /items?locale=en = %d %s", listEnRec.Code, listEnRec.Body.String())
+	}
+	var rawListEn struct {
+		Items []struct {
+			OverlaySummary map[string]any `json:"overlaySummary"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(listEnRec.Body.Bytes(), &rawListEn); err != nil {
+		t.Fatalf("unmarshal raw list en: %v", err)
+	}
+	hiddenSum := rawListEn.Items[1].OverlaySummary
+	hiddenRaw, ok := hiddenSum["effectiveMeanings"]
+	if !ok {
+		t.Fatalf("effectiveMeanings key missing from JSON: %#v", hiddenSum)
+	}
+	hiddenArr, ok := hiddenRaw.([]any)
+	if !ok || len(hiddenArr) != 0 {
+		t.Fatalf("effectiveMeanings = %#v, want non-null empty array []", hiddenRaw)
+	}
+}

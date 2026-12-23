@@ -90,7 +90,7 @@ func (s *Service) ListItems(ctx context.Context, actor authz.Principal, collecti
 		rows = rows[:normFilter.limit]
 	}
 
-	items, err := hydrateCollectionItemRows(ctx, rq, res.target.ID, rows, effectiveLocale, res.effective.EnabledLocales)
+	items, err := hydrateCollectionItemRows(ctx, rq, res.target.ID, rows, effectiveLocale, res.effective.PrimaryLocale, res.effective.EnabledLocales)
 	if err != nil {
 		return ListItemsResult{}, err
 	}
@@ -1336,7 +1336,7 @@ func (s *Service) MoveItem(ctx context.Context, actor authz.Principal, collectio
 		}
 
 		effectiveLoc := entryoverlay.ResolveActiveDeckLocale(loc, targetRes.effective.EnabledLocales, targetRes.effective.PrimaryLocale)
-		moved, err = loadCollectionItemByEntry(ctx, q, targetRes.target.ID, entryRow, effectiveLoc, targetRes.effective.EnabledLocales)
+		moved, err = loadCollectionItemByEntry(ctx, q, targetRes.target.ID, entryRow, effectiveLoc, targetRes.effective.PrimaryLocale, targetRes.effective.EnabledLocales)
 		return err
 	})
 	if err != nil {
@@ -1616,7 +1616,7 @@ func (s *Service) PatchItem(ctx context.Context, actor authz.Principal, collecti
 		}
 
 		effectiveLoc := entryoverlay.ResolveActiveDeckLocale(loc, res.effective.EnabledLocales, res.effective.PrimaryLocale)
-		out, err = loadCollectionItemByEntry(ctx, q, res.target.ID, entryRow, effectiveLoc, res.effective.EnabledLocales)
+		out, err = loadCollectionItemByEntry(ctx, q, res.target.ID, entryRow, effectiveLoc, res.effective.PrimaryLocale, res.effective.EnabledLocales)
 		return err
 	})
 	if err != nil {
@@ -2407,6 +2407,7 @@ func hydrateCollectionItemRows(
 	collectionID int64,
 	rows []sqlcgen.ListCollectionItemsRow,
 	locale string,
+	primaryLocale string,
 	enabledLocales []string,
 ) ([]CollectionItem, error) {
 	if len(rows) == 0 {
@@ -2429,24 +2430,44 @@ func hydrateCollectionItemRows(
 		}
 	}
 
-	meaningsByID, readingsByID, err := loadKanjiMeaningsAndReadingsByID(ctx, q, kanjiIDs, locale)
+	meaningsByID, kanjiCanonicalMeaningsByID, readingsByID, err := loadKanjiMeaningsAndReadingsByID(ctx, q, kanjiIDs, locale)
 	if err != nil {
 		return nil, err
 	}
-	radicalMeaningsByID, err := loadRadicalMeaningsByID(ctx, q, radicalIDs, locale)
+	radicalMeaningsByID, radicalCanonicalMeaningsByID, err := loadRadicalMeaningsByID(ctx, q, radicalIDs, locale)
 	if err != nil {
 		return nil, err
 	}
-	vocabMetaByID, vocabReadingsByID, vocabKanjiIDsByID, err := loadVocabOverlayDataByID(ctx, q, vocabIDs, locale)
+	vocabMetaByID, vocabCanonicalMeaningsByID, vocabReadingsByID, vocabKanjiIDsByID, err := loadVocabOverlayDataByID(ctx, q, vocabIDs, locale)
 	if err != nil {
 		return nil, err
 	}
 
 	rrByID := make(map[int64][]entryoverlay.ReadingKey, len(rows))
 	crByID := make(map[int64][]entryoverlay.CustomReading, len(rows))
+	trOverlayByID := make(map[int64]map[string]entryoverlay.DeckLocaleOverlay, len(rows))
 	enabledSet := make(map[string]bool, len(enabledLocales))
 	for _, loc := range enabledLocales {
 		enabledSet[loc] = true
+	}
+	includeLocale := func(loc string) bool {
+		return len(enabledSet) == 0 || enabledSet[loc]
+	}
+	getOrInitTr := func(entryID int64, loc string) entryoverlay.DeckLocaleOverlay {
+		byLoc := trOverlayByID[entryID]
+		if byLoc == nil {
+			byLoc = make(map[string]entryoverlay.DeckLocaleOverlay, 2)
+			trOverlayByID[entryID] = byLoc
+		}
+		tr, ok := byLoc[loc]
+		if !ok {
+			tr = entryoverlay.DeckLocaleOverlay{
+				MeaningSelectionMode: entryoverlay.SelectionAllExceptHidden,
+				MeaningRules:         make([]string, 0),
+				Synonyms:             make([]string, 0),
+			}
+		}
+		return tr
 	}
 	hasEnabledTrOverlay := make(map[int64]bool, len(rows))
 	hasEnabledMnemonic := make(map[int64]bool, len(rows))
@@ -2491,9 +2512,14 @@ func hydrateCollectionItemRows(
 			return nil, fmt.Errorf("collections: batch list item overlay translations: %w", err)
 		}
 		for _, tr := range trRows {
-			if len(enabledSet) > 0 && !enabledSet[tr.Locale] {
+			if !includeLocale(tr.Locale) {
 				continue
 			}
+			locTr := getOrInitTr(tr.EntryID, tr.Locale)
+			locTr.MeaningSelectionMode = entryoverlay.SelectionMode(tr.MeaningSelectionMode)
+			locTr.MeaningMnemonic = tr.MeaningMnemonic
+			locTr.ReadingMnemonic = tr.ReadingMnemonic
+			trOverlayByID[tr.EntryID][tr.Locale] = locTr
 			if tr.MeaningMnemonic != "" || tr.ReadingMnemonic != "" {
 				hasEnabledMnemonic[tr.EntryID] = true
 				hasEnabledTrOverlay[tr.EntryID] = true
@@ -2502,6 +2528,38 @@ func hydrateCollectionItemRows(
 				hasEnabledTrOverlay[tr.EntryID] = true
 			}
 		}
+
+		mrRows, err := q.ListCollectionItemOverlayMeaningRulesByEntryIDs(ctx, sqlcgen.ListCollectionItemOverlayMeaningRulesByEntryIDsParams{
+			CollectionID: collectionID,
+			EntryIds:     chunk,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("collections: batch list item overlay meaning rules: %w", err)
+		}
+		for _, mr := range mrRows {
+			if !includeLocale(mr.Locale) {
+				continue
+			}
+			locTr := getOrInitTr(mr.EntryID, mr.Locale)
+			locTr.MeaningRules = append(locTr.MeaningRules, mr.MeaningNorm)
+			trOverlayByID[mr.EntryID][mr.Locale] = locTr
+		}
+
+		synRows, err := q.ListCollectionItemOverlaySynonymsByEntryIDs(ctx, sqlcgen.ListCollectionItemOverlaySynonymsByEntryIDsParams{
+			CollectionID: collectionID,
+			EntryIds:     chunk,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("collections: batch list item overlay synonyms: %w", err)
+		}
+		for _, syn := range synRows {
+			if !includeLocale(syn.Locale) {
+				continue
+			}
+			locTr := getOrInitTr(syn.EntryID, syn.Locale)
+			locTr.Synonyms = append(locTr.Synonyms, syn.Synonym)
+			trOverlayByID[syn.EntryID][syn.Locale] = locTr
+		}
 	}
 
 	items := make([]CollectionItem, 0, len(rows))
@@ -2509,10 +2567,18 @@ func hydrateCollectionItemRows(
 		kind := EntryKind(r.EntryKind)
 		var entry LexiconEntrySummary
 		var activeReadingCount, totalReadingCount int
+		var effectiveDisplayName string
+		var effectiveMeanings []string
 		activeReadings := make([]entryoverlay.EffectiveReading, 0)
 		customReadings := crByID[r.EntryID]
 		if customReadings == nil {
 			customReadings = make([]entryoverlay.CustomReading, 0)
+		}
+		deckOverlay := entryoverlay.DeckOverlay{
+			ReadingSelectionMode: entryoverlay.SelectionMode(r.ReadingSelectionMode),
+			ReadingRules:         rrByID[r.EntryID],
+			CustomReadings:       customReadings,
+			Translations:         trOverlayByID[r.EntryID],
 		}
 
 		switch kind {
@@ -2554,6 +2620,14 @@ func hydrateCollectionItemRows(
 				KangxiNumber: nullIntPtr(r.RadicalKangxiNumber),
 				Positions:    positions,
 			}
+			effectiveDisplayName, effectiveMeanings = resolveDeckMeaningSummary(
+				entryoverlay.EntryKindRadical,
+				radicalCanonicalMeaningsByID[r.EntryID],
+				&deckOverlay,
+				locale,
+				primaryLocale,
+				enabledLocales,
+			)
 
 		case EntryKindVocab:
 			meta := vocabMetaByID[r.EntryID]
@@ -2598,12 +2672,15 @@ func hydrateCollectionItemRows(
 					KanjiIDs:       kanjiIDs,
 				},
 			}
-			deckOverlay := entryoverlay.DeckOverlay{
-				ReadingSelectionMode: entryoverlay.SelectionMode(r.ReadingSelectionMode),
-				ReadingRules:         rrByID[r.EntryID],
-				CustomReadings:       customReadings,
-			}
 			activeReadings, activeReadingCount, totalReadingCount = resolveDeckReadingSummary(entryoverlay.EntryKindVocab, readings, &deckOverlay)
+			effectiveDisplayName, effectiveMeanings = resolveDeckMeaningSummary(
+				entryoverlay.EntryKindVocab,
+				vocabCanonicalMeaningsByID[r.EntryID],
+				&deckOverlay,
+				locale,
+				primaryLocale,
+				enabledLocales,
+			)
 
 		default:
 			displayName := r.KanjiPrimaryMeaning
@@ -2635,13 +2712,15 @@ func hydrateCollectionItemRows(
 				Readings:    readings,
 				Positions:   make([]string, 0),
 			}
-
-			deckOverlay := entryoverlay.DeckOverlay{
-				ReadingSelectionMode: entryoverlay.SelectionMode(r.ReadingSelectionMode),
-				ReadingRules:         rrByID[r.EntryID],
-				CustomReadings:       customReadings,
-			}
 			activeReadings, activeReadingCount, totalReadingCount = resolveDeckReadingSummary(entryoverlay.EntryKindKanji, readings, &deckOverlay)
+			effectiveDisplayName, effectiveMeanings = resolveDeckMeaningSummary(
+				entryoverlay.EntryKindKanji,
+				kanjiCanonicalMeaningsByID[r.EntryID],
+				&deckOverlay,
+				locale,
+				primaryLocale,
+				enabledLocales,
+			)
 		}
 
 		hasNote := r.HasNote != 0
@@ -2663,6 +2742,8 @@ func hydrateCollectionItemRows(
 			Position:      int(r.SortOrder),
 			OverlaySummary: ItemOverlaySummary{
 				HasOverlay:           hasOverlay,
+				EffectiveDisplayName: effectiveDisplayName,
+				EffectiveMeanings:    effectiveMeanings,
 				ReadingSelectionMode: entryoverlay.SelectionMode(r.ReadingSelectionMode),
 				ActiveReadingCount:   activeReadingCount,
 				TotalReadingCount:    totalReadingCount,
@@ -2685,6 +2766,7 @@ func loadCollectionItemByEntry(
 	collectionID int64,
 	entryRow sqlcgen.LexiconEntry,
 	locale string,
+	primaryLocale string,
 	enabledLocales []string,
 ) (CollectionItem, error) {
 	itemRow, err := q.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
@@ -2693,7 +2775,7 @@ func loadCollectionItemByEntry(
 	if err != nil {
 		return CollectionItem{}, fmt.Errorf("collections: reload collection item: %w", err)
 	}
-	summaries, err := loadLexiconSummariesByID(ctx, q, []int64{entryRow.ID}, locale)
+	summaries, canonicalMeaningsByID, err := loadLexiconSummariesAndCanonicalMeaningsByID(ctx, q, []int64{entryRow.ID}, locale)
 	if err != nil {
 		return CollectionItem{}, err
 	}
@@ -2709,6 +2791,14 @@ func loadCollectionItemByEntry(
 	if summary.Kind == EntryKindKanji || summary.Kind == EntryKindVocab {
 		activeReadings, activeReadingCount, totalReadingCount = resolveDeckReadingSummary(entryoverlay.EntryKind(summary.Kind), summary.Readings, &deckOverlay)
 	}
+	effectiveDisplayName, effectiveMeanings := resolveDeckMeaningSummary(
+		entryoverlay.EntryKind(summary.Kind),
+		canonicalMeaningsByID[entryRow.ID],
+		&deckOverlay,
+		locale,
+		primaryLocale,
+		enabledLocales,
+	)
 
 	parentEntryID, err := lookupParentEntryPublicID(ctx, q, itemRow.ParentEntryID)
 	if err != nil {
@@ -2723,6 +2813,8 @@ func loadCollectionItemByEntry(
 		Position:      int(itemRow.SortOrder),
 		OverlaySummary: ItemOverlaySummary{
 			HasOverlay:           !deckOverlay.IsEmpty(enabledLocales...),
+			EffectiveDisplayName: effectiveDisplayName,
+			EffectiveMeanings:    effectiveMeanings,
 			ReadingSelectionMode: entryoverlay.SelectionMode(itemRow.ReadingSelectionMode),
 			ActiveReadingCount:   activeReadingCount,
 			TotalReadingCount:    totalReadingCount,
@@ -2734,6 +2826,26 @@ func loadCollectionItemByEntry(
 		CreatedAt: time.Unix(itemRow.CreatedAt, 0).UTC(),
 		UpdatedAt: time.Unix(itemRow.UpdatedAt, 0).UTC(),
 	}, nil
+}
+
+const maxEffectiveDisplayMeanings = 4
+
+func resolveDeckMeaningSummary(
+	kind entryoverlay.EntryKind,
+	canonicalMeanings []entryoverlay.CanonicalMeaning,
+	deckOverlay *entryoverlay.DeckOverlay,
+	locale, primaryLocale string,
+	enabledLocales []string,
+) (string, []string) {
+	resolved := entryoverlay.ResolveDeck(
+		entryoverlay.CanonicalEntry{Kind: kind, Meanings: canonicalMeanings},
+		deckOverlay,
+		locale,
+		primaryLocale,
+		enabledLocales,
+	)
+	return entryoverlay.PrimaryDisplayMeaning(resolved.Meanings),
+		entryoverlay.ConciseDisplayMeanings(kind, resolved.Meanings, maxEffectiveDisplayMeanings)
 }
 
 func resolveDeckReadingSummary(
@@ -3058,14 +3170,24 @@ func loadCanonicalEntryForOverlay(ctx context.Context, q *sqlcgen.Queries, entry
 }
 
 func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs []int64, locale string) (map[int64]LexiconEntrySummary, error) {
+	summaries, _, err := loadLexiconSummariesAndCanonicalMeaningsByID(ctx, q, entryIDs, locale)
+	return summaries, err
+}
+
+func loadLexiconSummariesAndCanonicalMeaningsByID(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	entryIDs []int64,
+	locale string,
+) (map[int64]LexiconEntrySummary, map[int64][]entryoverlay.CanonicalMeaning, error) {
 	if len(entryIDs) == 0 {
-		return make(map[int64]LexiconEntrySummary), nil
+		return make(map[int64]LexiconEntrySummary), make(map[int64][]entryoverlay.CanonicalMeaning), nil
 	}
 	var rows []sqlcgen.ListLexiconEntrySummariesByIDsRow
 	for chunk := range slices.Chunk(entryIDs, sqlChunkSize) {
 		cRows, err := q.ListLexiconEntrySummariesByIDs(ctx, chunk)
 		if err != nil {
-			return nil, fmt.Errorf("collections: batch list lexicon summaries: %w", err)
+			return nil, nil, fmt.Errorf("collections: batch list lexicon summaries: %w", err)
 		}
 		rows = append(rows, cRows...)
 	}
@@ -3084,24 +3206,24 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 		}
 	}
 
-	meaningsByID, readingsByID, err := loadKanjiMeaningsAndReadingsByID(ctx, q, kanjiIDs, locale)
+	meaningsByID, kanjiCanonicalByID, readingsByID, err := loadKanjiMeaningsAndReadingsByID(ctx, q, kanjiIDs, locale)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	radicalMeaningsByID, err := loadRadicalMeaningsByID(ctx, q, radicalIDs, locale)
+	radicalMeaningsByID, radicalCanonicalByID, err := loadRadicalMeaningsByID(ctx, q, radicalIDs, locale)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	vocabMetaByID, vocabReadingsByID, vocabKanjiIDsByID, err := loadVocabOverlayDataByID(ctx, q, vocabIDs, locale)
+	vocabMetaByID, vocabCanonicalByID, vocabReadingsByID, vocabKanjiIDsByID, err := loadVocabOverlayDataByID(ctx, q, vocabIDs, locale)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	positionsByID := make(map[int64][]string, len(radicalIDs))
 	for chunk := range slices.Chunk(radicalIDs, sqlChunkSize) {
 		posRows, err := q.ListRadicalPositionsByIDs(ctx, chunk)
 		if err != nil {
-			return nil, fmt.Errorf("collections: batch list radical positions: %w", err)
+			return nil, nil, fmt.Errorf("collections: batch list radical positions: %w", err)
 		}
 		for _, pr := range posRows {
 			positionsByID[pr.RadicalID] = append(positionsByID[pr.RadicalID], pr.Position)
@@ -3109,10 +3231,12 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 	}
 
 	out := make(map[int64]LexiconEntrySummary, len(rows))
+	canonicalByID := make(map[int64][]entryoverlay.CanonicalMeaning, len(rows))
 	for _, r := range rows {
 		kind := EntryKind(r.Kind)
 		switch kind {
 		case EntryKindRadical:
+			canonicalByID[r.ID] = radicalCanonicalByID[r.ID]
 			fallback := r.RadicalSlug.String
 			if fallback == "" {
 				fallback = r.RadicalCharacter.String
@@ -3149,6 +3273,7 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 			}
 
 		case EntryKindVocab:
+			canonicalByID[r.ID] = vocabCanonicalByID[r.ID]
 			meta := vocabMetaByID[r.ID]
 			displayForm := r.VocabDisplayForm.String
 			deGloss := sql.NullString{String: r.VocabPrimaryGlossDe, Valid: r.VocabPrimaryGlossDe != ""}
@@ -3192,6 +3317,7 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 			}
 
 		default:
+			canonicalByID[r.ID] = kanjiCanonicalByID[r.ID]
 			deMeaning := sql.NullString{String: r.KanjiPrimaryMeaningDe, Valid: r.KanjiPrimaryMeaningDe != ""}
 			enMeaning := sql.NullString{String: r.KanjiPrimaryMeaningEn, Valid: r.KanjiPrimaryMeaningEn != ""}
 			displayName := resolvePairName(locale, deMeaning, enMeaning, r.KanjiCharacter.String)
@@ -3222,7 +3348,7 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 			}
 		}
 	}
-	return out, nil
+	return out, canonicalByID, nil
 }
 
 type vocabOverlayMeta struct {
@@ -3235,12 +3361,13 @@ func loadVocabOverlayDataByID(
 	q *sqlcgen.Queries,
 	vocabIDs []int64,
 	locale string,
-) (map[int64]vocabOverlayMeta, map[int64][]KanjiReading, map[int64][]string, error) {
+) (map[int64]vocabOverlayMeta, map[int64][]entryoverlay.CanonicalMeaning, map[int64][]KanjiReading, map[int64][]string, error) {
 	metaByID := make(map[int64]vocabOverlayMeta, len(vocabIDs))
+	canonicalByID := make(map[int64][]entryoverlay.CanonicalMeaning, len(vocabIDs))
 	readingsByID := make(map[int64][]KanjiReading, len(vocabIDs))
 	kanjiIDsByID := make(map[int64][]string, len(vocabIDs))
 	if len(vocabIDs) == 0 {
-		return metaByID, readingsByID, kanjiIDsByID, nil
+		return metaByID, canonicalByID, readingsByID, kanjiIDsByID, nil
 	}
 
 	usuallyKanaByID := make(map[int64]bool, len(vocabIDs))
@@ -3250,14 +3377,14 @@ func loadVocabOverlayDataByID(
 	for chunk := range slices.Chunk(vocabIDs, sqlChunkSize) {
 		vRows, err := q.ListVocabByIDs(ctx, chunk)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("collections: batch list vocab rows: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("collections: batch list vocab rows: %w", err)
 		}
 		for _, vr := range vRows {
 			usuallyKanaByID[vr.ID] = vr.UsuallyKana != 0
 		}
 		rRows, err := q.ListVocabReadingsByVocabIDs(ctx, chunk)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("collections: batch list vocab readings: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("collections: batch list vocab readings: %w", err)
 		}
 		for _, rr := range rRows {
 			if rr.IsSearchOnly != 0 {
@@ -3276,14 +3403,14 @@ func loadVocabOverlayDataByID(
 		}
 		gRows, err := q.ListVocabSenseGlossesByVocabIDs(ctx, chunk)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("collections: batch list vocab glosses: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("collections: batch list vocab glosses: %w", err)
 		}
 		for _, gr := range gRows {
 			glossByID[gr.VocabID] = append(glossByID[gr.VocabID], gr)
 		}
 		tRows, err := q.ListVocabSenseTagsByVocabIDs(ctx, chunk)
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("collections: batch list vocab sense tags: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("collections: batch list vocab sense tags: %w", err)
 		}
 		for _, tr := range tRows {
 			if tr.TagKind == "pos" && len(posByID[tr.VocabID]) < 4 && !slices.Contains(posByID[tr.VocabID], tr.Code) {
@@ -3295,7 +3422,7 @@ func loadVocabOverlayDataByID(
 			VocabIds: chunk,
 		})
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("collections: batch list vocab kanji: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("collections: batch list vocab kanji: %w", err)
 		}
 		for _, vk := range vkRows {
 			if !slices.Contains(kanjiIDsByID[vk.VocabID], vk.KanjiPublicID) {
@@ -3306,11 +3433,38 @@ func loadVocabOverlayDataByID(
 
 	chain := localeFallbackChain(locale)
 	for _, id := range vocabIDs {
+		gRows := glossByID[id]
+		minSenseByLoc := make(map[string]int64, 4)
+		for _, g := range gRows {
+			if cur, ok := minSenseByLoc[g.Locale]; !ok || g.SenseSortOrder < cur {
+				minSenseByLoc[g.Locale] = g.SenseSortOrder
+			}
+		}
+		canonical := make([]entryoverlay.CanonicalMeaning, 0, len(gRows))
+		seenGloss := make(map[entryoverlay.MeaningRule]struct{}, len(gRows))
+		for _, g := range gRows {
+			key := entryoverlay.MeaningRule{Locale: g.Locale, MeaningNorm: entryoverlay.NormalizeKey(g.Gloss)}
+			if key.MeaningNorm == "" {
+				continue
+			}
+			if _, dup := seenGloss[key]; dup {
+				continue
+			}
+			seenGloss[key] = struct{}{}
+			canonical = append(canonical, entryoverlay.CanonicalMeaning{
+				Locale:    g.Locale,
+				Meaning:   g.Gloss,
+				IsPrimary: g.SenseSortOrder == minSenseByLoc[g.Locale] && g.IsExpl == 0,
+				SortOrder: len(canonical),
+			})
+		}
+		canonicalByID[id] = canonical
+
 		var glosses []string
 		for _, loc := range chain {
 			minNonExpl := -1
 			minAny := -1
-			for _, g := range glossByID[id] {
+			for _, g := range gRows {
 				if g.Locale != loc {
 					continue
 				}
@@ -3329,7 +3483,7 @@ func loadVocabOverlayDataByID(
 			if minNonExpl >= 0 {
 				targetSense = minNonExpl
 			}
-			for _, g := range glossByID[id] {
+			for _, g := range gRows {
 				if int(g.SenseSortOrder) != targetSense || g.Locale != loc {
 					continue
 				}
@@ -3351,7 +3505,7 @@ func loadVocabOverlayDataByID(
 		}
 	}
 
-	return metaByID, readingsByID, kanjiIDsByID, nil
+	return metaByID, canonicalByID, readingsByID, kanjiIDsByID, nil
 }
 
 func loadVocabSenseSummaries(
@@ -3430,18 +3584,19 @@ func loadKanjiMeaningsAndReadingsByID(
 	q *sqlcgen.Queries,
 	kanjiIDs []int64,
 	locale string,
-) (map[int64][]KanjiMeaning, map[int64][]KanjiReading, error) {
+) (map[int64][]KanjiMeaning, map[int64][]entryoverlay.CanonicalMeaning, map[int64][]KanjiReading, error) {
 	meaningsByID := make(map[int64][]KanjiMeaning, len(kanjiIDs))
+	canonicalByID := make(map[int64][]entryoverlay.CanonicalMeaning, len(kanjiIDs))
 	readingsByID := make(map[int64][]KanjiReading, len(kanjiIDs))
 	if len(kanjiIDs) == 0 {
-		return meaningsByID, readingsByID, nil
+		return meaningsByID, canonicalByID, readingsByID, nil
 	}
 
 	byIDLocale := make(map[int64]map[string][]KanjiMeaning, len(kanjiIDs))
 	for chunk := range slices.Chunk(kanjiIDs, sqlChunkSize) {
 		mRows, err := q.ListKanjiMeaningsByKanjiIDs(ctx, chunk)
 		if err != nil {
-			return nil, nil, fmt.Errorf("collections: batch list kanji meanings: %w", err)
+			return nil, nil, nil, fmt.Errorf("collections: batch list kanji meanings: %w", err)
 		}
 		for _, mr := range mRows {
 			byLoc := byIDLocale[mr.KanjiID]
@@ -3454,11 +3609,17 @@ func loadKanjiMeaningsAndReadingsByID(
 				IsPrimary: mr.IsPrimary != 0,
 				SortOrder: int(mr.SortOrder),
 			})
+			canonicalByID[mr.KanjiID] = append(canonicalByID[mr.KanjiID], entryoverlay.CanonicalMeaning{
+				Locale:    mr.Locale,
+				Meaning:   mr.Meaning,
+				IsPrimary: mr.IsPrimary != 0,
+				SortOrder: int(mr.SortOrder),
+			})
 		}
 
 		rRows, err := q.ListKanjiReadingsByKanjiIDs(ctx, chunk)
 		if err != nil {
-			return nil, nil, fmt.Errorf("collections: batch list kanji readings: %w", err)
+			return nil, nil, nil, fmt.Errorf("collections: batch list kanji readings: %w", err)
 		}
 		for _, rr := range rRows {
 			readingsByID[rr.KanjiID] = append(readingsByID[rr.KanjiID], KanjiReading{
@@ -3481,7 +3642,7 @@ func loadKanjiMeaningsAndReadingsByID(
 		}
 	}
 
-	return meaningsByID, readingsByID, nil
+	return meaningsByID, canonicalByID, readingsByID, nil
 }
 
 func loadRadicalMeaningsByID(
@@ -3489,17 +3650,18 @@ func loadRadicalMeaningsByID(
 	q *sqlcgen.Queries,
 	radicalIDs []int64,
 	locale string,
-) (map[int64][]KanjiMeaning, error) {
+) (map[int64][]KanjiMeaning, map[int64][]entryoverlay.CanonicalMeaning, error) {
 	meaningsByID := make(map[int64][]KanjiMeaning, len(radicalIDs))
+	canonicalByID := make(map[int64][]entryoverlay.CanonicalMeaning, len(radicalIDs))
 	if len(radicalIDs) == 0 {
-		return meaningsByID, nil
+		return meaningsByID, canonicalByID, nil
 	}
 
 	byIDLocale := make(map[int64]map[string][]KanjiMeaning, len(radicalIDs))
 	for chunk := range slices.Chunk(radicalIDs, sqlChunkSize) {
 		trRows, err := q.ListRadicalTranslationsByIDs(ctx, chunk)
 		if err != nil {
-			return nil, fmt.Errorf("collections: batch list radical translations: %w", err)
+			return nil, nil, fmt.Errorf("collections: batch list radical translations: %w", err)
 		}
 		for _, tr := range trRows {
 			if tr.Name == "" {
@@ -3510,10 +3672,17 @@ func loadRadicalMeaningsByID(
 				byLoc = make(map[string][]KanjiMeaning, 2)
 				byIDLocale[tr.RadicalID] = byLoc
 			}
+			sortOrder := len(byLoc[tr.Locale])
 			byLoc[tr.Locale] = append(byLoc[tr.Locale], KanjiMeaning{
 				Text:      tr.Name,
 				IsPrimary: true,
-				SortOrder: len(byLoc[tr.Locale]),
+				SortOrder: sortOrder,
+			})
+			canonicalByID[tr.RadicalID] = append(canonicalByID[tr.RadicalID], entryoverlay.CanonicalMeaning{
+				Locale:    tr.Locale,
+				Meaning:   tr.Name,
+				IsPrimary: true,
+				SortOrder: sortOrder,
 			})
 		}
 	}
@@ -3527,7 +3696,7 @@ func loadRadicalMeaningsByID(
 		}
 	}
 
-	return meaningsByID, nil
+	return meaningsByID, canonicalByID, nil
 }
 
 func localeFallbackChain(locale string) []string {
