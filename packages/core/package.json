@@ -12,6 +12,7 @@
     "./kana": "./src/kana/index.ts",
     "./lexicon": "./src/lexicon/index.ts",
     "./overlays": "./src/overlays/index.ts",
+    "./richtext": "./src/richtext/index.ts",
     "./shortcuts": "./src/shortcuts/index.ts",
     "./storage": "./src/storage/adapter.ts",
     "./study": "./src/study/index.ts",

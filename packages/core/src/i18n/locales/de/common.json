@@ -158,6 +158,44 @@
     "body": "Die angeforderte Seite existiert nicht.",
     "back_home": "Zur Startseite"
   },
+  "richtext_editor": {
+    "toolbar": "Formatierungsleiste",
+    "bold": "Fett",
+    "italic": "Kursiv",
+    "strike": "Durchgestrichen",
+    "code": "Inline-Code",
+    "code_block": "Codeblock",
+    "heading": "Überschrift",
+    "heading_p": "Absatz",
+    "heading_h2": "Überschrift 2",
+    "heading_h3": "Überschrift 3",
+    "heading_h4": "Überschrift 4",
+    "bullet_list": "Aufzählungsliste",
+    "ordered_list": "Nummerierte Liste",
+    "blockquote": "Zitat",
+    "horizontal_rule": "Trennlinie",
+    "link": "Link hinzufügen",
+    "unlink": "Link entfernen",
+    "link_url_label": "Link-URL",
+    "link_url_placeholder": "https://example.com oder /lexicon/kanji/…",
+    "link_apply": "Übernehmen",
+    "link_cancel": "Abbrechen",
+    "link_invalid": "Gib eine gültige http://-, https://-, mailto:- oder relative /-URL ein.",
+    "table": "Tabelle",
+    "table_insert": "Tabelle einfügen",
+    "table_add_row": "Zeile hinzufügen",
+    "table_delete_row": "Zeile löschen",
+    "table_add_col": "Spalte hinzufügen",
+    "table_delete_col": "Spalte löschen",
+    "table_delete": "Tabelle löschen",
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "more_formatting": "Weitere Formatierungen",
+    "clear": "Formatierung entfernen",
+    "char_count": "{{count}} / {{max}}",
+    "char_count_over": "{{count}} / {{max}} (Limit überschritten)",
+    "loading": "Editor wird geladen…"
+  },
   "err": {
     "csrf": {
       "blocked": "Anfrage durch Cross-Origin-Schutz blockiert."
@@ -271,6 +309,20 @@
       "source": {
         "unsupported": "Die gewählte Übungsquelle wird nicht unterstützt."
       }
+    },
+    "richtext": {
+      "invalid_json": "Formatierter Inhalt konnte nicht gelesen werden.",
+      "unsupported_version": "Nicht unterstützte Formatversion.",
+      "payload_too_large": "Formatierter Inhalt überschreitet die maximal erlaubte Größe.",
+      "nesting_too_deep": "Der Inhalt ist zu tief verschachtelt.",
+      "too_many_nodes": "Der Inhalt enthält zu viele Formatierungselemente.",
+      "too_long": "Der Inhalt darf höchstens {{max}} Zeichen lang sein.",
+      "unsupported_node": "Der Inhalt enthält ein nicht unterstütztes Blockelement.",
+      "unsupported_mark": "Der Inhalt enthält einen nicht unterstützten Textstil.",
+      "invalid_attrs": "Der Inhalt enthält ungültige Formatierungsattribute.",
+      "invalid_structure": "Die Struktur des Inhalts ist ungültig.",
+      "invalid_url": "Link-URL ist nicht erlaubt. Verwende http://, https://, mailto: oder einen relativen /-Pfad.",
+      "control_char_disallowed": "Der Inhalt enthält unzulässige Steuerzeichen."
     },
     "rate_limited": "Zu viele Versuche. Bitte warte kurz und versuche es erneut.",
     "rate_limit_exceeded": "Zu viele Anfragen. Bitte warte kurz und versuche es erneut.",

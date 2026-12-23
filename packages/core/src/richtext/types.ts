@@ -1,0 +1,199 @@
+export const RICHTEXT_VERSION = 1 as const;
+
+export const RICHTEXT_STRUCTURAL_LIMITS = {
+  maxDepth: 16,
+  maxNodes: 2000,
+  maxUrlLen: 2048,
+  maxColSpan: 10,
+  maxRowSpan: 10,
+  maxOrderedListStart: 9999,
+  maxCodeLanguageLen: 32,
+} as const;
+
+export interface RichTextFieldLimits {
+  readonly maxRunes: number;
+  readonly maxBytes: number;
+}
+
+export interface RichTextLimits extends RichTextFieldLimits {
+  readonly maxDepth: number;
+  readonly maxNodes: number;
+  readonly maxUrlLen: number;
+  readonly maxColSpan: number;
+  readonly maxRowSpan: number;
+  readonly maxOrderedListStart: number;
+  readonly maxCodeLanguageLen: number;
+}
+
+export const RICHTEXT_LIMITS = {
+  description: { ...RICHTEXT_STRUCTURAL_LIMITS, maxRunes: 2000, maxBytes: 32768 },
+  mnemonic: { ...RICHTEXT_STRUCTURAL_LIMITS, maxRunes: 4000, maxBytes: 65536 },
+  note: { ...RICHTEXT_STRUCTURAL_LIMITS, maxRunes: 8000, maxBytes: 131072 },
+  ...RICHTEXT_STRUCTURAL_LIMITS,
+} as const;
+
+export type RichDocBlockNodeType =
+  | "paragraph"
+  | "heading"
+  | "bulletList"
+  | "orderedList"
+  | "listItem"
+  | "blockquote"
+  | "codeBlock"
+  | "horizontalRule"
+  | "table";
+
+export type RichDocTableStructuralNodeType = "tableRow" | "tableHeader" | "tableCell";
+
+export type RichDocInlineNodeType = "text" | "hardBreak";
+
+export type RichDocNodeType =
+  RichDocBlockNodeType | RichDocTableStructuralNodeType | RichDocInlineNodeType;
+
+export type RichDocMarkType = "bold" | "italic" | "strike" | "code" | "link";
+
+export const RICHTEXT_MARK_ORDER: readonly RichDocMarkType[] = [
+  "bold",
+  "italic",
+  "strike",
+  "code",
+  "link",
+];
+
+export const CODE_LANGUAGE_PATTERN = /^[a-z0-9_+-]{1,32}$/;
+
+export const HEADING_LEVELS = [2, 3, 4] as const;
+export type HeadingLevel = (typeof HEADING_LEVELS)[number];
+
+export interface RichDocMark {
+  readonly type: RichDocMarkType;
+  readonly attrs?: Readonly<Record<string, unknown>>;
+}
+
+export interface RichDocNode {
+  readonly type: RichDocNodeType;
+  readonly attrs?: Readonly<Record<string, unknown>>;
+  readonly content?: readonly RichDocNode[];
+  readonly text?: string;
+  readonly marks?: readonly RichDocMark[];
+}
+
+export interface RichDoc {
+  readonly version: typeof RICHTEXT_VERSION;
+  readonly type: "doc";
+  readonly content: readonly RichDocNode[];
+}
+
+export type RichDocNodeCategory = "block" | "inline" | "tableStructural";
+
+export type RichDocContentKind =
+  "none" | "inline" | "block" | "listItem" | "tableRow" | "tableCell" | "textOnly";
+
+/**
+ * Modular node specification table entry. Future Slice 2 constructs (entryRef,
+ * termHighlight, ruby, callout) plug in here without rewriting walkers.
+ */
+export interface RichDocNodeSpec {
+  readonly type: RichDocNodeType;
+  readonly category: RichDocNodeCategory;
+  readonly contentKind: RichDocContentKind;
+  readonly isMeaningfulLeaf?: boolean;
+  readonly allowMarksOnText?: boolean;
+  readonly allowedAttrs?: readonly string[];
+}
+
+export interface RichDocMarkSpec {
+  readonly type: RichDocMarkType;
+  readonly order: number;
+  readonly allowedAttrs?: readonly string[];
+}
+
+export const RICHTEXT_NODE_SPECS: Readonly<Record<RichDocNodeType, RichDocNodeSpec>> = {
+  paragraph: {
+    type: "paragraph",
+    category: "block",
+    contentKind: "inline",
+    allowMarksOnText: true,
+  },
+  heading: {
+    type: "heading",
+    category: "block",
+    contentKind: "inline",
+    allowMarksOnText: true,
+    allowedAttrs: ["level"],
+  },
+  bulletList: {
+    type: "bulletList",
+    category: "block",
+    contentKind: "listItem",
+  },
+  orderedList: {
+    type: "orderedList",
+    category: "block",
+    contentKind: "listItem",
+    allowedAttrs: ["start"],
+  },
+  listItem: {
+    type: "listItem",
+    category: "block",
+    contentKind: "block",
+  },
+  blockquote: {
+    type: "blockquote",
+    category: "block",
+    contentKind: "block",
+  },
+  codeBlock: {
+    type: "codeBlock",
+    category: "block",
+    contentKind: "textOnly",
+    allowMarksOnText: false,
+    allowedAttrs: ["language"],
+  },
+  horizontalRule: {
+    type: "horizontalRule",
+    category: "block",
+    contentKind: "none",
+    isMeaningfulLeaf: true,
+  },
+  table: {
+    type: "table",
+    category: "block",
+    contentKind: "tableRow",
+  },
+  tableRow: {
+    type: "tableRow",
+    category: "tableStructural",
+    contentKind: "tableCell",
+  },
+  tableHeader: {
+    type: "tableHeader",
+    category: "tableStructural",
+    contentKind: "block",
+    allowedAttrs: ["colspan", "rowspan"],
+  },
+  tableCell: {
+    type: "tableCell",
+    category: "tableStructural",
+    contentKind: "block",
+    allowedAttrs: ["colspan", "rowspan"],
+  },
+  text: {
+    type: "text",
+    category: "inline",
+    contentKind: "none",
+  },
+  hardBreak: {
+    type: "hardBreak",
+    category: "inline",
+    contentKind: "none",
+  },
+};
+
+export const RICHTEXT_MARK_SPECS: Readonly<Record<RichDocMarkType, RichDocMarkSpec>> = {
+  bold: { type: "bold", order: 0 },
+  italic: { type: "italic", order: 1 },
+  strike: { type: "strike", order: 2 },
+  code: { type: "code", order: 3 },
+  link: { type: "link", order: 4, allowedAttrs: ["href"] },
+};

@@ -158,6 +158,44 @@
     "body": "The page you requested does not exist.",
     "back_home": "Back to home"
   },
+  "richtext_editor": {
+    "toolbar": "Formatting toolbar",
+    "bold": "Bold",
+    "italic": "Italic",
+    "strike": "Strikethrough",
+    "code": "Inline code",
+    "code_block": "Code block",
+    "heading": "Heading",
+    "heading_p": "Paragraph",
+    "heading_h2": "Heading 2",
+    "heading_h3": "Heading 3",
+    "heading_h4": "Heading 4",
+    "bullet_list": "Bullet list",
+    "ordered_list": "Numbered list",
+    "blockquote": "Blockquote",
+    "horizontal_rule": "Horizontal rule",
+    "link": "Add link",
+    "unlink": "Remove link",
+    "link_url_label": "Link URL",
+    "link_url_placeholder": "https://example.com or /lexicon/kanji/…",
+    "link_apply": "Apply",
+    "link_cancel": "Cancel",
+    "link_invalid": "Enter a valid http://, https://, mailto:, or relative / URL.",
+    "table": "Table",
+    "table_insert": "Insert table",
+    "table_add_row": "Add row",
+    "table_delete_row": "Delete row",
+    "table_add_col": "Add column",
+    "table_delete_col": "Delete column",
+    "table_delete": "Delete table",
+    "undo": "Undo",
+    "redo": "Redo",
+    "more_formatting": "More formatting",
+    "clear": "Clear formatting",
+    "char_count": "{{count}} / {{max}}",
+    "char_count_over": "{{count}} / {{max}} (over limit)",
+    "loading": "Loading editor…"
+  },
   "err": {
     "csrf": {
       "blocked": "Request blocked by cross-origin protection."
@@ -271,6 +309,20 @@
       "source": {
         "unsupported": "Selected practice source is not supported."
       }
+    },
+    "richtext": {
+      "invalid_json": "Formatted content could not be read.",
+      "unsupported_version": "Unsupported content format version.",
+      "payload_too_large": "Formatted content exceeds the maximum allowed size.",
+      "nesting_too_deep": "Content is nested too deeply.",
+      "too_many_nodes": "Content has too many formatting elements.",
+      "too_long": "Content must not exceed {{max}} characters.",
+      "unsupported_node": "Content contains an unsupported block element.",
+      "unsupported_mark": "Content contains an unsupported text style.",
+      "invalid_attrs": "Content contains invalid formatting attributes.",
+      "invalid_structure": "Content structure is invalid.",
+      "invalid_url": "Link URL is not allowed. Use http://, https://, mailto:, or a relative / path.",
+      "control_char_disallowed": "Content contains disallowed control characters."
     },
     "rate_limited": "Too many attempts. Please wait a moment and try again.",
     "rate_limit_exceeded": "Too many requests. Please wait a moment and try again.",
