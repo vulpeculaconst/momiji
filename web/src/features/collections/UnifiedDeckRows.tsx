@@ -91,7 +91,20 @@ export function DeckRadicalRow({
     <div className="deck-flat-row" data-entity="radical">
       {leadingSlot}
       {editable ? (
-        <div className="deck-flat-row-main">{inner}</div>
+        onEditOverlay ? (
+          <button
+            type="button"
+            className="deck-flat-row-main"
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-label={t("row_menu.edit_card_overlay_for", { item: entryLabel })}
+            onClick={onEditOverlay}
+          >
+            {inner}
+          </button>
+        ) : (
+          <div className="deck-flat-row-main">{inner}</div>
+        )
       ) : (
         <Link className="deck-flat-row-link" to={getEntryLexiconPath(item.entry, collectionId)}>
           {inner}
@@ -190,7 +203,20 @@ export function DeckStandaloneVocabRow({
     <div className="deck-flat-row" data-entity="vocab">
       {leadingSlot}
       {editable ? (
-        <div className="deck-flat-row-main">{inner}</div>
+        onEditOverlay ? (
+          <button
+            type="button"
+            className="deck-flat-row-main"
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-label={t("row_menu.edit_card_overlay_for", { item: entryLabel })}
+            onClick={onEditOverlay}
+          >
+            {inner}
+          </button>
+        ) : (
+          <div className="deck-flat-row-main">{inner}</div>
+        )
       ) : (
         <Link className="deck-flat-row-link" to={getEntryLexiconPath(item.entry, collectionId)}>
           {inner}
@@ -244,6 +270,7 @@ export function DeckAttachedComponentSubrow({
   onMoveToDeck,
   onRemove,
 }: DeckAttachedComponentSubrowProps) {
+  const { t } = useTranslation("collections");
   const radicalSlug =
     item.entry.kind === "radical" &&
     !item.entry.character?.trim() &&
@@ -268,7 +295,20 @@ export function DeckAttachedComponentSubrow({
   return (
     <div className="deck-component-subrow" data-entity={item.entry.kind}>
       {editable ? (
-        <div className="deck-component-subrow-main">{inner}</div>
+        onEditOverlay ? (
+          <button
+            type="button"
+            className="deck-component-subrow-main"
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-label={t("row_menu.edit_card_overlay_for", { item: entryLabel })}
+            onClick={onEditOverlay}
+          >
+            {inner}
+          </button>
+        ) : (
+          <div className="deck-component-subrow-main">{inner}</div>
+        )
       ) : (
         <Link className="deck-flat-row-link" to={getEntryLexiconPath(item.entry, collectionId)}>
           {inner}
@@ -320,6 +360,7 @@ export function DeckAttachedVocabSubrow({
   onMoveToDeck,
   onRemove,
 }: DeckAttachedVocabSubrowProps) {
+  const { t } = useTranslation("collections");
   const reading = formatDeckVocabReading(item);
   const gloss = getDeckVocabGloss(item);
   const entryLabel = getEntryLabel(item);
@@ -343,7 +384,20 @@ export function DeckAttachedVocabSubrow({
     <div className="deck-vocab-subrow" data-entity="vocab">
       {dragHandleSlot}
       {editable ? (
-        <div className="deck-vocab-subrow-main">{inner}</div>
+        onEditOverlay ? (
+          <button
+            type="button"
+            className="deck-vocab-subrow-main"
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-label={t("row_menu.edit_card_overlay_for", { item: entryLabel })}
+            onClick={onEditOverlay}
+          >
+            {inner}
+          </button>
+        ) : (
+          <div className="deck-vocab-subrow-main">{inner}</div>
+        )
       ) : (
         <Link className="deck-flat-row-link" to={getEntryLexiconPath(item.entry, collectionId)}>
           {inner}
@@ -405,8 +459,9 @@ export interface DeckKanjiGroupRowProps {
 /**
  * Expandable Kanji group row with **zero nested interactive elements**:
  * sibling chevron disclosure button, direct kanji specimen `<Link>` to the lexicon,
- * sibling line disclosure button (title + counts, plus readings when read-only),
- * sibling reading trigger (when editable), `+ Vocab` / `Picking` + `⋮` menu + trailing `EntityStamp`.
+ * sibling title button (opens the card overlay editor when editable; toggles the panel
+ * and shows counts + readings when read-only), sibling reading trigger (when editable),
+ * `+ Vocab` / `Picking` + `⋮` menu + trailing `EntityStamp`.
  */
 export function DeckKanjiGroupRow({
   item,
@@ -480,9 +535,10 @@ export function DeckKanjiGroupRow({
               <button
                 type="button"
                 className="deck-kanji-title-btn"
-                aria-expanded={isOpen}
-                aria-controls={panelId}
-                onClick={onToggleOpen}
+                disabled={disabled}
+                aria-haspopup="dialog"
+                aria-label={t("row_menu.edit_card_overlay_for", { item: kanjiChar })}
+                onClick={onEditOverlay}
               >
                 <span className="deck-row-title">{getDeckItemDisplayName(item)}</span>
                 {attachedComponents.length > 0 && (

@@ -160,8 +160,15 @@
     gap: var(--space-3);
     flex: 1 1 14rem;
     min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
     color: inherit;
     text-decoration: none;
+    border-radius: var(--radius-squircle-sm);
   }
 
   .deck-flat-row-link {
@@ -270,6 +277,7 @@
   }
 
   .deck-flat-row-link:focus-visible,
+  .deck-flat-row-main:focus-visible,
   .deck-kanji-chevron-btn:focus-visible,
   .deck-kanji-specimen-link:focus-visible,
   .deck-kanji-title-btn:focus-visible {
@@ -434,6 +442,27 @@
     gap: var(--space-3);
     flex: 1 1 12rem;
     min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    color: inherit;
+    text-decoration: none;
+    border-radius: var(--radius-squircle-sm);
+  }
+
+  .deck-component-subrow-main:focus-visible,
+  .deck-vocab-subrow-main:focus-visible {
+    outline: 2.5px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .deck-flat-row-main:disabled,
+  .deck-component-subrow-main:disabled,
+  .deck-vocab-subrow-main:disabled {
+    cursor: not-allowed;
   }
 
   .deck-attached-empty {

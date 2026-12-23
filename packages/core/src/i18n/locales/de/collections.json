@@ -261,6 +261,7 @@
     "detach_to_top_level": "Auf oberste Ebene lösen",
     "edit_active_readings": "Aktive Lesungen bearbeiten…",
     "edit_card_overlay": "Karten-Overlay bearbeiten…",
+    "edit_card_overlay_for": "Karten-Overlay für {{item}} bearbeiten",
     "move_to_deck": "In Stapel verschieben…",
     "open_in_lexicon": "Im Lexikon öffnen",
     "remove": "Entfernen"

@@ -456,8 +456,8 @@ describe("CollectionEditPage deck authoring flows", () => {
     const seiSpecimenLink = screen.getByRole("link", { name: "Open 生 in Lexicon" });
     expect(seiSpecimenLink).toHaveAttribute("href", "/lexicon/kanji/k_sei?deck=col_attach");
     expect(collapseSei.contains(seiSpecimenLink)).toBe(false);
-    // Clicking the title line collapses and clicking the chevron re-expands without navigating.
-    fireEvent.click(screen.getByText("life"));
+    // Clicking the chevron collapses and re-expands without navigating.
+    fireEvent.click(collapseSei);
     expect(screen.getByRole("button", { name: "Expand 生" })).toHaveAttribute(
       "aria-expanded",
       "false",

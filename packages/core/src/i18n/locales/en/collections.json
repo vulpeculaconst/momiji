@@ -261,6 +261,7 @@
     "detach_to_top_level": "Detach to top-level",
     "edit_active_readings": "Edit active readings…",
     "edit_card_overlay": "Edit card overlay…",
+    "edit_card_overlay_for": "Edit card overlay for {{item}}",
     "move_to_deck": "Move to deck…",
     "open_in_lexicon": "Open in Lexicon",
     "remove": "Remove"
