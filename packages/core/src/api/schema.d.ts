@@ -1847,7 +1847,7 @@ export interface components {
              * @enum {string}
              */
             kind: "radical" | "kanji" | "vocab";
-            /** @description Locale-resolved kanji meanings (empty for non-kanji) */
+            /** @description Locale-resolved canonical meanings (kanji meanings and radical names; empty for vocab) */
             meanings: components["schemas"]["CollectionKanjiMeaningDTO"][];
             /** @description Radical structural positions (empty for non-radicals) */
             positions: string[];

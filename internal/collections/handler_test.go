@@ -937,3 +937,98 @@ func TestHTTPPreviewComponentsExcludeAndParentRole(t *testing.T) {
 		t.Fatalf("explicitDetachedDTO expected nil parent & role, got %+v", explicitDetachedDTO)
 	}
 }
+
+func TestHTTPRadicalCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
+	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
+	ctx := t.Context()
+
+	radHandID, radHandPub := seedRadical(t, fx.database, "hand-again", "又", "crouch")
+	if _, err := fx.database.WriteQueries().UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
+		RadicalID: radHandID,
+		Locale:    "de",
+		Name:      "Hand",
+		Mnemonic:  "",
+	}); err != nil {
+		t.Fatalf("UpsertRadicalTranslation(de): %v", err)
+	}
+	_, radSunPub := seedRadical(t, fx.database, "sun-rad", "日", "sun")
+
+	deckRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections",
+		`{"title":"Bilingual Radicals","settings":{"enabledLocales":["en","de"]}}`, "owner-tok", "")
+	if deckRec.Code != http.StatusCreated {
+		t.Fatalf("POST /collections = %d %s", deckRec.Code, deckRec.Body.String())
+	}
+	var deck collections.CollectionDetailDTO
+	_ = json.Unmarshal(deckRec.Body.Bytes(), &deck)
+
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/items",
+		fmt.Sprintf(`{"entries":[{"entryId":%q},{"entryId":%q}],"includeComponents":"none"}`, radHandPub, radSunPub),
+		"owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("POST /items = %d %s", rec.Code, rec.Body.String())
+	}
+
+	assertSingleMeaning := func(label string, got []collections.CollectionKanjiMeaningDTO, wantText string) {
+		t.Helper()
+		if len(got) != 1 || got[0].Text != wantText || !got[0].IsPrimary || got[0].SortOrder != 0 {
+			t.Fatalf("%s: entry.meanings = %+v, want [{Text:%q IsPrimary:true SortOrder:0}]", label, got, wantText)
+		}
+	}
+
+	// GET /items?locale=en and ?locale=de (including de -> en fallback).
+	listEnRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items?locale=en", "", "owner-tok", "")
+	if listEnRec.Code != http.StatusOK {
+		t.Fatalf("GET /items?locale=en = %d %s", listEnRec.Code, listEnRec.Body.String())
+	}
+	var listEn collections.CollectionItemListDTO
+	_ = json.Unmarshal(listEnRec.Body.Bytes(), &listEn)
+	if len(listEn.Items) != 2 {
+		t.Fatalf("GET /items?locale=en len = %d, want 2", len(listEn.Items))
+	}
+	assertSingleMeaning("GET /items?locale=en hand", listEn.Items[0].Entry.Meanings, "crouch")
+	assertSingleMeaning("GET /items?locale=en sun", listEn.Items[1].Entry.Meanings, "sun")
+
+	listDeRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items?locale=de", "", "owner-tok", "")
+	if listDeRec.Code != http.StatusOK {
+		t.Fatalf("GET /items?locale=de = %d %s", listDeRec.Code, listDeRec.Body.String())
+	}
+	var listDe collections.CollectionItemListDTO
+	_ = json.Unmarshal(listDeRec.Body.Bytes(), &listDe)
+	if len(listDe.Items) != 2 {
+		t.Fatalf("GET /items?locale=de len = %d, want 2", len(listDe.Items))
+	}
+	assertSingleMeaning("GET /items?locale=de hand", listDe.Items[0].Entry.Meanings, "Hand")
+	assertSingleMeaning("GET /items?locale=de sun fallback", listDe.Items[1].Entry.Meanings, "sun")
+
+	// PUT overlay on hand with selected_only, empty meaningRules, and synonym "rechte Hand".
+	putRec := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+deck.ID+"/items/"+radHandPub+"/overlay", `{
+		"translations": {
+			"de": {
+				"meaningSelectionMode": "selected_only",
+				"meaningRules": [],
+				"synonyms": ["rechte Hand"]
+			}
+		}
+	}`, "owner-tok", "")
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT /overlay = %d %s", putRec.Code, putRec.Body.String())
+	}
+
+	effHandRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items/"+radHandPub+"/effective?locale=de", "", "owner-tok", "")
+	if effHandRec.Code != http.StatusOK {
+		t.Fatalf("GET /effective?locale=de hand = %d %s", effHandRec.Code, effHandRec.Body.String())
+	}
+	var effHand collections.EffectiveCollectionItemDTO
+	_ = json.Unmarshal(effHandRec.Body.Bytes(), &effHand)
+	assertSingleMeaning("GET /effective?locale=de hand", effHand.Entry.Meanings, "Hand")
+	if len(effHand.Meanings) != 1 || effHand.Meanings[0].Meaning != "rechte Hand" || effHand.Meanings[0].Source != "collection" {
+		t.Fatalf("effective meanings = %+v, want only collection synonym 'rechte Hand'", effHand.Meanings)
+	}
+
+	effSunRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items/"+radSunPub+"/effective?locale=de", "", "owner-tok", "")
+	if effSunRec.Code != http.StatusOK {
+		t.Fatalf("GET /effective?locale=de sun = %d %s", effSunRec.Code, effSunRec.Body.String())
+	}
+	var effSun collections.EffectiveCollectionItemDTO
+	_ = json.Unmarshal(effSunRec.Body.Bytes(), &effSun)
+	assertSingleMeaning("GET /effective?locale=de sun fallback", effSun.Entry.Meanings, "sun")
+}
