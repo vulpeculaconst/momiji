@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.7](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.6...v0.1.0-alpha.7) (2026-12-23)
+
+
+### Features
+
+* **web:** open deck entry overlay on row click ([4f37eff](https://github.com/vulpeculaconst/momiji/commit/4f37eff85dd6090dffd1439fbc84309bb6ecd32c))
+
 ## [0.1.0-alpha.6](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.5...v0.1.0-alpha.6) (2026-12-23)
 
 
