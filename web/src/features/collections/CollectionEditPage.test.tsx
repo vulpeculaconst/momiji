@@ -1390,6 +1390,302 @@ describe("CollectionEditPage accessibility & security", () => {
     });
   });
 
+  it("edits canonical and custom vocab meanings across en and de tabs in a bilingual deck without leaking fallback senses", async () => {
+    const user = userEvent.setup();
+    const putOverlayPayloads: Array<Record<string, unknown>> = [];
+    const vocabItem = makeItem({
+      position: 0,
+      note: null,
+      entry: {
+        id: "voc_taberu",
+        kind: "vocab",
+        character: null,
+        slug: null,
+        displayName: "to eat",
+        strokeCount: null,
+        jlptLevel: 5,
+        positions: [],
+        meanings: [
+          { text: "to eat", isPrimary: true, sortOrder: 0 },
+          { text: "to consume", isPrimary: false, sortOrder: 1 },
+        ],
+        readings: [
+          {
+            type: "vocab",
+            reading: "たべる",
+            okurigana: "",
+            isPrimary: true,
+            isJoyo: true,
+            sortOrder: 0,
+          },
+        ],
+        vocab: {
+          displayForm: "食べる",
+          primaryReading: "たべる",
+          isCommon: true,
+          usuallyKana: false,
+          jlptLevel: 5,
+          frequencyRank: 120,
+          pos: ["v1", "vt"],
+          primaryGlosses: ["to eat"],
+          kanjiIds: [],
+        },
+      },
+      overlaySummary: {
+        hasOverlay: false,
+        readingSelectionMode: "all_except_hidden",
+        activeReadingCount: 1,
+        totalReadingCount: 1,
+        activeReadings: [
+          {
+            readingType: "vocab",
+            reading: "たべる",
+            okurigana: "",
+            isPrimary: true,
+            isJoyo: true,
+            sortOrder: 0,
+            source: "base",
+          },
+        ],
+        customReadings: [],
+        effectiveMeanings: [],
+        hasMnemonic: false,
+        hasNote: false,
+      },
+    });
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/collections/col_vocab_bi", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_vocab_bi",
+            title: "Bilingual Vocab Deck",
+            children: [],
+            effectiveSettings: {
+              defaultIncludeComponents: "none",
+              defaultSkipEarlierItems: false,
+              enabledLocales: ["en", "de"],
+              primaryLocale: "en",
+            },
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_vocab_bi/items", () =>
+        HttpResponse.json({ items: [vocabItem], total: 1 }),
+      ),
+      http.get("*/api/v1/me/overlays/voc_taberu", () => HttpResponse.json(null, { status: 404 })),
+      http.get("*/api/v1/collections/col_vocab_bi/items/voc_taberu/effective", () =>
+        HttpResponse.json({
+          activeLocale: "en",
+          enabledLocales: ["en", "de"],
+          applyPersonalOverlays: true,
+          courseMeaningMnemonic: "",
+          courseReadingMnemonic: "",
+          deckNote: "",
+          deckOverlay: null,
+          effectivePolicy: {
+            allowOverlays: true,
+            allowReadings: true,
+            allowMeanings: true,
+            allowMnemonics: true,
+          },
+          entry: {
+            entryId: "voc_taberu",
+            kind: "vocab",
+            character: null,
+            slug: null,
+            displayName: "to eat",
+            strokeCount: null,
+            jlptLevel: 5,
+            meanings: [
+              { text: "to eat", isPrimary: true, sortOrder: 0 },
+              { text: "to consume", isPrimary: false, sortOrder: 1 },
+            ],
+          },
+          hiddenCanonicalMeanings: [],
+          hiddenCanonicalReadings: [],
+          lockedCategories: [],
+          meaningMnemonic: "",
+          meaningMnemonicSource: "base",
+          meanings: [
+            { isPrimary: true, locale: "en", meaning: "to eat", sortOrder: 0, source: "base" },
+            { isPrimary: false, locale: "en", meaning: "to consume", sortOrder: 1, source: "base" },
+          ],
+          personalNote: "",
+          readingMnemonic: "",
+          readingMnemonicSource: "base",
+          readings: [
+            {
+              readingType: "vocab",
+              reading: "たべる",
+              okurigana: "",
+              isPrimary: true,
+              isJoyo: true,
+              sortOrder: 0,
+              source: "base",
+            },
+          ],
+        }),
+      ),
+      http.get("*/api/v1/vocab/voc_taberu", ({ request }) => {
+        const reqLocale = new URL(request.url).searchParams.get("locale");
+        expect(reqLocale).toBe("de");
+        return HttpResponse.json({
+          id: "voc_taberu",
+          displayForm: "食べる",
+          primaryReading: "たべる",
+          isCommon: true,
+          usuallyKana: false,
+          frequencyRank: 120,
+          jlptLevel: 5,
+          resolvedLocale: "de",
+          meaningMnemonic: null,
+          readingMnemonic: null,
+          usageNote: null,
+          forms: [],
+          readings: [
+            {
+              text: "たべる",
+              isPrimary: true,
+              isCommon: true,
+              isSearchOnly: false,
+              noKanji: false,
+              appliesToForms: [],
+              infoTags: [],
+              priorityTags: [],
+              sortOrder: 0,
+            },
+          ],
+          senses: [
+            {
+              sortOrder: 0,
+              pos: ["v1", "vt"],
+              misc: [],
+              field: [],
+              dialect: [],
+              appliesToForms: [],
+              appliesToReadings: [],
+              resolvedLocale: "de",
+              glosses: [{ text: "essen", isExpl: false, sortOrder: 0 }],
+              glossesByLocale: { de: [{ text: "essen", isExpl: false, sortOrder: 0 }] },
+            },
+            {
+              sortOrder: 1,
+              pos: ["v1", "vt"],
+              misc: [],
+              field: [],
+              dialect: [],
+              appliesToForms: [],
+              appliesToReadings: [],
+              resolvedLocale: "en",
+              glosses: [{ text: "to swallow", isExpl: false, sortOrder: 0 }],
+              glossesByLocale: { en: [{ text: "to swallow", isExpl: false, sortOrder: 0 }] },
+            },
+            {
+              sortOrder: 2,
+              pos: ["v1", "vt"],
+              misc: [],
+              field: [],
+              dialect: [],
+              appliesToForms: [],
+              appliesToReadings: [],
+              resolvedLocale: "de",
+              glosses: [{ text: "speisen", isExpl: false, sortOrder: 0 }],
+              glossesByLocale: { de: [{ text: "speisen", isExpl: false, sortOrder: 0 }] },
+            },
+          ],
+          kanji: [],
+          tags: [],
+          translations: {},
+          createdAt: "2026-12-21T00:00:00Z",
+          updatedAt: "2026-12-21T00:00:00Z",
+        });
+      }),
+      http.put(
+        "*/api/v1/collections/col_vocab_bi/items/voc_taberu/overlay",
+        async ({ request }) => {
+          putOverlayPayloads.push((await request.json()) as Record<string, unknown>);
+          return HttpResponse.json(vocabItem);
+        },
+      ),
+    );
+
+    await renderDecksRoutes("/decks/col_vocab_bi/edit");
+    const rowActions = await screen.findByRole("button", { name: "Actions for 食べる" });
+    await user.click(rowActions);
+    const menu = await screen.findByRole("menu", { name: "Actions for 食べる" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Edit card overlay…" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "to eat" });
+    const enMeaningsRegion = within(dialog).getByRole("region", { name: "Meanings" });
+
+    // Default en tab renders canonical vocab meaning pills and Primary only / All quick buttons.
+    expect(within(enMeaningsRegion).getByRole("button", { name: "All" })).toBeInTheDocument();
+    expect(
+      within(enMeaningsRegion).getByRole("button", { name: "Primary only" }),
+    ).toBeInTheDocument();
+
+    const enEatPill = within(enMeaningsRegion).getByRole("button", { name: "to eat" });
+    const enConsumePill = within(enMeaningsRegion).getByRole("button", { name: "to consume" });
+    expect(enEatPill).toHaveAttribute("aria-pressed", "true");
+    expect(enConsumePill).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(enConsumePill);
+    expect(enConsumePill).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(within(enMeaningsRegion).getByRole("button", { name: "Add custom meaning" }));
+    const enCustomInput = within(enMeaningsRegion).getByRole("textbox", {
+      name: "Custom meanings",
+    });
+    await user.type(enCustomInput, "to dine{Enter}");
+    expect(within(enMeaningsRegion).getByText("to dine")).toBeInTheDocument();
+
+    // Switch to German tab: mixed de + en fallback senses render ONLY German canonical glosses.
+    const localeTabs = within(dialog).getByRole("radiogroup", { name: "Card language" });
+    await user.click(within(localeTabs).getByRole("radio", { name: /German/ }));
+
+    const deMeaningsRegion = await within(dialog).findByRole("region", { name: "Meanings" });
+    const deEssenPill = await within(deMeaningsRegion).findByRole("button", { name: "essen" });
+    const deSpeisenPill = within(deMeaningsRegion).getByRole("button", { name: "speisen" });
+    expect(deEssenPill).toHaveAttribute("aria-pressed", "true");
+    expect(deSpeisenPill).toHaveAttribute("aria-pressed", "true");
+    expect(
+      within(deMeaningsRegion).queryByRole("button", { name: "to swallow" }),
+    ).not.toBeInTheDocument();
+    expect(within(deMeaningsRegion).queryByText("to swallow")).not.toBeInTheDocument();
+
+    await user.click(deSpeisenPill);
+    expect(deSpeisenPill).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(within(deMeaningsRegion).getByRole("button", { name: "Add custom meaning" }));
+    const deCustomInput = within(deMeaningsRegion).getByRole("textbox", {
+      name: "Custom meanings",
+    });
+    await user.type(deCustomInput, "futtern{Enter}");
+    expect(within(deMeaningsRegion).getByText("futtern")).toBeInTheDocument();
+
+    // Save sends both en and de translations.
+    const footer = dialog.querySelector(".modal-dialog-footer") as HTMLElement;
+    await user.click(within(footer).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(putOverlayPayloads).toHaveLength(1));
+    expect(putOverlayPayloads[0]).toMatchObject({
+      translations: {
+        en: {
+          meaningSelectionMode: "selected_only",
+          meaningRules: ["to eat"],
+          synonyms: ["to dine"],
+        },
+        de: {
+          meaningSelectionMode: "selected_only",
+          meaningRules: ["essen"],
+          synonyms: ["futtern"],
+        },
+      },
+    });
+  });
+
   it("ignores global '/' shortcut when focus or target is inside TipTap RichTextEditor", async () => {
     const onQuickSearch = vi.fn();
     const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });

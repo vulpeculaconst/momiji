@@ -17,6 +17,7 @@ import {
   getSuggestedPersonalSynonyms,
   hasDeckLocaleContent,
   type OverlayCanonicalReading,
+  vocabSensesToCanonicalMeanings,
 } from "@momiji/core/overlays";
 import { useEntryOverlay } from "@momiji/react";
 import { collectionEffectiveItemQueryOptions } from "@momiji/react/collections";
@@ -211,20 +212,7 @@ export function CollectionItemOverlayDialog({
       ];
     }
     if (needsAlternateVocabMeanings) {
-      const seen = new Set<string>();
-      const out: KanjiMeaning[] = [];
-      for (const [sIdx, sense] of (altVocabQuery.data?.senses ?? []).entries()) {
-        for (const gloss of sense.glosses) {
-          const text = gloss.text.trim();
-          const norm = text.toLowerCase();
-          if (!text || seen.has(norm)) {
-            continue;
-          }
-          seen.add(norm);
-          out.push({ text, isPrimary: sIdx === 0, sortOrder: out.length });
-        }
-      }
-      return out;
+      return vocabSensesToCanonicalMeanings(altVocabQuery.data?.senses ?? [], tabLocaleCode);
     }
     const source = effectiveQuery.data?.entry.meanings ?? item?.entry.meanings ?? [];
     return source.map((m) => ({
@@ -241,6 +229,7 @@ export function CollectionItemOverlayDialog({
     needsAlternateKanjiMeanings,
     needsAlternateRadicalMeanings,
     needsAlternateVocabMeanings,
+    tabLocaleCode,
   ]);
 
   const activeLocaleValue = useMemo<EntryOverlayValue>(

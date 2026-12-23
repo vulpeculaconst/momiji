@@ -3203,3 +3203,251 @@ func TestCollectionItemOverlayEffectiveMeanings(t *testing.T) {
 	}
 	assertEqualSlice("MoveItem kKnife EffectiveMeanings", movedKnife.OverlaySummary.EffectiveMeanings, []string{"Schwert"})
 }
+
+func TestVocabCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	seedTestVocab := func(displayForm, reading string, withGerman bool) string {
+		t.Helper()
+		vPub, err := publicid.New()
+		if err != nil {
+			t.Fatalf("publicid.New: %v", err)
+		}
+		if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+			le, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: vPub, Kind: "vocab"})
+			if err != nil {
+				return err
+			}
+			if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+				ID: le.ID, DisplayForm: displayForm, PrimaryReading: reading, IsCommon: 1, UsuallyKana: 0, FrequencySortKey: 10,
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+				VocabID: le.ID, Reading: reading, IsPrimary: 1, IsCommon: 1, IsSearchOnly: 0, NoKanji: 0, PriorityTags: "[]", InfoTags: "[]", SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			s0, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: le.ID, SortOrder: 0})
+			if err != nil {
+				return err
+			}
+			s1, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: le.ID, SortOrder: 1})
+			if err != nil {
+				return err
+			}
+
+			if withGerman {
+				for _, g := range []sqlcgen.InsertVocabSenseGlossParams{
+					{SenseID: s0.ID, Locale: "en", Gloss: "to eat", GlossNorm: "to eat", IsExpl: 0, SortOrder: 0},
+					{SenseID: s0.ID, Locale: "en", Gloss: "explanatory note", GlossNorm: "explanatory note", IsExpl: 1, SortOrder: 1},
+					{SenseID: s0.ID, Locale: "en", Gloss: "café", GlossNorm: "café", IsExpl: 0, SortOrder: 2},
+					{SenseID: s0.ID, Locale: "en", Gloss: "Cafe\u0301", GlossNorm: "cafe\u0301", IsExpl: 0, SortOrder: 3},
+					{SenseID: s1.ID, Locale: "en", Gloss: "To Eat", GlossNorm: "to eat", IsExpl: 0, SortOrder: 0},
+					{SenseID: s1.ID, Locale: "en", Gloss: "to live on", GlossNorm: "to live on", IsExpl: 0, SortOrder: 1},
+					{SenseID: s0.ID, Locale: "de", Gloss: "essen", GlossNorm: "essen", IsExpl: 0, SortOrder: 0},
+					{SenseID: s1.ID, Locale: "de", Gloss: "verzehren", GlossNorm: "verzehren", IsExpl: 0, SortOrder: 0},
+				} {
+					if err := q.InsertVocabSenseGloss(ctx, g); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+
+			for _, g := range []sqlcgen.InsertVocabSenseGlossParams{
+				{SenseID: s0.ID, Locale: "en", Gloss: "to drink", GlossNorm: "to drink", IsExpl: 0, SortOrder: 0},
+				{SenseID: s1.ID, Locale: "en", Gloss: "to swallow", GlossNorm: "to swallow", IsExpl: 0, SortOrder: 0},
+			} {
+				if err := q.InsertVocabSenseGloss(ctx, g); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("seedTestVocab(%s): %v", displayForm, err)
+		}
+		return vPub
+	}
+
+	vBilingualPub := seedTestVocab("食べる", "たべる", true)
+	vEnOnlyPub := seedTestVocab("飲む", "のむ", false)
+
+	deck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+		Title: "Bilingual Vocab",
+		Settings: &collections.CreateSettingsInput{
+			EnabledLocales: []string{"en", "de"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create deck: %v", err)
+	}
+	noneMode := collections.IncludeComponentsNone
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: vBilingualPub},
+			{EntryID: vEnOnlyPub},
+		},
+		IncludeComponents: &noneMode,
+	}); err != nil {
+		t.Fatalf("AddItems: %v", err)
+	}
+
+	assertMeanings := func(label string, got, want []collections.KanjiMeaning) {
+		t.Helper()
+		if got == nil {
+			t.Fatalf("%s: Entry.Meanings is nil, want non-nil slice", label)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s: Entry.Meanings = %+v, want %+v", label, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s: Entry.Meanings[%d] = %+v, want %+v", label, i, got[i], want[i])
+			}
+		}
+	}
+	assertStrings := func(label string, got, want []string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("%s = %v, want %v", label, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s = %v, want %v", label, got, want)
+			}
+		}
+	}
+
+	wantBilingualEn := []collections.KanjiMeaning{
+		{Text: "to eat", IsPrimary: true, SortOrder: 0},
+		{Text: "explanatory note", IsPrimary: false, SortOrder: 1},
+		{Text: "café", IsPrimary: true, SortOrder: 2},
+		{Text: "to live on", IsPrimary: false, SortOrder: 3},
+	}
+	wantBilingualDe := []collections.KanjiMeaning{
+		{Text: "essen", IsPrimary: true, SortOrder: 0},
+		{Text: "verzehren", IsPrimary: false, SortOrder: 1},
+	}
+	wantEnOnly := []collections.KanjiMeaning{
+		{Text: "to drink", IsPrimary: true, SortOrder: 0},
+		{Text: "to swallow", IsPrimary: false, SortOrder: 1},
+	}
+
+	// ListItems in en and de (including de -> en fallback).
+	listEn, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Locale: "en"})
+	if err != nil || len(listEn.Items) != 2 {
+		t.Fatalf("ListItems(en) = (%+v, %v)", listEn, err)
+	}
+	assertMeanings("ListItems(en) bilingual", listEn.Items[0].Entry.Meanings, wantBilingualEn)
+	assertMeanings("ListItems(en) en-only", listEn.Items[1].Entry.Meanings, wantEnOnly)
+
+	listDe, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Locale: "de"})
+	if err != nil || len(listDe.Items) != 2 {
+		t.Fatalf("ListItems(de) = (%+v, %v)", listDe, err)
+	}
+	assertMeanings("ListItems(de) bilingual", listDe.Items[0].Entry.Meanings, wantBilingualDe)
+	assertMeanings("ListItems(de) en-only fallback", listDe.Items[1].Entry.Meanings, wantEnOnly)
+
+	// GetItemEffective in en, de, and de -> en fallback.
+	effBilingualEn, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, vBilingualPub, "en")
+	if err != nil {
+		t.Fatalf("GetItemEffective(en) bilingual: %v", err)
+	}
+	assertMeanings("GetItemEffective(en) bilingual", effBilingualEn.Entry.Meanings, wantBilingualEn)
+
+	effBilingualDe, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, vBilingualPub, "de")
+	if err != nil {
+		t.Fatalf("GetItemEffective(de) bilingual: %v", err)
+	}
+	assertMeanings("GetItemEffective(de) bilingual", effBilingualDe.Entry.Meanings, wantBilingualDe)
+
+	effFallbackDe, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, vEnOnlyPub, "de")
+	if err != nil {
+		t.Fatalf("GetItemEffective(de) fallback: %v", err)
+	}
+	assertMeanings("GetItemEffective(de) en-only fallback", effFallbackDe.Entry.Meanings, wantEnOnly)
+
+	// PatchItem populates Entry.Meanings across en, de, and de -> en fallback.
+	patchBilingualEn, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, vBilingualPub, collections.PatchItemInput{
+		HasNote: true, Note: testDoc(t, "en note"), Locale: "en",
+	})
+	if err != nil {
+		t.Fatalf("PatchItem(en) bilingual: %v", err)
+	}
+	assertMeanings("PatchItem(en) bilingual", patchBilingualEn.Entry.Meanings, wantBilingualEn)
+
+	patchFallbackDe, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, vEnOnlyPub, collections.PatchItemInput{
+		HasNote: true, Note: testDoc(t, "de fallback note"), Locale: "de",
+	})
+	if err != nil {
+		t.Fatalf("PatchItem(de) fallback: %v", err)
+	}
+	assertMeanings("PatchItem(de) en-only fallback", patchFallbackDe.Entry.Meanings, wantEnOnly)
+
+	// Save selected_only overlays:
+	// - en: filter to secondary gloss "to live on"
+	// - de: replace all canonical glosses with custom synonym "speisen"
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, vBilingualPub, entryoverlay.DeckOverlay{
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"en": {
+				MeaningSelectionMode: entryoverlay.SelectionSelectedOnly,
+				MeaningRules:         []string{"to live on"},
+				Synonyms:             []string{},
+			},
+			"de": {
+				MeaningSelectionMode: entryoverlay.SelectionSelectedOnly,
+				MeaningRules:         []string{},
+				Synonyms:             []string{"speisen"},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("PutItemOverlay bilingual: %v", err)
+	}
+
+	effEnAfter, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, vBilingualPub, "en")
+	if err != nil {
+		t.Fatalf("GetItemEffective(en) after overlay: %v", err)
+	}
+	assertMeanings("GetItemEffective(en) after overlay Entry.Meanings", effEnAfter.Entry.Meanings, wantBilingualEn)
+	if len(effEnAfter.Resolved.Meanings) != 1 ||
+		effEnAfter.Resolved.Meanings[0].Meaning != "to live on" ||
+		effEnAfter.Resolved.Meanings[0].Source != entryoverlay.SourceBase {
+		t.Fatalf("Resolved.Meanings(en) = %+v, want only base 'to live on'", effEnAfter.Resolved.Meanings)
+	}
+
+	effDeAfter, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, vBilingualPub, "de")
+	if err != nil {
+		t.Fatalf("GetItemEffective(de) after overlay: %v", err)
+	}
+	assertMeanings("GetItemEffective(de) after overlay Entry.Meanings", effDeAfter.Entry.Meanings, wantBilingualDe)
+	if len(effDeAfter.Resolved.Meanings) != 1 ||
+		effDeAfter.Resolved.Meanings[0].Meaning != "speisen" ||
+		effDeAfter.Resolved.Meanings[0].Source != entryoverlay.SourceCollection {
+		t.Fatalf("Resolved.Meanings(de) = %+v, want only collection synonym 'speisen'", effDeAfter.Resolved.Meanings)
+	}
+
+	listEnAfter, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Locale: "en"})
+	if err != nil || len(listEnAfter.Items) != 2 {
+		t.Fatalf("ListItems(en) after overlay = (%+v, %v)", listEnAfter, err)
+	}
+	assertMeanings("ListItems(en) after overlay Entry.Meanings", listEnAfter.Items[0].Entry.Meanings, wantBilingualEn)
+	assertStrings("ListItems(en) after overlay EffectiveMeanings", listEnAfter.Items[0].OverlaySummary.EffectiveMeanings, []string{"to live on"})
+
+	listDeAfter, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Locale: "de"})
+	if err != nil || len(listDeAfter.Items) != 2 {
+		t.Fatalf("ListItems(de) after overlay = (%+v, %v)", listDeAfter, err)
+	}
+	assertMeanings("ListItems(de) after overlay Entry.Meanings", listDeAfter.Items[0].Entry.Meanings, wantBilingualDe)
+	assertStrings("ListItems(de) after overlay EffectiveMeanings", listDeAfter.Items[0].OverlaySummary.EffectiveMeanings, []string{"speisen"})
+
+	patchDeAfter, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, vBilingualPub, collections.PatchItemInput{
+		HasNote: true, Note: testDoc(t, "de note"), Locale: "de",
+	})
+	if err != nil {
+		t.Fatalf("PatchItem(de) after overlay: %v", err)
+	}
+	assertMeanings("PatchItem(de) after overlay Entry.Meanings", patchDeAfter.Entry.Meanings, wantBilingualDe)
+	assertStrings("PatchItem(de) after overlay EffectiveMeanings", patchDeAfter.OverlaySummary.EffectiveMeanings, []string{"speisen"})
+}

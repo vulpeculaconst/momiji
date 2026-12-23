@@ -2662,12 +2662,16 @@ func hydrateCollectionItemRows(
 			if kanjiIDs == nil {
 				kanjiIDs = make([]string, 0)
 			}
+			meanings := meta.meanings
+			if meanings == nil {
+				meanings = make([]KanjiMeaning, 0)
+			}
 			entry = LexiconEntrySummary{
 				ID:          r.EntryPublicID,
 				Kind:        EntryKindVocab,
 				DisplayName: displayName,
 				JLPTLevel:   nullIntPtr(r.VocabJlptLevel),
-				Meanings:    make([]KanjiMeaning, 0),
+				Meanings:    meanings,
 				Readings:    readings,
 				Positions:   make([]string, 0),
 				Vocab: &VocabSummary{
@@ -3341,12 +3345,16 @@ func loadLexiconSummariesAndCanonicalMeaningsByID(
 			if kanjiIDs == nil {
 				kanjiIDs = make([]string, 0)
 			}
+			meanings := meta.meanings
+			if meanings == nil {
+				meanings = make([]KanjiMeaning, 0)
+			}
 			out[r.ID] = LexiconEntrySummary{
 				ID:          r.PublicID,
 				Kind:        EntryKindVocab,
 				DisplayName: displayName,
 				JLPTLevel:   nullIntPtr(r.VocabJlptLevel),
-				Meanings:    make([]KanjiMeaning, 0),
+				Meanings:    meanings,
 				Readings:    readings,
 				Positions:   make([]string, 0),
 				Vocab: &VocabSummary{
@@ -3400,6 +3408,7 @@ func loadLexiconSummariesAndCanonicalMeaningsByID(
 type vocabOverlayMeta struct {
 	primaryGlosses []string
 	pos            []string
+	meanings       []KanjiMeaning
 }
 
 func loadVocabOverlayDataByID(
@@ -3506,6 +3515,23 @@ func loadVocabOverlayDataByID(
 		}
 		canonicalByID[id] = canonical
 
+		var meanings []KanjiMeaning
+		for _, loc := range chain {
+			for _, cm := range canonical {
+				if cm.Locale != loc {
+					continue
+				}
+				meanings = append(meanings, KanjiMeaning{
+					Text:      cm.Meaning,
+					IsPrimary: cm.IsPrimary,
+					SortOrder: len(meanings),
+				})
+			}
+			if len(meanings) > 0 {
+				break
+			}
+		}
+
 		var glosses []string
 		for _, loc := range chain {
 			minNonExpl := -1
@@ -3548,6 +3574,7 @@ func loadVocabOverlayDataByID(
 		metaByID[id] = vocabOverlayMeta{
 			primaryGlosses: glosses,
 			pos:            posByID[id],
+			meanings:       meanings,
 		}
 	}
 

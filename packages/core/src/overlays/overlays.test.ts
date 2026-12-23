@@ -55,6 +55,7 @@ import {
   toggleKanjiActiveReadingInDeckOverlay,
   toOverlayListParams,
   validateOverlayToken,
+  vocabSensesToCanonicalMeanings,
 } from "./index.js";
 
 function rt(text: string): RichDoc {
@@ -991,5 +992,104 @@ describe("@momiji/core/overlays", () => {
         { readingType: "kun", reading: "さくら", okurigana: "" },
       ],
     });
+  });
+
+  it("derives deduplicated canonical meanings from vocab senses respecting locale and primary rules", () => {
+    // Multi-sense primary vs. secondary (including empty leading sense and explanatory gloss).
+    const multiSense = [
+      {
+        sortOrder: 0,
+        resolvedLocale: "en",
+        glosses: [],
+      },
+      {
+        sortOrder: 1,
+        resolvedLocale: "en",
+        glosses: [
+          { text: "to eat", isExpl: false, sortOrder: 0 },
+          { text: "consumption of food", isExpl: true, sortOrder: 1 },
+        ],
+      },
+      {
+        sortOrder: 2,
+        resolvedLocale: "en",
+        glosses: [{ text: "to consume", isExpl: false, sortOrder: 0 }],
+      },
+    ];
+    expect(vocabSensesToCanonicalMeanings(multiSense, "en")).toEqual([
+      { text: "to eat", isPrimary: true, sortOrder: 0 },
+      { text: "consumption of food", isPrimary: false, sortOrder: 1 },
+      { text: "to consume", isPrimary: false, sortOrder: 2 },
+    ]);
+
+    // Mixed bilingual senses filter strictly to the matching target locale.
+    const mixedBilingual = [
+      {
+        sortOrder: 0,
+        resolvedLocale: "de",
+        glosses: [
+          { text: "essen", isExpl: false, sortOrder: 0 },
+          { text: "Nahrung aufnehmen", isExpl: true, sortOrder: 1 },
+        ],
+      },
+      {
+        sortOrder: 1,
+        resolvedLocale: "en",
+        glosses: [{ text: "to swallow", isExpl: false, sortOrder: 0 }],
+      },
+      {
+        sortOrder: 2,
+        resolvedLocale: "de",
+        glosses: [{ text: "speisen", isExpl: false, sortOrder: 0 }],
+      },
+    ];
+    expect(vocabSensesToCanonicalMeanings(mixedBilingual, "de")).toEqual([
+      { text: "essen", isPrimary: true, sortOrder: 0 },
+      { text: "Nahrung aufnehmen", isPrimary: false, sortOrder: 1 },
+      { text: "speisen", isPrimary: false, sortOrder: 2 },
+    ]);
+
+    // Pure fallback retains fallback senses when no sense matches the requested locale.
+    const pureFallback = [
+      {
+        sortOrder: 0,
+        resolvedLocale: "en",
+        glosses: [{ text: "to eat", isExpl: false, sortOrder: 0 }],
+      },
+      {
+        sortOrder: 1,
+        resolvedLocale: "en",
+        glosses: [{ text: "to live on", isExpl: false, sortOrder: 0 }],
+      },
+    ];
+    expect(vocabSensesToCanonicalMeanings(pureFallback, "de")).toEqual([
+      { text: "to eat", isPrimary: true, sortOrder: 0 },
+      { text: "to live on", isPrimary: false, sortOrder: 1 },
+    ]);
+
+    // Trimming and Unicode NFC / case-insensitive deduplication with dense sortOrder.
+    const unnormalized = [
+      {
+        sortOrder: 0,
+        resolvedLocale: "de",
+        glosses: [
+          { text: "   ", isExpl: false, sortOrder: 0 },
+          { text: "  Cafe\u0301  ", isExpl: false, sortOrder: 1 },
+          { text: "café", isExpl: false, sortOrder: 2 },
+        ],
+      },
+      {
+        sortOrder: 1,
+        resolvedLocale: "de",
+        glosses: [
+          { text: "CAFÉ", isExpl: false, sortOrder: 0 },
+          { text: "  Kaffeehaus ", isExpl: false, sortOrder: 1 },
+        ],
+      },
+    ];
+    expect(vocabSensesToCanonicalMeanings(unnormalized, "de")).toEqual([
+      { text: "Cafe\u0301", isPrimary: true, sortOrder: 0 },
+      { text: "Kaffeehaus", isPrimary: false, sortOrder: 1 },
+    ]);
   });
 });

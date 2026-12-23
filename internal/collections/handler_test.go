@@ -1034,6 +1034,223 @@ func TestHTTPRadicalCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
 	assertSingleMeaning("GET /effective?locale=de sun fallback", effSun.Entry.Meanings, "sun")
 }
 
+func TestHTTPVocabCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
+	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
+	ctx := t.Context()
+
+	seedTestVocab := func(displayForm, reading string, withGerman bool) string {
+		t.Helper()
+		vPub, err := publicid.New()
+		if err != nil {
+			t.Fatalf("publicid.New: %v", err)
+		}
+		if err := fx.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+			le, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: vPub, Kind: "vocab"})
+			if err != nil {
+				return err
+			}
+			if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+				ID: le.ID, DisplayForm: displayForm, PrimaryReading: reading, IsCommon: 1, UsuallyKana: 0, FrequencySortKey: 10,
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+				VocabID: le.ID, Reading: reading, IsPrimary: 1, IsCommon: 1, IsSearchOnly: 0, NoKanji: 0, PriorityTags: "[]", InfoTags: "[]", SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			s0, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: le.ID, SortOrder: 0})
+			if err != nil {
+				return err
+			}
+			s1, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: le.ID, SortOrder: 1})
+			if err != nil {
+				return err
+			}
+
+			if withGerman {
+				for _, g := range []sqlcgen.InsertVocabSenseGlossParams{
+					{SenseID: s0.ID, Locale: "en", Gloss: "to eat", GlossNorm: "to eat", IsExpl: 0, SortOrder: 0},
+					{SenseID: s0.ID, Locale: "en", Gloss: "explanatory note", GlossNorm: "explanatory note", IsExpl: 1, SortOrder: 1},
+					{SenseID: s0.ID, Locale: "en", Gloss: "café", GlossNorm: "café", IsExpl: 0, SortOrder: 2},
+					{SenseID: s0.ID, Locale: "en", Gloss: "Cafe\u0301", GlossNorm: "cafe\u0301", IsExpl: 0, SortOrder: 3},
+					{SenseID: s1.ID, Locale: "en", Gloss: "To Eat", GlossNorm: "to eat", IsExpl: 0, SortOrder: 0},
+					{SenseID: s1.ID, Locale: "en", Gloss: "to live on", GlossNorm: "to live on", IsExpl: 0, SortOrder: 1},
+					{SenseID: s0.ID, Locale: "de", Gloss: "essen", GlossNorm: "essen", IsExpl: 0, SortOrder: 0},
+					{SenseID: s1.ID, Locale: "de", Gloss: "verzehren", GlossNorm: "verzehren", IsExpl: 0, SortOrder: 0},
+				} {
+					if err := q.InsertVocabSenseGloss(ctx, g); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+
+			for _, g := range []sqlcgen.InsertVocabSenseGlossParams{
+				{SenseID: s0.ID, Locale: "en", Gloss: "to drink", GlossNorm: "to drink", IsExpl: 0, SortOrder: 0},
+				{SenseID: s1.ID, Locale: "en", Gloss: "to swallow", GlossNorm: "to swallow", IsExpl: 0, SortOrder: 0},
+			} {
+				if err := q.InsertVocabSenseGloss(ctx, g); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("seedTestVocab(%s): %v", displayForm, err)
+		}
+		return vPub
+	}
+
+	vBilingualPub := seedTestVocab("食べる", "たべる", true)
+	vEnOnlyPub := seedTestVocab("飲む", "のむ", false)
+
+	deckRec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections",
+		`{"title":"Bilingual Vocab","settings":{"enabledLocales":["en","de"]}}`, "owner-tok", "")
+	if deckRec.Code != http.StatusCreated {
+		t.Fatalf("POST /collections = %d %s", deckRec.Code, deckRec.Body.String())
+	}
+	var deck collections.CollectionDetailDTO
+	_ = json.Unmarshal(deckRec.Body.Bytes(), &deck)
+
+	if rec := doHTTP(t, srv, http.MethodPost, "/api/v1/collections/"+deck.ID+"/items",
+		fmt.Sprintf(`{"entries":[{"entryId":%q},{"entryId":%q}],"includeComponents":"none"}`, vBilingualPub, vEnOnlyPub),
+		"owner-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("POST /items = %d %s", rec.Code, rec.Body.String())
+	}
+
+	assertMeanings := func(label string, got, want []collections.CollectionKanjiMeaningDTO) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("%s: entry.meanings = %+v, want %+v", label, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s: entry.meanings[%d] = %+v, want %+v", label, i, got[i], want[i])
+			}
+		}
+	}
+	assertStrings := func(label string, got, want []string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("%s = %v, want %v", label, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s = %v, want %v", label, got, want)
+			}
+		}
+	}
+
+	wantBilingualEn := []collections.CollectionKanjiMeaningDTO{
+		{Text: "to eat", IsPrimary: true, SortOrder: 0},
+		{Text: "explanatory note", IsPrimary: false, SortOrder: 1},
+		{Text: "café", IsPrimary: true, SortOrder: 2},
+		{Text: "to live on", IsPrimary: false, SortOrder: 3},
+	}
+	wantBilingualDe := []collections.CollectionKanjiMeaningDTO{
+		{Text: "essen", IsPrimary: true, SortOrder: 0},
+		{Text: "verzehren", IsPrimary: false, SortOrder: 1},
+	}
+	wantEnOnly := []collections.CollectionKanjiMeaningDTO{
+		{Text: "to drink", IsPrimary: true, SortOrder: 0},
+		{Text: "to swallow", IsPrimary: false, SortOrder: 1},
+	}
+
+	// GET /items?locale=en and ?locale=de (including de -> en fallback).
+	listEnRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items?locale=en", "", "owner-tok", "")
+	if listEnRec.Code != http.StatusOK {
+		t.Fatalf("GET /items?locale=en = %d %s", listEnRec.Code, listEnRec.Body.String())
+	}
+	var listEn collections.CollectionItemListDTO
+	_ = json.Unmarshal(listEnRec.Body.Bytes(), &listEn)
+	if len(listEn.Items) != 2 {
+		t.Fatalf("GET /items?locale=en len = %d, want 2", len(listEn.Items))
+	}
+	assertMeanings("GET /items?locale=en bilingual", listEn.Items[0].Entry.Meanings, wantBilingualEn)
+	assertMeanings("GET /items?locale=en en-only", listEn.Items[1].Entry.Meanings, wantEnOnly)
+
+	listDeRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items?locale=de", "", "owner-tok", "")
+	if listDeRec.Code != http.StatusOK {
+		t.Fatalf("GET /items?locale=de = %d %s", listDeRec.Code, listDeRec.Body.String())
+	}
+	var listDe collections.CollectionItemListDTO
+	_ = json.Unmarshal(listDeRec.Body.Bytes(), &listDe)
+	if len(listDe.Items) != 2 {
+		t.Fatalf("GET /items?locale=de len = %d, want 2", len(listDe.Items))
+	}
+	assertMeanings("GET /items?locale=de bilingual", listDe.Items[0].Entry.Meanings, wantBilingualDe)
+	assertMeanings("GET /items?locale=de en-only fallback", listDe.Items[1].Entry.Meanings, wantEnOnly)
+
+	// PUT overlay on bilingual vocab:
+	// - en: selected_only keeping secondary gloss "to live on"
+	// - de: selected_only replacing canonical glosses with synonym "speisen"
+	putRec := doHTTP(t, srv, http.MethodPut, "/api/v1/collections/"+deck.ID+"/items/"+vBilingualPub+"/overlay", `{
+		"translations": {
+			"en": {
+				"meaningSelectionMode": "selected_only",
+				"meaningRules": ["to live on"],
+				"synonyms": []
+			},
+			"de": {
+				"meaningSelectionMode": "selected_only",
+				"meaningRules": [],
+				"synonyms": ["speisen"]
+			}
+		}
+	}`, "owner-tok", "")
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT /overlay = %d %s", putRec.Code, putRec.Body.String())
+	}
+
+	effEnRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items/"+vBilingualPub+"/effective?locale=en", "", "owner-tok", "")
+	if effEnRec.Code != http.StatusOK {
+		t.Fatalf("GET /effective?locale=en bilingual = %d %s", effEnRec.Code, effEnRec.Body.String())
+	}
+	var effEn collections.EffectiveCollectionItemDTO
+	_ = json.Unmarshal(effEnRec.Body.Bytes(), &effEn)
+	assertMeanings("GET /effective?locale=en bilingual", effEn.Entry.Meanings, wantBilingualEn)
+	if len(effEn.Meanings) != 1 || effEn.Meanings[0].Meaning != "to live on" || effEn.Meanings[0].Source != "base" {
+		t.Fatalf("effective meanings(en) = %+v, want only base 'to live on'", effEn.Meanings)
+	}
+
+	effDeRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items/"+vBilingualPub+"/effective?locale=de", "", "owner-tok", "")
+	if effDeRec.Code != http.StatusOK {
+		t.Fatalf("GET /effective?locale=de bilingual = %d %s", effDeRec.Code, effDeRec.Body.String())
+	}
+	var effDe collections.EffectiveCollectionItemDTO
+	_ = json.Unmarshal(effDeRec.Body.Bytes(), &effDe)
+	assertMeanings("GET /effective?locale=de bilingual", effDe.Entry.Meanings, wantBilingualDe)
+	if len(effDe.Meanings) != 1 || effDe.Meanings[0].Meaning != "speisen" || effDe.Meanings[0].Source != "collection" {
+		t.Fatalf("effective meanings(de) = %+v, want only collection synonym 'speisen'", effDe.Meanings)
+	}
+
+	effFallbackRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items/"+vEnOnlyPub+"/effective?locale=de", "", "owner-tok", "")
+	if effFallbackRec.Code != http.StatusOK {
+		t.Fatalf("GET /effective?locale=de en-only = %d %s", effFallbackRec.Code, effFallbackRec.Body.String())
+	}
+	var effFallback collections.EffectiveCollectionItemDTO
+	_ = json.Unmarshal(effFallbackRec.Body.Bytes(), &effFallback)
+	assertMeanings("GET /effective?locale=de en-only fallback", effFallback.Entry.Meanings, wantEnOnly)
+
+	listEnAfterRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items?locale=en", "", "owner-tok", "")
+	if listEnAfterRec.Code != http.StatusOK {
+		t.Fatalf("GET /items?locale=en after overlay = %d %s", listEnAfterRec.Code, listEnAfterRec.Body.String())
+	}
+	var listEnAfter collections.CollectionItemListDTO
+	_ = json.Unmarshal(listEnAfterRec.Body.Bytes(), &listEnAfter)
+	assertMeanings("GET /items?locale=en after overlay entry.meanings", listEnAfter.Items[0].Entry.Meanings, wantBilingualEn)
+	assertStrings("GET /items?locale=en after overlay effectiveMeanings", listEnAfter.Items[0].OverlaySummary.EffectiveMeanings, []string{"to live on"})
+
+	listDeAfterRec := doHTTP(t, srv, http.MethodGet, "/api/v1/collections/"+deck.ID+"/items?locale=de", "", "owner-tok", "")
+	if listDeAfterRec.Code != http.StatusOK {
+		t.Fatalf("GET /items?locale=de after overlay = %d %s", listDeAfterRec.Code, listDeAfterRec.Body.String())
+	}
+	var listDeAfter collections.CollectionItemListDTO
+	_ = json.Unmarshal(listDeAfterRec.Body.Bytes(), &listDeAfter)
+	assertMeanings("GET /items?locale=de after overlay entry.meanings", listDeAfter.Items[0].Entry.Meanings, wantBilingualDe)
+	assertStrings("GET /items?locale=de after overlay effectiveMeanings", listDeAfter.Items[0].OverlaySummary.EffectiveMeanings, []string{"speisen"})
+}
+
 func TestCollectionItemOverlaySummaryEffectiveMeaningsHTTP(t *testing.T) {
 	srv, fx := newHTTPTestEnv(t, nil)
 	ctx := t.Context()

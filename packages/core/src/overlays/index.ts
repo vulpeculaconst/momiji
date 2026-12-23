@@ -14,6 +14,7 @@ import type {
   PatchOverlayInput,
   PutCollectionItemOverlayInput,
   ReadingRuleDTO,
+  VocabSense,
 } from "../api/client.js";
 import type { components } from "../api/schema.js";
 import { DEFAULT_LOCALE, isSupportedLocale, type LocaleCode } from "../i18n/index.js";
@@ -671,6 +672,47 @@ export function formatReadingWithOkuriganaPreview(reading: string, okurigana: st
 
 export function normalizeMeaningKey(text: string): string {
   return normalizeOverlayToken(text)?.norm ?? text.trim().normalize("NFC").toLowerCase();
+}
+
+/**
+ * Derives deduplicated canonical `KanjiMeaning[]` items from vocabulary senses for a target locale,
+ * matching backend `loadVocabOverlayDataByID` / `loadCanonicalEntryForOverlay` semantics.
+ */
+export function vocabSensesToCanonicalMeanings(
+  senses: readonly Pick<VocabSense, "sortOrder" | "resolvedLocale" | "glosses">[],
+  locale?: string,
+): KanjiMeaning[] {
+  const hasLocaleMatch = Boolean(locale) && senses.some((s) => s.resolvedLocale === locale);
+  const matchingSenses = hasLocaleMatch
+    ? senses.filter((s) => s.resolvedLocale === locale)
+    : senses;
+  let minSortOrder = Number.POSITIVE_INFINITY;
+  for (const sense of matchingSenses) {
+    if (sense.glosses.length > 0 && sense.sortOrder < minSortOrder) {
+      minSortOrder = sense.sortOrder;
+    }
+  }
+  const seen = new Set<string>();
+  const out: KanjiMeaning[] = [];
+  for (const sense of matchingSenses) {
+    for (const gloss of sense.glosses) {
+      const text = gloss.text.trim();
+      if (!text) {
+        continue;
+      }
+      const norm = normalizeMeaningKey(text);
+      if (!norm || seen.has(norm)) {
+        continue;
+      }
+      seen.add(norm);
+      out.push({
+        text,
+        isPrimary: sense.sortOrder === minSortOrder && !gloss.isExpl,
+        sortOrder: out.length,
+      });
+    }
+  }
+  return out;
 }
 
 export function createEmptyOverlayValue(): EntryOverlayValue {

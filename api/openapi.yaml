@@ -1002,7 +1002,7 @@ components:
             - vocab
           type: string
         meanings:
-          description: Locale-resolved canonical meanings (kanji meanings and radical names; empty for vocab)
+          description: Locale-resolved canonical meanings (kanji meanings, radical names, and vocab glosses)
           items:
             $ref: "#/components/schemas/CollectionKanjiMeaningDTO"
           type: array

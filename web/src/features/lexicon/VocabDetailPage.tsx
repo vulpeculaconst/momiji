@@ -1,12 +1,7 @@
 import "./LexiconMonograph.css";
 import "./KanjiDetailPage.css";
 import "./VocabDetailPage.css";
-import {
-  ApiError,
-  type CollectionItemDTO,
-  type KanjiMeaning,
-  type VocabDetail,
-} from "@momiji/core/api";
+import { ApiError, type CollectionItemDTO, type KanjiMeaning } from "@momiji/core/api";
 import { getEntryLexiconPath } from "@momiji/core/collections";
 import { buildLexiconPath, getVocabPOSCodeI18nKey, isLocaleFallback } from "@momiji/core/lexicon";
 import {
@@ -14,6 +9,7 @@ import {
   isReadingSelected,
   type OverlayCanonicalReading,
   readingNaturalKey,
+  vocabSensesToCanonicalMeanings,
 } from "@momiji/core/overlays";
 import { isEmptyRichDoc } from "@momiji/core/richtext";
 import {
@@ -48,31 +44,6 @@ import {
   PersonalStudyNotesSection,
 } from "../overlays";
 import { DeckContextBanner, MnemonicWithPeek } from "./DeckStudyContext";
-
-function buildVocabCanonicalMeanings(vocab: VocabDetail): KanjiMeaning[] {
-  const seen = new Set<string>();
-  const out: KanjiMeaning[] = [];
-  for (let sIdx = 0; sIdx < vocab.senses.length; sIdx++) {
-    const sense = vocab.senses[sIdx];
-    if (!sense) {
-      continue;
-    }
-    for (const gloss of sense.glosses) {
-      const text = gloss.text.trim();
-      const norm = text.toLowerCase();
-      if (!text || seen.has(norm)) {
-        continue;
-      }
-      seen.add(norm);
-      out.push({
-        text,
-        isPrimary: sIdx === 0,
-        sortOrder: out.length,
-      });
-    }
-  }
-  return out;
-}
 
 export function VocabDetailPage() {
   const { vocabId } = useParams<{ vocabId: string }>();
@@ -183,8 +154,8 @@ export function VocabDetailPage() {
   }, [vocab]);
 
   const canonicalMeanings = useMemo<KanjiMeaning[]>(
-    () => (vocab ? buildVocabCanonicalMeanings(vocab) : []),
-    [vocab],
+    () => (vocab ? vocabSensesToCanonicalMeanings(vocab.senses, locale) : []),
+    [vocab, locale],
   );
 
   const personalCustomReadingKeys = useMemo(() => {
