@@ -40,7 +40,11 @@ import {
   type SegmentedControlOption,
   useToast,
 } from "../../ui";
-import { EntryOverlayEditor, type EntryOverlayEditorHandle } from "../overlays";
+import {
+  EntryOverlayEditor,
+  type EntryOverlayEditorHandle,
+  preventImplicitOverlayFormSubmit,
+} from "../overlays";
 
 export function CollectionItemOverlayDialog({
   item,
@@ -285,6 +289,7 @@ export function CollectionItemOverlayDialog({
       title={dialogTitle}
     >
       <form
+        onKeyDown={preventImplicitOverlayFormSubmit}
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           editorRef.current?.submit();

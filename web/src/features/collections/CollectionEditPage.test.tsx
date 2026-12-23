@@ -1188,4 +1188,140 @@ describe("CollectionEditPage accessibility & security", () => {
       expect(screen.getByTestId("router-location")).toHaveTextContent(/^\/login/);
     });
   });
+
+  it("commits custom meanings with Enter inside CollectionItemOverlayDialog without closing or submitting PUT /overlay, and toggles canonical radical meaning off", async () => {
+    const user = userEvent.setup();
+    const putOverlayPayloads: Array<Record<string, unknown>> = [];
+    const radicalItem = makeItem({
+      position: 0,
+      note: "",
+      entry: {
+        id: "rad_hand",
+        kind: "radical",
+        character: "手",
+        slug: "hand",
+        displayName: "Hand",
+        strokeCount: 4,
+        jlptLevel: null,
+        positions: [],
+        meanings: [{ text: "Hand", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+      overlaySummary: {
+        hasOverlay: false,
+        readingSelectionMode: "all_except_hidden",
+        activeReadingCount: 0,
+        totalReadingCount: 0,
+        activeReadings: [],
+        customReadings: [],
+        hasMnemonic: false,
+        hasNote: false,
+      },
+    });
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/collections", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/collections/col_rad_edit", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_rad_edit",
+            title: "Radical Deck",
+            children: [],
+            effectiveSettings: {
+              defaultIncludeComponents: "none",
+              defaultSkipEarlierItems: false,
+              enabledLocales: ["en"],
+              primaryLocale: "en",
+            },
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_rad_edit/items", () =>
+        HttpResponse.json({ items: [radicalItem], total: 1 }),
+      ),
+      http.get("*/api/v1/me/overlays/rad_hand", () => HttpResponse.json(null, { status: 404 })),
+      http.get("*/api/v1/collections/col_rad_edit/items/rad_hand/effective", () =>
+        HttpResponse.json({
+          activeLocale: "en",
+          enabledLocales: ["en"],
+          applyPersonalOverlays: true,
+          courseMeaningMnemonic: "",
+          courseReadingMnemonic: "",
+          deckNote: "",
+          deckOverlay: null,
+          effectivePolicy: {
+            allowOverlays: true,
+            allowReadings: true,
+            allowMeanings: true,
+            allowMnemonics: true,
+          },
+          entry: {
+            entryId: "rad_hand",
+            kind: "radical",
+            character: "手",
+            slug: "hand",
+            displayName: "Hand",
+            strokeCount: 4,
+            jlptLevel: null,
+            meanings: [{ text: "Hand", isPrimary: true, sortOrder: 0 }],
+          },
+          hiddenCanonicalMeanings: [],
+          hiddenCanonicalReadings: [],
+          lockedCategories: [],
+          meaningMnemonic: "",
+          meaningMnemonicSource: "base",
+          meanings: [
+            { isPrimary: true, locale: "en", meaning: "Hand", sortOrder: 0, source: "base" },
+          ],
+          personalNote: "",
+          readingMnemonic: "",
+          readingMnemonicSource: "base",
+          readings: [],
+        }),
+      ),
+      http.put("*/api/v1/collections/col_rad_edit/items/rad_hand/overlay", async ({ request }) => {
+        putOverlayPayloads.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(radicalItem);
+      }),
+    );
+
+    await renderDecksRoutes("/decks/col_rad_edit/edit");
+    const rowActions = await screen.findByRole("button", { name: "Actions for 手" });
+    await user.click(rowActions);
+    const menu = await screen.findByRole("menu", { name: "Actions for 手" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Edit card overlay…" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Hand" });
+    const meaningsRegion = within(dialog).getByRole("region", { name: "Meanings" });
+
+    // Canonical radical name renders as a toggleable pill in the default locale tab.
+    const canonicalPill = within(meaningsRegion).getByRole("button", { name: "Hand" });
+    expect(canonicalPill).toHaveAttribute("aria-pressed", "true");
+    await user.click(canonicalPill);
+    expect(canonicalPill).toHaveAttribute("aria-pressed", "false");
+
+    // Typing a custom meaning and pressing Enter adds the chip without closing dialog or firing PUT /overlay.
+    await user.click(within(meaningsRegion).getByRole("button", { name: "Add custom meaning" }));
+    const customInput = within(meaningsRegion).getByRole("textbox", { name: "Custom meanings" });
+    await user.type(customInput, "rechte Hand{Enter}");
+
+    expect(within(meaningsRegion).getByText("rechte Hand")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Hand" })).toBeInTheDocument();
+    expect(putOverlayPayloads).toHaveLength(0);
+
+    // Explicit Save sends selected_only with empty meaningRules and the custom synonym.
+    const footer = dialog.querySelector(".modal-dialog-footer") as HTMLElement;
+    await user.click(within(footer).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(putOverlayPayloads).toHaveLength(1));
+    expect(putOverlayPayloads[0]).toMatchObject({
+      translations: {
+        en: {
+          meaningSelectionMode: "selected_only",
+          meaningRules: [],
+          synonyms: ["rechte Hand"],
+        },
+      },
+    });
+  });
 });

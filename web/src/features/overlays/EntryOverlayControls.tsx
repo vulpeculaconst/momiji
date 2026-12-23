@@ -45,6 +45,7 @@ import {
 } from "../../ui";
 import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
 import { EntryOverlayEditor, type EntryOverlayEditorHandle } from "./EntryOverlayEditor";
+import { isEnterKeyEvent, preventImplicitOverlayFormSubmit } from "./overlayKeyGuards";
 
 const EMPTY_SYNONYMS: readonly string[] = [];
 const EMPTY_LOCKED_CATEGORIES: readonly EntryOverlayLockedCategory[] = [];
@@ -234,16 +235,25 @@ export function EntrySynonymsSection({
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (patchMutation.isPending || isImeComposingEvent(event.nativeEvent)) {
+    if (isImeComposingEvent(event.nativeEvent)) {
+      if (isEnterKeyEvent(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       return;
     }
-    if (event.key === "Enter") {
+    if (patchMutation.isPending) {
+      return;
+    }
+    if (isEnterKeyEvent(event)) {
       event.preventDefault();
+      event.stopPropagation();
       void handleCommit();
       return;
     }
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       cancelAdding(true);
     }
   };
@@ -729,6 +739,7 @@ export function PersonalStudyNotesSection({
         title={t("overlays:notes.customize_title", { entry: entryLabel ?? entryId })}
       >
         <form
+          onKeyDown={preventImplicitOverlayFormSubmit}
           onSubmit={(event) => {
             event.preventDefault();
             overlayEditorRef.current?.submit();

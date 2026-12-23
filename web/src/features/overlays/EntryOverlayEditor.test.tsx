@@ -3,6 +3,7 @@ import type { KanjiMeaning, KanjiReading } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { createEmptyOverlayValue, type EntryOverlayValue } from "@momiji/core/overlays";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -518,6 +519,57 @@ describe("EntryOverlayEditor", () => {
     expect(screen.getByLabelText("Meaning mnemonic")).toBeInTheDocument();
     expect(screen.getByLabelText("Study note")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Custom save error");
+  });
+
+  it("handles Enter and IME composition in custom meaning composer without implicit form submit", async () => {
+    const user = userEvent.setup();
+    const { onSave } = await renderEditor();
+    const meaningsRegion = screen.getByRole("region", { name: "Meanings" });
+
+    // Valid custom meaning committed with Enter adds chip, closes composer, restores focus, does not submit form.
+    await user.click(within(meaningsRegion).getByRole("button", { name: "Add custom meaning" }));
+    const meaningInput = within(meaningsRegion).getByRole("textbox", { name: "Custom meanings" });
+    await user.type(meaningInput, "nourish{Enter}");
+
+    expect(within(meaningsRegion).getByText("nourish")).toBeInTheDocument();
+    expect(
+      within(meaningsRegion).queryByRole("textbox", { name: "Custom meanings" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(meaningsRegion).getByRole("button", { name: "Add custom meaning" }),
+    ).toHaveFocus();
+    expect(onSave).toHaveBeenCalledTimes(0);
+
+    // Pressing Enter on duplicate input shows error and never submits the form.
+    await user.click(within(meaningsRegion).getByRole("button", { name: "Add custom meaning" }));
+    const dupInput = within(meaningsRegion).getByRole("textbox", { name: "Custom meanings" });
+    await user.type(dupInput, "nourish{Enter}");
+    expect(within(meaningsRegion).getByText("Already added.")).toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledTimes(0);
+
+    // Pressing Enter on empty input closes composer without submitting the form.
+    await user.clear(dupInput);
+    await user.keyboard("{Enter}");
+    expect(
+      within(meaningsRegion).queryByRole("textbox", { name: "Custom meanings" }),
+    ).not.toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledTimes(0);
+
+    // IME composition Enter (isComposing / keyCode 229) never commits or submits the form.
+    await user.click(within(meaningsRegion).getByRole("button", { name: "Add custom meaning" }));
+    const imeInput = within(meaningsRegion).getByRole("textbox", { name: "Custom meanings" });
+    await user.type(imeInput, "supper");
+    fireEvent.keyDown(imeInput, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(imeInput, { key: "Enter", keyCode: 229 });
+    expect(within(meaningsRegion).queryByText("supper")).not.toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledTimes(0);
+
+    // Enter on the focused Save button still submits once with the added synonym.
+    const saveButton = screen.getByRole("button", { name: "Save" });
+    saveButton.focus();
+    await user.keyboard("{Enter}");
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ synonyms: ["nourish"] }));
   });
 });
 
