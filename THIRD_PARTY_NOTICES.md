@@ -94,3 +94,17 @@ Momiji does **not** redistribute upstream dictionary or stroke-order files insid
 - **Author / Holder**: Momiji
 - **License**: [CC0 1.0 Universal (Public Domain Dedication)](https://creativecommons.org/publicdomain/zero/1.0/)
 - **Description**: Original curated catalog covering all 214 Kangxi radicals, major positional variants, bilingual English/German names, Japanese radical names, positions, and origin-kanji mappings.
+
+## Frontend Rich-Text Editor Libraries
+
+### TipTap v3 (MIT Core & Extensions)
+
+- **Packages**: `@tiptap/core`, `@tiptap/pm`, `@tiptap/react`, `@tiptap/extensions`, `@tiptap/extension-blockquote`, `@tiptap/extension-bold`, `@tiptap/extension-code`, `@tiptap/extension-code-block`, `@tiptap/extension-document`, `@tiptap/extension-hard-break`, `@tiptap/extension-heading`, `@tiptap/extension-horizontal-rule`, `@tiptap/extension-italic`, `@tiptap/extension-link`, `@tiptap/extension-list`, `@tiptap/extension-paragraph`, `@tiptap/extension-strike`, `@tiptap/extension-table`, `@tiptap/extension-text` (version `3.35.3`, zero `@tiptap-pro/*` packages)
+- **Copyright / Attribution**: Copyright © überdosis GmbH / Tiptap contributors (`https://tiptap.dev/`)
+- **License**: [MIT License](https://opensource.org/licenses/MIT)
+
+### ProseMirror
+
+- **Packages**: `prosemirror-changeset`, `prosemirror-commands`, `prosemirror-dropcursor`, `prosemirror-gapcursor`, `prosemirror-history`, `prosemirror-inputrules`, `prosemirror-keymap`, `prosemirror-model`, `prosemirror-schema-list`, `prosemirror-state`, `prosemirror-tables`, `prosemirror-transform`, `prosemirror-view` (transitive dependencies via `@tiptap/pm`)
+- **Copyright / Attribution**: Copyright © Marijn Haverbeke and ProseMirror contributors (`https://prosemirror.net/`)
+- **License**: [MIT License](https://opensource.org/licenses/MIT)

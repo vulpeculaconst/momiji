@@ -138,6 +138,12 @@ export {
 export { PwaStatus } from "./PwaStatus/PwaStatus";
 export { ReorderControls, type ReorderControlsProps } from "./ReorderControls/ReorderControls";
 export {
+  RichTextEditor,
+  type RichTextEditorProps,
+  type RichTextEditorVariant,
+} from "./RichTextEditor";
+export { RichTextRenderer, type RichTextRendererProps } from "./RichTextRenderer";
+export {
   type MultiSegmentedControlProps,
   SegmentedControl,
   type SegmentedControlColumns,

@@ -1,0 +1,307 @@
+import "./RichTextRenderer.css";
+import {
+  CODE_LANGUAGE_PATTERN,
+  isEmptyRichDoc,
+  isSafeRichTextUrl,
+  RICHTEXT_LIMITS,
+  type RichDoc,
+  type RichDocMark,
+  type RichDocMarkType,
+  type RichDocNode,
+  type RichDocNodeType,
+} from "@momiji/core/richtext";
+import { createElement, Fragment, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { Icon } from "../Icon/Icon";
+
+export interface RichTextRendererProps {
+  doc: RichDoc | null | undefined;
+  headingLevelOffset?: number;
+  lang?: string;
+  className?: string;
+  compact?: boolean;
+}
+
+interface RenderContext {
+  headingLevelOffset: number;
+  newTabLabel: string;
+  tableRegionLabel: string;
+}
+
+type NodeRenderer = (node: RichDocNode, key: string, ctx: RenderContext) => ReactNode;
+type MarkRenderer = (
+  children: ReactNode,
+  mark: RichDocMark,
+  key: string,
+  ctx: RenderContext,
+) => ReactNode;
+
+function parseBoundedInt(value: unknown, min: number, max: number): number | undefined {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+    return undefined;
+  }
+  return value;
+}
+
+function renderLinkMark(
+  children: ReactNode,
+  mark: RichDocMark,
+  key: string,
+  ctx: RenderContext,
+): ReactNode {
+  const rawHref = mark.attrs?.href;
+  if (typeof rawHref !== "string") {
+    return <Fragment key={key}>{children}</Fragment>;
+  }
+  const href = rawHref.normalize("NFC");
+  if (!isSafeRichTextUrl(href)) {
+    return <Fragment key={key}>{children}</Fragment>;
+  }
+  if (href.startsWith("/")) {
+    return (
+      <Link key={key} to={href} className="rich-text-link">
+        {children}
+      </Link>
+    );
+  }
+  if (href.toLowerCase().startsWith("mailto:")) {
+    return (
+      <a key={key} href={href} className="rich-text-link">
+        {children}
+      </a>
+    );
+  }
+  return (
+    <a
+      key={key}
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="rich-text-link rich-text-link--external"
+    >
+      {children}
+      <Icon name="external-link" className="icon-xs rich-text-external-icon" />
+      <span className="visually-hidden"> {ctx.newTabLabel}</span>
+    </a>
+  );
+}
+
+/**
+ * Modular mark renderer map. Future Slice 2 marks (e.g., termHighlight) plug in
+ * here without rewriting the recursive walker.
+ */
+const MARK_RENDERERS: Readonly<Record<RichDocMarkType, MarkRenderer>> = {
+  bold: (children, _mark, key) => <strong key={key}>{children}</strong>,
+  italic: (children, _mark, key) => <em key={key}>{children}</em>,
+  strike: (children, _mark, key) => <s key={key}>{children}</s>,
+  code: (children, _mark, key) => <code key={key}>{children}</code>,
+  link: renderLinkMark,
+};
+
+function applyMarks(
+  text: string,
+  marks: readonly RichDocMark[] | undefined,
+  key: string,
+  ctx: RenderContext,
+): ReactNode {
+  if (!marks || marks.length === 0) {
+    return text;
+  }
+  // Wrap innermost-to-outermost so the outermost element matches canonical mark order.
+  let node: ReactNode = text;
+  for (let i = marks.length - 1; i >= 0; i -= 1) {
+    const mark = marks[i];
+    if (!mark || typeof mark !== "object" || !Object.hasOwn(MARK_RENDERERS, mark.type)) {
+      continue;
+    }
+    const renderer = MARK_RENDERERS[mark.type];
+    node = renderer(node, mark, `${key}-m${i}`, ctx);
+  }
+  return node;
+}
+
+function renderChildren(
+  nodes: readonly RichDocNode[] | undefined,
+  parentKey: string,
+  ctx: RenderContext,
+): ReactNode {
+  if (!nodes || nodes.length === 0) {
+    return null;
+  }
+  return nodes.map((child, index) => renderNode(child, `${parentKey}-${index}`, ctx));
+}
+
+function renderTableCell(
+  node: RichDocNode,
+  key: string,
+  tag: "th" | "td",
+  ctx: RenderContext,
+): ReactNode {
+  const colSpan = parseBoundedInt(node.attrs?.colspan, 2, RICHTEXT_LIMITS.maxColSpan);
+  const rowSpan = parseBoundedInt(node.attrs?.rowspan, 2, RICHTEXT_LIMITS.maxRowSpan);
+  const content = renderChildren(node.content, key, ctx);
+  if (tag === "th") {
+    return (
+      <th key={key} colSpan={colSpan} rowSpan={rowSpan} scope="col">
+        {content}
+      </th>
+    );
+  }
+  return (
+    <td key={key} colSpan={colSpan} rowSpan={rowSpan}>
+      {content}
+    </td>
+  );
+}
+
+function renderTableRow(node: RichDocNode, key: string, ctx: RenderContext): ReactNode {
+  return <tr key={key}>{renderChildren(node.content, key, ctx)}</tr>;
+}
+
+function isHeaderRow(row: RichDocNode | undefined): boolean {
+  if (row?.type !== "tableRow" || !row.content || row.content.length === 0) {
+    return false;
+  }
+  return row.content.every((cell) => cell?.type === "tableHeader");
+}
+
+function renderCodeBlockText(nodes: readonly RichDocNode[] | undefined): string {
+  if (!nodes || nodes.length === 0) {
+    return "";
+  }
+  let out = "";
+  for (const child of nodes) {
+    if (child?.type === "text" && typeof child.text === "string") {
+      out += child.text;
+    } else if (child?.type === "hardBreak") {
+      out += "\n";
+    }
+  }
+  return out;
+}
+
+/**
+ * Modular node renderer map. Future Slice 2 constructs (entryRef, ruby, callout)
+ * plug in here without rewriting the recursive walker.
+ */
+const NODE_RENDERERS: Readonly<Record<RichDocNodeType, NodeRenderer>> = {
+  paragraph: (node, key, ctx) => <p key={key}>{renderChildren(node.content, key, ctx)}</p>,
+  heading: (node, key, ctx) => {
+    const rawLevel = node.attrs?.level;
+    const baseLevel = rawLevel === 2 || rawLevel === 3 || rawLevel === 4 ? rawLevel : 2;
+    const resolvedLevel = Math.min(6, Math.max(2, baseLevel + ctx.headingLevelOffset));
+    const tag = `h${resolvedLevel}` as "h2" | "h3" | "h4" | "h5" | "h6";
+    return createElement(tag, { key }, renderChildren(node.content, key, ctx));
+  },
+  bulletList: (node, key, ctx) => <ul key={key}>{renderChildren(node.content, key, ctx)}</ul>,
+  orderedList: (node, key, ctx) => {
+    const start = parseBoundedInt(node.attrs?.start, 2, RICHTEXT_LIMITS.maxOrderedListStart);
+    return (
+      <ol key={key} start={start}>
+        {renderChildren(node.content, key, ctx)}
+      </ol>
+    );
+  },
+  listItem: (node, key, ctx) => <li key={key}>{renderChildren(node.content, key, ctx)}</li>,
+  blockquote: (node, key, ctx) => (
+    <blockquote key={key}>{renderChildren(node.content, key, ctx)}</blockquote>
+  ),
+  codeBlock: (node, key) => {
+    const rawLang = node.attrs?.language;
+    const language =
+      typeof rawLang === "string" && CODE_LANGUAGE_PATTERN.test(rawLang) ? rawLang : undefined;
+    const text = renderCodeBlockText(node.content);
+    return (
+      <pre key={key} className="rich-text-code-block">
+        <code className={language ? `language-${language}` : undefined}>{text}</code>
+      </pre>
+    );
+  },
+  horizontalRule: (_node, key) => (
+    // biome-ignore lint/a11y/noAriaHiddenOnFocusable: <hr> is a non-focusable decorative separator
+    <hr key={key} className="rich-text-divider" aria-hidden="true" />
+  ),
+  table: (node, key, ctx) => {
+    const rows = (node.content ?? []).filter((row) => row?.type === "tableRow");
+    if (rows.length === 0) {
+      return null;
+    }
+    const hasHeader = isHeaderRow(rows[0]);
+    const headRows = hasHeader ? rows.slice(0, 1) : [];
+    const bodyRows = hasHeader ? rows.slice(1) : rows;
+    return (
+      <section
+        key={key}
+        className="rich-text-table-wrap"
+        aria-label={ctx.tableRegionLabel}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable table region must be keyboard reachable
+        tabIndex={0}
+      >
+        <table className="rich-text-table">
+          {headRows.length > 0 && (
+            <thead>
+              {headRows.map((row, idx) => renderTableRow(row, `${key}-th-${idx}`, ctx))}
+            </thead>
+          )}
+          {bodyRows.length > 0 && (
+            <tbody>
+              {bodyRows.map((row, idx) => renderTableRow(row, `${key}-tb-${idx}`, ctx))}
+            </tbody>
+          )}
+        </table>
+      </section>
+    );
+  },
+  tableRow: (node, key, ctx) => renderTableRow(node, key, ctx),
+  tableHeader: (node, key, ctx) => renderTableCell(node, key, "th", ctx),
+  tableCell: (node, key, ctx) => renderTableCell(node, key, "td", ctx),
+  text: (node, key, ctx) => {
+    if (typeof node.text !== "string" || node.text.length === 0) {
+      return null;
+    }
+    return <Fragment key={key}>{applyMarks(node.text, node.marks, key, ctx)}</Fragment>;
+  },
+  hardBreak: (_node, key) => <br key={key} />,
+};
+
+function renderNode(node: RichDocNode, key: string, ctx: RenderContext): ReactNode {
+  if (!node || typeof node !== "object" || !Object.hasOwn(NODE_RENDERERS, node.type)) {
+    return null;
+  }
+  return NODE_RENDERERS[node.type](node, key, ctx);
+}
+
+/**
+ * Zero-TipTap, CSP-safe recursive React renderer for validated `RichDoc` v1 ASTs.
+ * Never uses `dangerouslySetInnerHTML` or inline `style=` attributes.
+ */
+export function RichTextRenderer({
+  doc,
+  headingLevelOffset = 0,
+  lang,
+  className,
+  compact = false,
+}: RichTextRendererProps) {
+  const { t } = useTranslation("common");
+
+  if (!doc || isEmptyRichDoc(doc)) {
+    return null;
+  }
+
+  const ctx: RenderContext = {
+    headingLevelOffset,
+    newTabLabel: t("opens_in_new_tab", "(opens in new tab)"),
+    tableRegionLabel: t("richtext_editor.table", "Table"),
+  };
+
+  const classes = ["rich-text", compact ? "rich-text--compact" : undefined, className]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div className={classes} lang={lang}>
+      {renderChildren(doc.content, "rt", ctx)}
+    </div>
+  );
+}
