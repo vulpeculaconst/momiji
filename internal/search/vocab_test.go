@@ -319,3 +319,88 @@ func TestSyncAndEnsureVocabFTSPopulated(t *testing.T) {
 		t.Fatalf("repair EnsureVocabFTSPopulated = (%d, %v), want (1, nil)", synced3, err)
 	}
 }
+
+func TestVocabFTSIndexesRichTextPlainTextOnly(t *testing.T) {
+	ctx := t.Context()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_fts_richtext.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	if err := database.Migrate(ctx); err != nil {
+		t.Fatalf("db.Migrate: %v", err)
+	}
+
+	richMeaning := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Think of "},{"type":"text","text":"sunshine","marks":[{"type":"bold"}]},{"type":"text","text":" in "},{"type":"text","text":"朝日","marks":[{"type":"link","attrs":{"href":"https://secret-vocab.example/sun"}}]}]}]}`
+	richReading := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Sounds like "},{"type":"text","text":"asahi","marks":[{"type":"italic"}]}]}]}`
+	richUsage := `{"version":1,"type":"doc","content":[{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableHeader","content":[{"type":"paragraph","content":[{"type":"text","text":"Register"}]}]},{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"Poetic"}]}]}]}]}]}`
+
+	var vocabID int64
+	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		e, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: "vocRT00000000001", Kind: "vocab"})
+		if err != nil {
+			return err
+		}
+		vocabID = e.ID
+		if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: e.ID, DisplayForm: "朝日", PrimaryReading: "あさひ", IsCommon: 1, FrequencySortKey: 100, PosMask: 1,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabForm(ctx, sqlcgen.InsertVocabFormParams{
+			VocabID: e.ID, Form: "朝日", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: e.ID, Reading: "あさひ", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			return err
+		}
+		if err := q.UpsertVocabTranslation(ctx, sqlcgen.UpsertVocabTranslationParams{
+			VocabID:         e.ID,
+			Locale:          "en",
+			MeaningMnemonic: richMeaning,
+			ReadingMnemonic: richReading,
+			UsageNote:       richUsage,
+		}); err != nil {
+			return err
+		}
+		return search.SyncVocabFTS(ctx, q, e.ID)
+	}); err != nil {
+		t.Fatalf("seed rich vocab: %v", err)
+	}
+
+	run := func(raw string) []int64 {
+		t.Helper()
+		c := search.CompileVocabQuery(raw)
+		rows, err := database.ReadQueries().SearchVocabRelevance(ctx, sqlcgen.SearchVocabRelevanceParams{
+			FtsQuery:  c.FTSQuery,
+			ExactText: c.ExactText,
+			ExactKana: c.ExactKana,
+			Limit:     10,
+		})
+		if err != nil {
+			t.Fatalf("SearchVocabRelevance(%q): %v", raw, err)
+		}
+		ids := make([]int64, len(rows))
+		for i, r := range rows {
+			ids[i] = r.ID
+		}
+		return ids
+	}
+
+	// Visible prose in mnemonics & usage note table cells IS searchable.
+	for _, query := range []string{"sunshine", "asahi", "Poetic", "Register"} {
+		if got := run(query); len(got) != 1 || got[0] != vocabID {
+			t.Errorf("vocab rich FTS query %q = %v, want [%d]", query, got, vocabID)
+		}
+	}
+
+	// JSON syntax, mark names, and link URLs MUST NOT be indexed.
+	for _, forbidden := range []string{"paragraph", "marks", "href", "https", "secret", "tableCell", "tableRow"} {
+		if got := run(forbidden); len(got) != 0 {
+			t.Errorf("vocab FTS leaked JSON token %q: %v", forbidden, got)
+		}
+	}
+}

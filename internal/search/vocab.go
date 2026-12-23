@@ -12,6 +12,7 @@ import (
 
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 	pkgsearch "github.com/vulpeculaconst/momiji/pkg/search"
 	"github.com/vulpeculaconst/momiji/pkg/search/fts5"
 )
@@ -378,14 +379,14 @@ func buildVocabFTSParams(
 		}
 	}
 	for _, tr := range translations {
-		if tr.MeaningMnemonic != "" {
-			mnemonics = append(mnemonics, tr.MeaningMnemonic)
+		if plain := richtext.PlainTextFromStored(tr.MeaningMnemonic); plain != "" {
+			mnemonics = append(mnemonics, plain)
 		}
-		if tr.ReadingMnemonic != "" {
-			mnemonics = append(mnemonics, tr.ReadingMnemonic)
+		if plain := richtext.PlainTextFromStored(tr.ReadingMnemonic); plain != "" {
+			mnemonics = append(mnemonics, plain)
 		}
-		if tr.UsageNote != "" {
-			usageNotes = append(usageNotes, tr.UsageNote)
+		if plain := richtext.PlainTextFromStored(tr.UsageNote); plain != "" {
+			usageNotes = append(usageNotes, plain)
 		}
 	}
 	for _, tg := range tags {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const ftsBatchSize = 250
@@ -295,9 +296,9 @@ func buildKanjiFTSParams(
 	}
 
 	for _, tr := range translations {
-		mnemonics.add(tr.MeaningMnemonic)
-		mnemonics.add(tr.ReadingMnemonic)
-		etymology.add(tr.EtymologyNote)
+		mnemonics.add(richtext.PlainTextFromStored(tr.MeaningMnemonic))
+		mnemonics.add(richtext.PlainTextFromStored(tr.ReadingMnemonic))
+		etymology.add(richtext.PlainTextFromStored(tr.EtymologyNote))
 	}
 
 	for _, tag := range tags {
@@ -336,7 +337,7 @@ func buildRadicalFTSParams(
 
 	for _, tr := range translations {
 		names.add(tr.Name)
-		mnemonics.add(tr.Mnemonic)
+		mnemonics.add(richtext.PlainTextFromStored(tr.Mnemonic))
 	}
 
 	for _, rom := range KanaToRomaji(core.JapaneseName) {

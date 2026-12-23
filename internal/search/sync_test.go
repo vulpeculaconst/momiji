@@ -10,7 +10,17 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/search"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
+
+func plainRichDoc(t *testing.T, s string) string {
+	t.Helper()
+	doc, err := richtext.FromPlainText(s, richtext.LimitsNote)
+	if err != nil {
+		t.Fatalf("FromPlainText(%q): %v", s, err)
+	}
+	return doc.MarshalCanonical()
+}
 
 func openSearchTestDB(t *testing.T) *db.DB {
 	t.Helper()
@@ -258,20 +268,20 @@ func TestSyncKanjiAndRadicalsFTSRoundTrip(t *testing.T) {
 		{
 			KanjiID:         kHi,
 			Locale:          "en",
-			MeaningMnemonic: "Look at the rising sun on the horizon.",
-			ReadingMnemonic: "Every niche has sunlight.",
-			EtymologyNote:   "Solar disk pictogram",
+			MeaningMnemonic: plainRichDoc(t, "Look at the rising sun on the horizon."),
+			ReadingMnemonic: plainRichDoc(t, "Every niche has sunlight."),
+			EtymologyNote:   plainRichDoc(t, "Solar disk pictogram"),
 		},
 		{
 			KanjiID:         kHi,
 			Locale:          "de",
-			MeaningMnemonic: "Die aufgehende Sonne am Horizont.",
-			EtymologyNote:   "Sonnenscheibe",
+			MeaningMnemonic: plainRichDoc(t, "Die aufgehende Sonne am Horizont."),
+			EtymologyNote:   plainRichDoc(t, "Sonnenscheibe"),
 		},
 		{
 			KanjiID:         kOnHito,
 			Locale:          "en",
-			MeaningMnemonic: "Not the kanji 水 even if mentioned here.",
+			MeaningMnemonic: plainRichDoc(t, "Not the kanji 水 even if mentioned here."),
 		},
 	} {
 		if _, err := wq.UpsertKanjiTranslation(ctx, tr); err != nil {
@@ -444,9 +454,9 @@ func TestSyncKanjiAndRadicalsFTSRoundTrip(t *testing.T) {
 		}
 	}
 	for _, tr := range []sqlcgen.UpsertRadicalTranslationParams{
-		{RadicalID: rWater, Locale: "en", Name: "Water", Mnemonic: "Flowing water"},
-		{RadicalID: rWater, Locale: "de", Name: "Wasser", Mnemonic: "Fließendes Wasser"},
-		{RadicalID: rSanzui, Locale: "en", Name: "Three Drops", Mnemonic: "Splash on the left"},
+		{RadicalID: rWater, Locale: "en", Name: "Water", Mnemonic: plainRichDoc(t, "Flowing water")},
+		{RadicalID: rWater, Locale: "de", Name: "Wasser", Mnemonic: plainRichDoc(t, "Fließendes Wasser")},
+		{RadicalID: rSanzui, Locale: "en", Name: "Three Drops", Mnemonic: plainRichDoc(t, "Splash on the left")},
 	} {
 		if _, err := wq.UpsertRadicalTranslation(ctx, tr); err != nil {
 			t.Fatalf("UpsertRadicalTranslation: %v", err)
@@ -602,5 +612,77 @@ func TestEnsureLexiconFTSPopulatedBatchedBackfill(t *testing.T) {
 	kSynced3, rSynced3, err := search.EnsureLexiconFTSPopulated(ctx, database)
 	if err != nil || kSynced3 != totalRows || rSynced3 != 0 {
 		t.Fatalf("repair EnsureLexiconFTSPopulated = (%d, %d, %v), want (%d, 0, nil)", kSynced3, rSynced3, err, totalRows)
+	}
+}
+
+func TestLexiconFTSIndexesRichTextPlainTextOnly(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	database := openSearchTestDB(t)
+	wq := database.WriteQueries()
+	rq := database.ReadQueries()
+
+	richKanjiMeaning := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Imagine a "},{"type":"text","text":"waterfall","marks":[{"type":"bold"}]},{"type":"text","text":" in "},{"type":"text","text":"京都","marks":[{"type":"link","attrs":{"href":"https://secret-url.example/waterfall-ref"}}]}]}]}`
+	richKanjiReading := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Sweets called "},{"type":"text","text":"suikan","marks":[{"type":"italic"}]}]}]}`
+	richKanjiEtymology := `{"version":1,"type":"doc","content":[{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableHeader","content":[{"type":"paragraph","content":[{"type":"text","text":"Dynasty"}]}]},{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"Oraclebone"}]}]}]}]}]}`
+	richRadMnemonic := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Shimmering "},{"type":"text","text":"droplets","marks":[{"type":"bold"},{"type":"link","attrs":{"href":"https://secret-url.example/droplets"}}]},{"type":"text","text":" 雫の形"}]}]}`
+
+	kID := seedTestKanji(t, wq, "kan_rt_fts", "雫", 11, sql.NullInt64{}, sql.NullInt64{}, sql.NullInt64{}, sql.NullString{})
+	if _, err := wq.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{
+		KanjiID:         kID,
+		Locale:          "en",
+		MeaningMnemonic: richKanjiMeaning,
+		ReadingMnemonic: richKanjiReading,
+		EtymologyNote:   richKanjiEtymology,
+	}); err != nil {
+		t.Fatalf("UpsertKanjiTranslation: %v", err)
+	}
+	rID := seedTestRadical(t, wq, "rad_rt_fts", "drop-rt", sql.NullString{String: "氵", Valid: true}, sql.NullInt64{}, 3, "さんずい")
+	if _, err := wq.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
+		RadicalID: rID,
+		Locale:    "en",
+		Name:      "Drops",
+		Mnemonic:  richRadMnemonic,
+	}); err != nil {
+		t.Fatalf("UpsertRadicalTranslation: %v", err)
+	}
+
+	if err := database.WriteTx(ctx, func(txQ *sqlcgen.Queries) error {
+		if err := search.SyncKanjiFTS(ctx, txQ, kID); err != nil {
+			return err
+		}
+		return search.SyncRadicalFTS(ctx, txQ, rID)
+	}); err != nil {
+		t.Fatalf("sync rich FTS: %v", err)
+	}
+
+	// Visible prose (English & Japanese, bold, italic, link text, table cells) IS searchable.
+	for _, tc := range []struct {
+		query string
+		want  string
+	}{
+		{query: "waterfall", want: "kan_rt_fts"},
+		{query: "mnemonic:京都", want: "kan_rt_fts"},
+		{query: "suikan", want: "kan_rt_fts"},
+		{query: "ety:Oraclebone", want: "kan_rt_fts"},
+	} {
+		if rows := execCompiledKanjiSearch(t, rq, tc.query); len(rows) != 1 || rows[0].PublicID != tc.want {
+			t.Errorf("kanji rich FTS query %q = %+v, want [%s]", tc.query, rows, tc.want)
+		}
+	}
+	for _, query := range []string{"droplets", "Shimmering", "雫の形"} {
+		if rows := execCompiledRadicalSearch(t, rq, query); len(rows) != 1 || rows[0].PublicID != "rad_rt_fts" {
+			t.Errorf("radical rich FTS query %q = %+v, want [rad_rt_fts]", query, rows)
+		}
+	}
+
+	// JSON keys, AST node/mark names, and link URLs MUST NOT be indexed.
+	for _, forbidden := range []string{"paragraph", "marks", "href", "https", "secret", "tableCell", "tableRow"} {
+		if rows := execCompiledKanjiSearch(t, rq, forbidden); len(rows) != 0 {
+			t.Errorf("kanji FTS leaked JSON token %q: %+v", forbidden, rows)
+		}
+		if rows := execCompiledRadicalSearch(t, rq, forbidden); len(rows) != 0 {
+			t.Errorf("radical FTS leaked JSON token %q: %+v", forbidden, rows)
+		}
 	}
 }
