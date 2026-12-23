@@ -9,7 +9,8 @@ import type {
   ReadingRuleDTO,
 } from "../api/client.js";
 import { DEFAULT_LOCALE, isSupportedLocale } from "../i18n/index.js";
-import { isReadingSelected, readingNaturalKey } from "../overlays/index.js";
+import { fromApiRichDoc, isReadingSelected, readingNaturalKey } from "../overlays/index.js";
+import { isEmptyRichDoc } from "../richtext/index.js";
 import { type SplitKanjiMeanings, splitKanjiMeanings } from "./index.js";
 
 /** Splits canonical or deck-effective meanings into primary and secondary groups. */
@@ -198,14 +199,16 @@ export function hasKanjiNotesContent(
     | undefined,
 ): boolean {
   if (effective) {
-    return Boolean(
-      effective.meaningMnemonic.trim() ||
-        effective.readingMnemonic.trim() ||
-        effective.deckNote.trim() ||
-        kanji.etymologyNote.trim(),
+    return (
+      !isEmptyRichDoc(fromApiRichDoc(effective.meaningMnemonic)) ||
+      !isEmptyRichDoc(fromApiRichDoc(effective.readingMnemonic)) ||
+      !isEmptyRichDoc(fromApiRichDoc(effective.deckNote)) ||
+      !isEmptyRichDoc(fromApiRichDoc(kanji.etymologyNote))
     );
   }
-  return Boolean(
-    kanji.meaningMnemonic.trim() || kanji.readingMnemonic.trim() || kanji.etymologyNote.trim(),
+  return (
+    !isEmptyRichDoc(fromApiRichDoc(kanji.meaningMnemonic)) ||
+    !isEmptyRichDoc(fromApiRichDoc(kanji.readingMnemonic)) ||
+    !isEmptyRichDoc(fromApiRichDoc(kanji.etymologyNote))
   );
 }

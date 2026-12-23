@@ -20,9 +20,56 @@ import {
 
 const server = setupMswServer();
 
+function installProseMirrorJsdomStubs(): void {
+  const emptyRect = {
+    x: 0,
+    y: 0,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: 0,
+    height: 0,
+    toJSON: () => ({}),
+  } as DOMRect;
+  if (typeof Range !== "undefined") {
+    if (!Range.prototype.getClientRects) {
+      Range.prototype.getClientRects = () =>
+        ({
+          length: 0,
+          item: () => null,
+          [Symbol.iterator]: function* () {},
+        }) as DOMRectList;
+    }
+    if (!Range.prototype.getBoundingClientRect) {
+      Range.prototype.getBoundingClientRect = () => emptyRect;
+    }
+  }
+  if (typeof Text !== "undefined" && !("getClientRects" in Text.prototype)) {
+    Object.defineProperty(Text.prototype, "getClientRects", {
+      value: () =>
+        ({
+          length: 0,
+          item: () => null,
+          [Symbol.iterator]: function* () {},
+        }) as DOMRectList,
+    });
+  }
+  if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
+    Element.prototype.scrollIntoView = () => {};
+  }
+  if (typeof document !== "undefined" && !("elementFromPoint" in document)) {
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: () => null,
+    });
+  }
+}
+
 describe("CollectionEditPage", () => {
   beforeEach(() => {
     installCollectionsMatchMediaStub();
+    installProseMirrorJsdomStubs();
   });
 
   afterEach(() => {
@@ -433,14 +480,15 @@ describe("CollectionEditPage", () => {
     expect(within(overlayFooter).getByRole("button", { name: "Save" })).toBeInTheDocument();
     expect(within(overlayFooter).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     fireEvent.click(await within(overlayModal).findByText("Mnemonics & study note"));
-    fireEvent.change(await within(overlayModal).findByLabelText("Study note"), {
-      target: { value: "Deck tree note" },
-    });
+    const user = userEvent.setup();
+    const noteEditor = await within(overlayModal).findByRole("textbox", { name: "Study note" });
+    await user.click(await within(overlayModal).findByRole("button", { name: "Clear study note" }));
+    await user.type(noteEditor, "Deck tree note");
     fireEvent.click(within(overlayFooter).getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(putOverlayPayloads).toHaveLength(1);
     });
-    expect(putOverlayPayloads[0]).toMatchObject({ note: "Deck tree note" });
+    expect(putOverlayPayloads[0]).toMatchObject({ note: apiRichDoc("Deck tree note") });
 
     fireEvent.click(screen.getByRole("button", { name: "Actions for 桜" }));
     const rowMenu = await screen.findByRole("menu", { name: "Actions for 桜" });

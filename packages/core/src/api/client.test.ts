@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { toApiRichDoc } from "../overlays/index.js";
+import { plainTextToRichDoc } from "../richtext/index.js";
 import {
   type AddCollectionItemsResultDTO,
   type AdminConfigDTO,
@@ -69,6 +71,10 @@ function createRuntimeAbortController(): { signal: RequestSignal; abort: () => v
   return new AbortControllerCtor();
 }
 
+function rt(text: string) {
+  return toApiRichDoc(plainTextToRichDoc(text));
+}
+
 const sampleKanjiItem: KanjiListItem = {
   id: "kanji_umi",
   character: "海",
@@ -106,16 +112,16 @@ const sampleKanjiDetail: KanjiDetail = {
   ...sampleKanjiItem,
   components: [],
   derivedRadicals: [],
-  meaningMnemonic: "Water every day makes a sea.",
-  readingMnemonic: "",
-  etymologyNote: "",
+  meaningMnemonic: rt("Water every day makes a sea."),
+  readingMnemonic: null,
+  etymologyNote: null,
   translations: {
     en: {
       locale: "en",
       meanings: [{ text: "sea", isPrimary: true, sortOrder: 0 }],
-      meaningMnemonic: "Water every day makes a sea.",
-      readingMnemonic: "",
-      etymologyNote: "",
+      meaningMnemonic: rt("Water every day makes a sea."),
+      readingMnemonic: null,
+      etymologyNote: null,
     },
   },
   usedInKanjiCount: 0,
@@ -133,7 +139,7 @@ const sampleRadicalItem: RadicalListItem = {
   japaneseName: "さんずい",
   positions: ["hen"],
   name: "Water",
-  mnemonic: "Three drops of water on the left.",
+  mnemonic: rt("Three drops of water on the left."),
   resolvedLocale: "en",
   tags: [],
   createdAt: "2026-12-13T00:00:00Z",
@@ -150,7 +156,7 @@ const sampleRadicalDetail: RadicalDetail = {
   translations: {
     en: {
       name: "Water",
-      mnemonic: "Three drops of water on the left.",
+      mnemonic: rt("Three drops of water on the left."),
     },
   },
   variants: [],
@@ -451,9 +457,9 @@ describe("createApiClient", () => {
       entryKind: "kanji",
       exists: true,
       bookmarked: true,
-      meaningMnemonic: "Water every day",
-      readingMnemonic: "",
-      note: "Review",
+      meaningMnemonic: rt("Water every day"),
+      readingMnemonic: null,
+      note: rt("Review"),
       synonyms: ["ocean"],
       tags: ["n4"],
       readingSelectionMode: "all_except_hidden",
@@ -468,9 +474,9 @@ describe("createApiClient", () => {
       items: [
         {
           bookmarked: true,
-          meaningMnemonic: "Water every day",
-          readingMnemonic: "",
-          note: "Review",
+          meaningMnemonic: rt("Water every day"),
+          readingMnemonic: null,
+          note: rt("Review"),
           synonyms: ["ocean"],
           tags: ["n4"],
           readingSelectionMode: "all_except_hidden",
@@ -602,7 +608,7 @@ describe("createApiClient", () => {
       depth: 0,
       ancestors: [],
       title: "Spring Deck",
-      description: "",
+      description: null,
       visibility: "private",
       myRole: "",
       isSubscribed: false,
@@ -642,7 +648,7 @@ describe("createApiClient", () => {
       },
       parentEntryId: null,
       parentRole: null,
-      note: "wave",
+      note: rt("wave"),
       overlaySummary: {
         hasOverlay: false,
         readingSelectionMode: "all_except_hidden",
@@ -672,7 +678,7 @@ describe("createApiClient", () => {
       readingSelectionMode: "all_except_hidden",
       readingRules: [],
       customReadings: [],
-      note: "",
+      note: null,
       translations: {},
     };
     const sampleEffective: EffectiveCollectionItemDTO = {
@@ -687,15 +693,15 @@ describe("createApiClient", () => {
       hiddenCanonicalReadings: [],
       meanings: [],
       hiddenCanonicalMeanings: [],
-      meaningMnemonic: "",
+      meaningMnemonic: null,
       meaningMnemonicSource: "base",
       meaningMnemonicLocale: "",
-      readingMnemonic: "",
+      readingMnemonic: null,
       readingMnemonicSource: "base",
       readingMnemonicLocale: "",
-      canonicalMeaningMnemonic: "",
-      canonicalReadingMnemonic: "",
-      deckNote: "",
+      canonicalMeaningMnemonic: null,
+      canonicalReadingMnemonic: null,
+      deckNote: null,
       deckOverlay: sampleOverlay,
     };
     const sampleReorder: ReorderResultDTO = { total: 1 };
@@ -1008,7 +1014,7 @@ describe("createApiClient", () => {
       readingSelectionMode: "selected_only",
       readingRules: [{ readingType: "on", reading: "セイ", okurigana: "" }],
       customReadings: [],
-      note: "",
+      note: null,
       translations: {},
     };
 
@@ -1133,10 +1139,11 @@ describe("createApiClient", () => {
           resolvedMeaningLocale: "en",
           meanings: [{ text: "sea", isPrimary: true, source: "base" }],
           userSynonyms: [],
-          meaningMnemonic: "Water every day.",
+          meaningMnemonic: rt("Water every day."),
           meaningMnemonicLocale: "en",
           meaningMnemonicSource: "base",
-          userMeaningMnemonic: "",
+          userMeaningMnemonic: null,
+          deckNote: null,
           components: [],
           strokeCount: 9,
           jlptLevel: 4,

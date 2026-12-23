@@ -11,6 +11,8 @@ import type {
   VocabReadingCardDTO,
 } from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
+import { toApiRichDoc } from "@momiji/core/overlays";
+import { plainTextToRichDoc, type RichDoc } from "@momiji/core/richtext";
 import { applyUserOverlayToStudyCard, type StudyGradedResult } from "@momiji/core/study";
 import { useLocale } from "@momiji/react";
 import { useStudyCardController } from "@momiji/react/study";
@@ -33,6 +35,10 @@ type DemoFacetId =
   | "vocab_reading";
 
 const TEN_STROKES = ["M19.5,39.86L87.12,36.65", "M51.75,10.5L53.5,98.75"];
+
+function rt(text: string) {
+  return toApiRichDoc(plainTextToRichDoc(text));
+}
 
 function createFixtureCard(
   facet: DemoFacetId,
@@ -73,10 +79,11 @@ function createFixtureCard(
           { text: t("demos.study_cards.sample_rad_alt"), isPrimary: false, source: "base" },
         ],
         userSynonyms: [],
-        meaningMnemonic: t("demos.study_cards.sample_rad_mnemonic"),
+        meaningMnemonic: rt(t("demos.study_cards.sample_rad_mnemonic")),
         meaningMnemonicLocale: activeLocale,
         meaningMnemonicSource: "base",
-        userMeaningMnemonic: "",
+        userMeaningMnemonic: null,
+        deckNote: null,
       },
     };
     return card;
@@ -125,10 +132,11 @@ function createFixtureCard(
           },
         ],
         userSynonyms: [],
-        meaningMnemonic: t("demos.study_cards.sample_kanji_meaning_mnemonic"),
+        meaningMnemonic: rt(t("demos.study_cards.sample_kanji_meaning_mnemonic")),
         meaningMnemonicLocale: activeLocale,
         meaningMnemonicSource: "base",
-        userMeaningMnemonic: "",
+        userMeaningMnemonic: null,
+        deckNote: null,
       },
     };
     return card;
@@ -165,10 +173,11 @@ function createFixtureCard(
           },
         ],
         components: [],
-        readingMnemonic: t("demos.study_cards.sample_kanji_on_mnemonic"),
+        readingMnemonic: rt(t("demos.study_cards.sample_kanji_on_mnemonic")),
         readingMnemonicLocale: activeLocale,
         readingMnemonicSource: "base",
-        userReadingMnemonic: "",
+        userReadingMnemonic: null,
+        deckNote: null,
       },
     };
     return card;
@@ -205,10 +214,11 @@ function createFixtureCard(
           },
         ],
         components: [],
-        readingMnemonic: t("demos.study_cards.sample_kanji_kun_mnemonic"),
+        readingMnemonic: rt(t("demos.study_cards.sample_kanji_kun_mnemonic")),
         readingMnemonicLocale: activeLocale,
         readingMnemonicSource: "base",
-        userReadingMnemonic: "",
+        userReadingMnemonic: null,
+        deckNote: null,
       },
     };
     return card;
@@ -241,10 +251,11 @@ function createFixtureCard(
           { reading: "とお", okurigana: "", readingType: "kun" },
         ],
         components: [],
-        meaningMnemonic: "",
+        meaningMnemonic: null,
         meaningMnemonicLocale: activeLocale,
         meaningMnemonicSource: "base",
-        userMeaningMnemonic: "",
+        userMeaningMnemonic: null,
+        deckNote: null,
       },
     };
     return card;
@@ -300,10 +311,11 @@ function createFixtureCard(
           },
         ],
         userSynonyms: [],
-        meaningMnemonic: t("demos.study_cards.sample_vocab_meaning_mnemonic"),
+        meaningMnemonic: rt(t("demos.study_cards.sample_vocab_meaning_mnemonic")),
         meaningMnemonicLocale: activeLocale,
         meaningMnemonicSource: "base",
-        userMeaningMnemonic: "",
+        userMeaningMnemonic: null,
+        deckNote: null,
       },
     };
     return card;
@@ -358,10 +370,11 @@ function createFixtureCard(
           glosses: [t("demos.study_cards.sample_vocab_meaning")],
         },
       ],
-      readingMnemonic: t("demos.study_cards.sample_vocab_reading_mnemonic"),
+      readingMnemonic: rt(t("demos.study_cards.sample_vocab_reading_mnemonic")),
       readingMnemonicLocale: activeLocale,
       readingMnemonicSource: "base",
-      userReadingMnemonic: "",
+      userReadingMnemonic: null,
+      deckNote: null,
     },
   };
   return card;
@@ -380,11 +393,11 @@ function getCurrentOverlay(card: StudyCardDTO) {
     card.cardType === "kanji_writing" ||
     card.cardType === "vocab_meaning"
       ? card.payload.userMeaningMnemonic
-      : "";
+      : null;
   const readingMnemonic =
     card.cardType === "kanji_reading" || card.cardType === "vocab_reading"
       ? card.payload.userReadingMnemonic
-      : "";
+      : null;
   return { synonyms, meaningMnemonic, readingMnemonic };
 }
 
@@ -437,20 +450,21 @@ function SandboxCardRunner({
     );
   };
 
-  const handleSaveUserMnemonic = async (nextValue: string) => {
+  const handleSaveUserMnemonic = async (nextValue: RichDoc | null) => {
     const overlay = getCurrentOverlay(card);
+    const apiValue = toApiRichDoc(nextValue);
     if (card.cardType === "kanji_reading" || card.cardType === "vocab_reading") {
       setCard(
         applyUserOverlayToStudyCard(card, {
           ...overlay,
-          readingMnemonic: nextValue,
+          readingMnemonic: apiValue,
         }),
       );
     } else {
       setCard(
         applyUserOverlayToStudyCard(card, {
           ...overlay,
-          meaningMnemonic: nextValue,
+          meaningMnemonic: apiValue,
         }),
       );
     }

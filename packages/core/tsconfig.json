@@ -1,4 +1,5 @@
 {
   "extends": "@momiji/tsconfig/core.json",
-  "include": ["src/**/*.ts", "src/**/*.json"]
+  "include": ["src/**/*.ts", "src/**/*.json"],
+  "exclude": ["src/richtext/golden.test.ts"]
 }

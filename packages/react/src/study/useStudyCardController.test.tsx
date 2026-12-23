@@ -5,9 +5,15 @@ import type {
   RadicalNamingCardDTO,
   StudyCardDTO,
 } from "@momiji/core/api";
+import { toApiRichDoc } from "@momiji/core/overlays";
+import { plainTextToRichDoc } from "@momiji/core/richtext";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type StudyCardEvalSettings, useStudyCardController } from "./index.js";
+
+function rt(text: string) {
+  return toApiRichDoc(plainTextToRichDoc(text));
+}
 
 const DEFAULT_SETTINGS: StudyCardEvalSettings = {
   meaningStrictness: "any_one",
@@ -31,10 +37,11 @@ function makeMeaningCard(overrides: Partial<KanjiMeaningCardDTO> = {}): KanjiMea
       resolvedMeaningLocale: "en",
       character: "生",
       strokeCount: 5,
-      meaningMnemonic: "A sprout growing from the ground.",
+      meaningMnemonic: rt("A sprout growing from the ground."),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
-      userMeaningMnemonic: "",
+      userMeaningMnemonic: null,
+      deckNote: null,
       components: [],
       meanings: [
         { text: "life", isPrimary: true, source: "base" },
@@ -66,10 +73,11 @@ function makeKunReadingCard(overrides: Partial<KanjiReadingCardDTO> = {}): Kanji
         { reading: "た", okurigana: "べる", isPrimary: true, isJoyo: true, source: "base" },
         { reading: "く", okurigana: "う", isPrimary: false, isJoyo: true, source: "base" },
       ],
-      readingMnemonic: "",
+      readingMnemonic: null,
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
-      userReadingMnemonic: "",
+      userReadingMnemonic: null,
+      deckNote: null,
       components: [],
       meanings: ["eat"],
     },
@@ -480,10 +488,11 @@ describe("useStudyCardController", () => {
         slug: "water-left",
         positions: ["hen"],
         strokeCount: 3,
-        meaningMnemonic: "Three drops of water.",
+        meaningMnemonic: rt("Three drops of water."),
         meaningMnemonicLocale: "en",
         meaningMnemonicSource: "base",
-        userMeaningMnemonic: "",
+        userMeaningMnemonic: null,
+        deckNote: null,
         meanings: [
           { text: "water", isPrimary: true, source: "base" },
           { text: "liquid", isPrimary: false, source: "base" },
@@ -529,10 +538,11 @@ describe("useStudyCardController", () => {
         character: "水",
         meanings: ["water"],
         readings: [{ reading: "みず", okurigana: "", readingType: "kun" }],
-        meaningMnemonic: "",
+        meaningMnemonic: null,
         meaningMnemonicLocale: "en",
         meaningMnemonicSource: "base",
-        userMeaningMnemonic: "",
+        userMeaningMnemonic: null,
+        deckNote: null,
         components: [],
         strokeCount: 4,
         strokePaths: ["M50,10L50,90"],

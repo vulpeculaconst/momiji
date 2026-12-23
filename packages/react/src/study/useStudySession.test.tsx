@@ -4,7 +4,8 @@ import {
   type OverlayDTO,
   type StudySessionDetailDTO,
 } from "@momiji/core/api";
-import { overlayKeys } from "@momiji/core/overlays";
+import { overlayKeys, toApiRichDoc } from "@momiji/core/overlays";
+import { plainTextToRichDoc } from "@momiji/core/richtext";
 import { studyKeys } from "@momiji/core/study";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
@@ -25,6 +26,10 @@ import {
   useStudySessionQuery,
   useUpdateStudySettingsMutation,
 } from "./index.js";
+
+function rt(text: string) {
+  return toApiRichDoc(plainTextToRichDoc(text));
+}
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -405,9 +410,9 @@ describe("@momiji/react/study session queries & mutations", () => {
       meaningSelectionMode: "all_except_hidden",
       meaningRules: [],
       synonyms: ["birth", "origin"],
-      meaningMnemonic: "Personal meaning mnemonic",
-      readingMnemonic: "Personal reading mnemonic",
-      note: "Private note",
+      meaningMnemonic: rt("Personal meaning mnemonic"),
+      readingMnemonic: rt("Personal reading mnemonic"),
+      note: rt("Private note"),
       createdAt: "2026-12-01T10:00:00Z",
       updatedAt: "2026-12-01T10:05:00Z",
     };
@@ -444,10 +449,11 @@ describe("@momiji/react/study session queries & mutations", () => {
           resolvedMeaningLocale: "en",
           meanings: [{ text: "life", isPrimary: true, source: "base" }],
           userSynonyms: ["birth"],
-          meaningMnemonic: "Deck mnemonic",
+          meaningMnemonic: rt("Deck mnemonic"),
           meaningMnemonicLocale: "en",
           meaningMnemonicSource: "collection",
-          userMeaningMnemonic: "",
+          userMeaningMnemonic: null,
+          deckNote: null,
           components: [],
           strokeCount: 5,
         },
@@ -471,10 +477,11 @@ describe("@momiji/react/study session queries & mutations", () => {
             readings: [
               { reading: "セイ", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
             ],
-            readingMnemonic: "Deck reading mnemonic",
+            readingMnemonic: rt("Deck reading mnemonic"),
             readingMnemonicLocale: "en",
             readingMnemonicSource: "collection",
-            userReadingMnemonic: "",
+            userReadingMnemonic: null,
+            deckNote: null,
             meanings: ["life"],
             components: [],
           },
@@ -490,7 +497,7 @@ describe("@momiji/react/study session queries & mutations", () => {
         entryId: "entry_1",
         patch: {
           synonyms: ["birth", "origin"],
-          meaningMnemonic: "Personal meaning mnemonic",
+          meaningMnemonic: rt("Personal meaning mnemonic"),
         },
       });
       expect(saved.synonyms).toEqual(["birth", "origin"]);
@@ -498,7 +505,7 @@ describe("@momiji/react/study session queries & mutations", () => {
 
     expect(capturedPatchBody).toEqual({
       synonyms: ["birth", "origin"],
-      meaningMnemonic: "Personal meaning mnemonic",
+      meaningMnemonic: rt("Personal meaning mnemonic"),
     });
 
     const cachedSession = queryClient.getQueryData<StudySessionDetailDTO>(
@@ -512,11 +519,11 @@ describe("@momiji/react/study session queries & mutations", () => {
     expect(
       cachedSession?.currentCard?.cardType === "kanji_meaning" &&
         cachedSession.currentCard.payload.userMeaningMnemonic,
-    ).toBe("Personal meaning mnemonic");
+    ).toEqual(rt("Personal meaning mnemonic"));
     expect(
       cachedSession?.upcomingCards[0]?.cardType === "kanji_reading" &&
         cachedSession.upcomingCards[0].payload.userReadingMnemonic,
-    ).toBe("Personal reading mnemonic");
+    ).toEqual(rt("Personal reading mnemonic"));
     expect(queryClient.getQueryData(overlayKeys.detail("entry_1"))).toEqual(updatedOverlay);
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: overlayKeys.lists() });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: overlayKeys.badges() });

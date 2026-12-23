@@ -1,5 +1,6 @@
 import { createApiClient, type OverlayDTO } from "@momiji/core/api";
-import { overlayKeys } from "@momiji/core/overlays";
+import { overlayKeys, toApiRichDoc } from "@momiji/core/overlays";
+import { plainTextToRichDoc } from "@momiji/core/richtext";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -18,6 +19,10 @@ import {
   useToggleBookmarkMutation,
 } from "./index.js";
 
+function rt(text: string) {
+  return toApiRichDoc(plainTextToRichDoc(text));
+}
+
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,
@@ -31,9 +36,9 @@ function makeOverlay(overrides: Partial<OverlayDTO> = {}): OverlayDTO {
     entryId: "k_sakura",
     entryKind: "kanji",
     bookmarked: false,
-    meaningMnemonic: "",
-    readingMnemonic: "",
-    note: "",
+    meaningMnemonic: null,
+    readingMnemonic: null,
+    note: null,
     synonyms: [],
     tags: [],
     readingSelectionMode: "all_except_hidden",
@@ -63,7 +68,7 @@ describe("@momiji/react/overlays", () => {
       requestedUrls.push(url);
 
       if (url.endsWith("/api/v1/me/overlays/k_sakura") && method === "GET") {
-        return jsonResponse(makeOverlay({ bookmarked: true, note: "Spring kanji" }));
+        return jsonResponse(makeOverlay({ bookmarked: true, note: rt("Spring kanji") }));
       }
       if (url.endsWith("/api/v1/me/overlay-tags")) {
         return jsonResponse({ items: [{ tag: "n2", count: 3 }] });
@@ -187,7 +192,7 @@ describe("@momiji/react/overlays", () => {
     const listHook = renderHook(() => useOverlayListQuery({ bookmarked: true }, "en"), { wrapper });
 
     await waitFor(() => {
-      expect(entryHook.result.current.data?.note).toBe("Spring kanji");
+      expect(entryHook.result.current.data?.note).toEqual(rt("Spring kanji"));
       expect(tagsHook.result.current.data?.items).toEqual([{ tag: "n2", count: 3 }]);
       expect(badgesHook.result.current.badgeMap.size).toBe(110);
       expect(listHook.result.current.data?.pages).toHaveLength(1);
@@ -232,7 +237,7 @@ describe("@momiji/react/overlays", () => {
     const qc = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
-    const initialOverlay = makeOverlay({ bookmarked: false, note: "Initial" });
+    const initialOverlay = makeOverlay({ bookmarked: false, note: rt("Initial") });
     qc.setQueryData(overlayKeys.detail("k_sakura"), initialOverlay);
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
@@ -270,9 +275,11 @@ describe("@momiji/react/overlays", () => {
     // Successful patch updates detail cache, invalidates dependent queries, and fires onSuccess
     shouldFailPatch = false;
     await act(async () => {
-      await patchHook.result.current.mutateAsync({ note: "Updated" });
+      await patchHook.result.current.mutateAsync({ note: rt("Updated") });
     });
-    expect(qc.getQueryData<OverlayDTO>(overlayKeys.detail("k_sakura"))?.note).toBe("Updated");
+    expect(qc.getQueryData<OverlayDTO>(overlayKeys.detail("k_sakura"))?.note).toEqual(
+      rt("Updated"),
+    );
     expect(onPatchSuccess).toHaveBeenCalledTimes(1);
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: overlayKeys.lists() });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: overlayKeys.tags() });

@@ -6,6 +6,8 @@ import type {
   KanjiDetail,
   KanjiReading,
 } from "../api/client.js";
+import { toApiRichDoc } from "../overlays/index.js";
+import { plainTextToRichDoc } from "../richtext/index.js";
 import {
   deriveCustomReadingKeys,
   deriveDisplayReadings,
@@ -15,6 +17,10 @@ import {
   deriveToggledReadingRules,
   hasKanjiNotesContent,
 } from "./kanjiDetailDerivations.js";
+
+function rt(text: string) {
+  return toApiRichDoc(plainTextToRichDoc(text));
+}
 
 const ON_READING: KanjiReading = {
   type: "on",
@@ -54,9 +60,9 @@ const SAMPLE_KANJI: Pick<
     { text: "resound", isPrimary: false, sortOrder: 1 },
   ],
   readings: SAMPLE_READINGS,
-  meaningMnemonic: "Sound returning.",
-  readingMnemonic: "KYO.",
-  etymologyNote: "Phono-semantic compound.",
+  meaningMnemonic: rt("Sound returning."),
+  readingMnemonic: rt("KYO."),
+  etymologyNote: rt("Phono-semantic compound."),
 };
 
 describe("deriveSplitMeanings", () => {
@@ -303,20 +309,22 @@ describe("deriveToggledReadingRules", () => {
 
 describe("hasKanjiNotesContent", () => {
   it("detects presence of non-empty mnemonics, deck notes, or etymology", () => {
-    const emptyKanji = { meaningMnemonic: "  ", readingMnemonic: "", etymologyNote: "" };
+    const emptyKanji = { meaningMnemonic: rt("  "), readingMnemonic: null, etymologyNote: null };
     expect(hasKanjiNotesContent(emptyKanji, undefined)).toBe(false);
-    expect(hasKanjiNotesContent({ ...emptyKanji, etymologyNote: "Origin" }, undefined)).toBe(true);
+    expect(hasKanjiNotesContent({ ...emptyKanji, etymologyNote: rt("Origin") }, undefined)).toBe(
+      true,
+    );
     expect(
       hasKanjiNotesContent(emptyKanji, {
-        meaningMnemonic: "",
-        readingMnemonic: "",
-        deckNote: "Lesson 1",
+        meaningMnemonic: null,
+        readingMnemonic: null,
+        deckNote: rt("Lesson 1"),
       }),
     ).toBe(true);
     expect(
       hasKanjiNotesContent(
-        { meaningMnemonic: "Base", readingMnemonic: "", etymologyNote: "" },
-        { meaningMnemonic: "", readingMnemonic: "", deckNote: "" },
+        { meaningMnemonic: rt("Base"), readingMnemonic: null, etymologyNote: null },
+        { meaningMnemonic: null, readingMnemonic: null, deckNote: null },
       ),
     ).toBe(false);
   });

@@ -25,10 +25,11 @@ function makeWritingCard(overrides: Partial<KanjiWritingCardDTO> = {}): KanjiWri
       character: "十",
       meanings: ["ten"],
       readings: [{ reading: "ジュウ", okurigana: "", readingType: "on" }],
-      meaningMnemonic: "",
+      meaningMnemonic: null,
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
-      userMeaningMnemonic: "",
+      userMeaningMnemonic: null,
+      deckNote: null,
       components: [
         {
           componentId: "cmp_r_1",
