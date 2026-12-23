@@ -27,6 +27,8 @@ const (
 	maxJMdictReadingsPerEntry  = 128
 	maxJMdictSensesPerEntry    = 256
 	maxJMdictGlossesPerSense   = 256
+
+	jmdictNoNFRank = 99
 )
 
 var (
@@ -62,9 +64,17 @@ var (
 	}
 )
 
+// KanjiOkuriganaReading stores a normalized kun reading split into kanji stem and okurigana tail.
+type KanjiOkuriganaReading struct {
+	Stem      string
+	Okurigana string
+	FullKana  string
+}
+
 // KanjiReadingIndex stores normalized Hiragana readings (on + kun) for a single kanji character.
 type KanjiReadingIndex struct {
-	Readings map[string]struct{}
+	Readings  map[string]struct{}
+	Okurigana []KanjiOkuriganaReading
 }
 
 // BuildKanjiReadingIndex constructs a normalized per-character reading index from parsed KANJIDIC2 entries.
@@ -76,6 +86,8 @@ func BuildKanjiReadingIndex(parsed []ParsedKanji) map[string]KanjiReadingIndex {
 			continue
 		}
 		readings := make(map[string]struct{}, len(pk.Readings)*2)
+		var okurigana []KanjiOkuriganaReading
+		seenOkuri := make(map[string]struct{})
 		for _, r := range pk.Readings {
 			if r.Type != "on" && r.Type != "kun" {
 				continue
@@ -85,13 +97,28 @@ func BuildKanjiReadingIndex(parsed []ParsedKanji) map[string]KanjiReadingIndex {
 				readings[stem] = struct{}{}
 			}
 			if r.Okurigana != "" {
+				okuri := normalizeKanaForMatch(r.Okurigana)
 				full := normalizeKanaForMatch(r.Reading + r.Okurigana)
 				if full != "" {
 					readings[full] = struct{}{}
 				}
+				if r.Type == "kun" && stem != "" && okuri != "" && full != "" {
+					key := okuri + "\x00" + full
+					if _, dup := seenOkuri[key]; !dup {
+						seenOkuri[key] = struct{}{}
+						okurigana = append(okurigana, KanjiOkuriganaReading{
+							Stem:      stem,
+							Okurigana: okuri,
+							FullKana:  full,
+						})
+					}
+				}
 			}
 		}
-		index[char] = KanjiReadingIndex{Readings: readings}
+		index[char] = KanjiReadingIndex{
+			Readings:  readings,
+			Okurigana: okurigana,
+		}
 	}
 	return index
 }
@@ -141,9 +168,13 @@ type xmlJMdictG struct {
 }
 
 type jmdictKanjiCandidate struct {
-	tier   int
-	entSeq int64
-	gloss  []string
+	tier                 int
+	secondaryKElePenalty int
+	posPenalty           int
+	nfRank               int
+	okuriganaPenalty     int
+	entSeq               int64
+	gloss                []germanGlossCandidate
 }
 
 // ParseJMdictGermanKanji stream-parses raw XML or gzipped JMdict payloads and extracts
@@ -305,23 +336,67 @@ func collectJMdictEntryCandidates(
 	out map[string][]jmdictKanjiCandidate,
 ) {
 	type matchedK struct {
-		char string
-		pri  []string
+		char             string
+		keb              string
+		pri              []string
+		isPrimaryKEle    bool
+		isOkuriganaMatch bool
+		expectedKana     []string
 	}
 
 	var matchedKs []matchedK
-	for _, ke := range raw.KEles {
+	for i, ke := range raw.KEles {
 		keb := norm.NFC.String(strings.TrimSpace(ke.Keb))
-		if keb == "" || utf8.RuneCountInString(keb) != 1 {
+		if keb == "" {
 			continue
 		}
-		if _, isTarget := targets[keb]; !isTarget {
+		if utf8.RuneCountInString(keb) == 1 {
+			if _, isTarget := targets[keb]; !isTarget {
+				continue
+			}
+			if hasExcludedMarker(ke.Info, excludedJMdictKanjiInfo, codeByValue) {
+				continue
+			}
+			matchedKs = append(matchedKs, matchedK{
+				char:          keb,
+				keb:           keb,
+				pri:           ke.Pri,
+				isPrimaryKEle: i == 0,
+			})
+			continue
+		}
+
+		// Okurigana-stem match: exact <kanji><okurigana> matching a registered kun reading.
+		_, size := utf8.DecodeRuneInString(keb)
+		firstChar := keb[:size]
+		idx, isTarget := targets[firstChar]
+		if !isTarget || len(idx.Okurigana) == 0 {
+			continue
+		}
+		tailNorm := normalizeKanaForMatch(keb[size:])
+		if tailNorm == "" {
+			continue
+		}
+		var expectedKana []string
+		for _, okr := range idx.Okurigana {
+			if okr.Okurigana == tailNorm && !slices.Contains(expectedKana, okr.FullKana) {
+				expectedKana = append(expectedKana, okr.FullKana)
+			}
+		}
+		if len(expectedKana) == 0 {
 			continue
 		}
 		if hasExcludedMarker(ke.Info, excludedJMdictKanjiInfo, codeByValue) {
 			continue
 		}
-		matchedKs = append(matchedKs, matchedK{char: keb, pri: ke.Pri})
+		matchedKs = append(matchedKs, matchedK{
+			char:             firstChar,
+			keb:              keb,
+			pri:              ke.Pri,
+			isPrimaryKEle:    i == 0,
+			isOkuriganaMatch: true,
+			expectedKana:     expectedKana,
+		})
 	}
 	if len(matchedKs) == 0 {
 		return
@@ -331,28 +406,61 @@ func collectJMdictEntryCandidates(
 
 	for _, mk := range matchedKs {
 		idx := targets[mk.char]
-		if !jmdictReadingMatches(raw.REles, mk.char, idx, codeByValue) {
+		matchedReadings := jmdictMatchedReadings(raw.REles, mk.keb, idx, mk.isOkuriganaMatch, mk.expectedKana, codeByValue)
+		if len(matchedReadings) == 0 {
 			continue
 		}
 
-		glosses, allUK := extractJMdictGermanSenses(raw.Senses, mk.char, codeByValue)
+		romajiInputs := make([]string, 0, len(matchedReadings)+len(idx.Readings))
+		romajiInputs = append(romajiInputs, matchedReadings...)
+		for r := range idx.Readings {
+			romajiInputs = append(romajiInputs, r)
+		}
+		readingRomaji := buildReadingRomajiSet(romajiInputs...)
+
+		glosses, posPenalty, allUK := extractJMdictGermanSenses(raw.Senses, mk.keb, codeByValue, readingRomaji)
 		if len(glosses) == 0 {
 			continue
 		}
 
-		tier := computeJMdictPriorityTier(mk.pri, raw.REles, mk.char, allUK)
+		tier := computeJMdictPriorityTier(mk.pri, raw.REles, mk.keb, allUK)
+		secondaryKElePenalty := 0
+		if !mk.isPrimaryKEle {
+			secondaryKElePenalty = 1
+		}
+		okuriganaPenalty := 0
+		if mk.isOkuriganaMatch {
+			okuriganaPenalty = 1
+		}
+		nfRank := computeJMdictNFRank(mk.pri, raw.REles, mk.keb)
+
 		out[mk.char] = append(out[mk.char], jmdictKanjiCandidate{
-			tier:   tier,
-			entSeq: entSeq,
-			gloss:  glosses,
+			tier:                 tier,
+			secondaryKElePenalty: secondaryKElePenalty,
+			posPenalty:           posPenalty,
+			nfRank:               nfRank,
+			okuriganaPenalty:     okuriganaPenalty,
+			entSeq:               entSeq,
+			gloss:                glosses,
 		})
 	}
 }
 
-func jmdictReadingMatches(reles []xmlJMdictR, keb string, idx KanjiReadingIndex, codeByValue map[string]string) bool {
-	if len(idx.Readings) == 0 {
-		return false
+func jmdictMatchedReadings(
+	reles []xmlJMdictR,
+	keb string,
+	idx KanjiReadingIndex,
+	isOkuriganaMatch bool,
+	expectedKana []string,
+	codeByValue map[string]string,
+) []string {
+	if !isOkuriganaMatch && len(idx.Readings) == 0 {
+		return nil
 	}
+	if isOkuriganaMatch && len(expectedKana) == 0 {
+		return nil
+	}
+	var matched []string
 	for _, re := range reles {
 		if hasExcludedMarker(re.Info, excludedJMdictReadingInfo, codeByValue) {
 			continue
@@ -364,22 +472,72 @@ func jmdictReadingMatches(reles []xmlJMdictR, keb string, idx KanjiReadingIndex,
 		if reb == "" {
 			continue
 		}
-		if _, ok := idx.Readings[reb]; ok {
-			return true
+		if isOkuriganaMatch {
+			if slices.Contains(expectedKana, reb) && !slices.Contains(matched, reb) {
+				matched = append(matched, reb)
+			}
+			continue
+		}
+		if _, ok := idx.Readings[reb]; ok && !slices.Contains(matched, reb) {
+			matched = append(matched, reb)
 		}
 	}
-	return false
+	return matched
+}
+
+func sensePOSPenalty(posCodes []string) int {
+	if len(posCodes) == 0 {
+		return 0
+	}
+	best := 3
+	for _, code := range posCodes {
+		var p int
+		switch {
+		case code == "n" || code == "n-adv" || code == "n-t" || code == "num" ||
+			code == "adv" || strings.HasPrefix(code, "adv-") ||
+			code == "pn" ||
+			strings.HasPrefix(code, "v") ||
+			strings.HasPrefix(code, "adj-"):
+			p = 0
+		case code == "suf" || code == "n-suf" || code == "pref" || code == "n-pref" ||
+			code == "ctr" || code == "prt" ||
+			code == "aux" || code == "aux-v" || code == "aux-adj" ||
+			code == "exp" || code == "int" || code == "conj":
+			p = 1
+		case code == "n-pr" || code == "unc":
+			p = 2
+		default:
+			continue
+		}
+		if p < best {
+			best = p
+		}
+	}
+	if best == 3 {
+		return 0
+	}
+	return best
 }
 
 func extractJMdictGermanSenses(
 	senses []xmlJMdictS,
 	keb string,
 	codeByValue map[string]string,
-) (glosses []string, allUK bool) {
+	readingRomaji map[string]struct{},
+) (glosses []germanGlossCandidate, bestPOSPenalty int, allUK bool) {
 	allUK = true
-	var sawSenseWithGerman bool
+	bestPOSPenalty = -1
+	var inheritedPOS []string
+	var candidates []germanGlossCandidate
 
 	for _, sense := range senses {
+		posCodes := resolveEntityCodeList(sense.POS, codeByValue)
+		if len(posCodes) > 0 {
+			inheritedPOS = posCodes
+		} else {
+			posCodes = inheritedPOS
+		}
+
 		if len(sense.StagK) > 0 && !containsNormalized(sense.StagK, keb) {
 			continue
 		}
@@ -387,7 +545,7 @@ func extractJMdictGermanSenses(
 			continue
 		}
 
-		var senseGlosses []string
+		var senseCandidates []germanGlossCandidate
 		for _, g := range sense.Gloss {
 			if jmdictGlossLang(g.Attrs) != "ger" {
 				continue
@@ -396,23 +554,37 @@ func extractJMdictGermanSenses(
 			if text == "" || !utf8.ValidString(text) {
 				continue
 			}
-			senseGlosses = append(senseGlosses, text)
+			senseCandidates = append(senseCandidates, germanGlossCandidate{
+				text:           text,
+				isExplicitExpl: jmdictGlossAttr(g.Attrs, "g_type") == "expl",
+				origIdx:        len(candidates) + len(senseCandidates),
+			})
 		}
-		if len(senseGlosses) == 0 {
+		if len(senseCandidates) == 0 {
 			continue
 		}
 
-		sawSenseWithGerman = true
+		sp := sensePOSPenalty(posCodes)
+		if bestPOSPenalty < 0 || sp < bestPOSPenalty {
+			bestPOSPenalty = sp
+		}
 		if !hasMarker(sense.Misc, "uk", codeByValue) {
 			allUK = false
 		}
-		glosses = append(glosses, senseGlosses...)
+		candidates = append(candidates, senseCandidates...)
 	}
 
-	if !sawSenseWithGerman {
-		return nil, false
+	if len(candidates) == 0 {
+		return nil, 0, false
 	}
-	return glosses, allUK
+	if bestPOSPenalty < 0 {
+		bestPOSPenalty = 0
+	}
+	ranked := cleanAndRankGermanGlosses(candidates, readingRomaji)
+	if len(ranked) == 0 {
+		return nil, 0, false
+	}
+	return ranked, bestPOSPenalty, allUK
 }
 
 func jmdictGlossAttr(attrs []xml.Attr, localName string) string {
@@ -467,8 +639,42 @@ func priorityTierFromTags(tags []string) int {
 	return best
 }
 
-func vocabPriorityRank(tags []string) (isCommon bool, freqRank *int) {
+func bestNFRank(tags []string) int {
 	bestNF := 0
+	for _, raw := range tags {
+		tag := strings.TrimSpace(raw)
+		if rest, ok := strings.CutPrefix(tag, "nf"); ok {
+			if nf, err := strconv.Atoi(rest); err == nil && nf >= 1 && nf <= 48 {
+				if bestNF == 0 || nf < bestNF {
+					bestNF = nf
+				}
+			}
+		}
+	}
+	return bestNF
+}
+
+func computeJMdictNFRank(kePri []string, reles []xmlJMdictR, keb string) int {
+	best := jmdictNoNFRank
+	if nf := bestNFRank(kePri); nf > 0 && nf < best {
+		best = nf
+	}
+	for _, re := range reles {
+		if len(re.Restr) > 0 && !containsNormalized(re.Restr, keb) {
+			continue
+		}
+		if nf := bestNFRank(re.Pri); nf > 0 && nf < best {
+			best = nf
+		}
+	}
+	return best
+}
+
+func vocabPriorityRank(tags []string) (isCommon bool, freqRank *int) {
+	bestNF := bestNFRank(tags)
+	if bestNF > 0 {
+		isCommon = true
+	}
 	tier1 := false
 	tier2 := false
 	for _, raw := range tags {
@@ -483,15 +689,6 @@ func vocabPriorityRank(tags []string) (isCommon bool, freqRank *int) {
 		case "ichi2", "news2", "spec2", "gai2":
 			tier2 = true
 			isCommon = true
-		default:
-			if rest, ok := strings.CutPrefix(tag, "nf"); ok {
-				if nf, err := strconv.Atoi(rest); err == nil && nf >= 1 && nf <= 48 {
-					isCommon = true
-					if bestNF == 0 || nf < bestNF {
-						bestNF = nf
-					}
-				}
-			}
 		}
 	}
 	switch {
@@ -608,6 +805,8 @@ func parseJMdictVocabEntry(raw xmlJMdictEntry, scope VocabScope, codeByValue map
 	// Preserve <pos> inheritance across subsequent <sense> elements (JMdict rule).
 	var inheritedPOS []string
 	var allPOSCodes []string
+	var deReadingRomaji map[string]struct{}
+	deReadingRomajiBuilt := false
 	senses := make([]ParsedVocabSense, 0, len(raw.Senses))
 	for _, rs := range raw.Senses {
 		posCodes := resolveEntityCodeList(rs.POS, codeByValue)
@@ -621,35 +820,60 @@ func parseJMdictVocabEntry(raw xmlJMdictEntry, scope VocabScope, codeByValue map
 		dialCodes := resolveEntityCodeList(rs.Dial, codeByValue)
 
 		glosses := make([]ParsedVocabGloss, 0, len(rs.Gloss))
-		seenGloss := make(map[string]struct{}, len(rs.Gloss))
+		seenEN := make(map[string]struct{}, len(rs.Gloss))
+		var deCandidates []germanGlossCandidate
 		for _, g := range rs.Gloss {
 			rawLang := jmdictGlossLang(g.Attrs)
-			var loc string
 			switch rawLang {
 			case "", "eng":
-				loc = "en"
+				text := norm.NFC.String(strings.TrimSpace(g.Value))
+				if text == "" || !utf8.ValidString(text) {
+					continue
+				}
+				gNorm := strings.ToLower(text)
+				if _, dup := seenEN[gNorm]; dup {
+					continue
+				}
+				seenEN[gNorm] = struct{}{}
+				glosses = append(glosses, ParsedVocabGloss{
+					Locale:    "en",
+					Gloss:     text,
+					GlossNorm: gNorm,
+					IsExpl:    jmdictGlossAttr(g.Attrs, "g_type") == "expl",
+					SortOrder: len(glosses),
+				})
 			case "ger":
-				loc = "de"
+				text := norm.NFC.String(strings.TrimSpace(g.Value))
+				if text == "" || !utf8.ValidString(text) {
+					continue
+				}
+				deCandidates = append(deCandidates, germanGlossCandidate{
+					text:           text,
+					isExplicitExpl: jmdictGlossAttr(g.Attrs, "g_type") == "expl",
+					origIdx:        len(deCandidates),
+				})
 			default:
 				continue
 			}
-			text := norm.NFC.String(strings.TrimSpace(g.Value))
-			if text == "" || !utf8.ValidString(text) {
-				continue
+		}
+		if len(deCandidates) > 0 {
+			if !deReadingRomajiBuilt {
+				deReadingRomajiBuilt = true
+				rInputs := make([]string, 0, len(readings))
+				for _, r := range readings {
+					rInputs = append(rInputs, r.Reading)
+				}
+				deReadingRomaji = buildReadingRomajiSet(rInputs...)
 			}
-			gNorm := strings.ToLower(text)
-			dedupKey := loc + "\x00" + gNorm
-			if _, dup := seenGloss[dedupKey]; dup {
-				continue
+			for _, dc := range cleanAndRankGermanGlosses(deCandidates, deReadingRomaji) {
+				glosses = append(glosses, ParsedVocabGloss{
+					Locale:    "de",
+					Gloss:     dc.text,
+					GlossNorm: strings.ToLower(dc.text),
+					IsExpl:    dc.isExplicitExpl,
+					SortOrder: len(glosses),
+				})
 			}
-			seenGloss[dedupKey] = struct{}{}
-			glosses = append(glosses, ParsedVocabGloss{
-				Locale:    loc,
-				Gloss:     text,
-				GlossNorm: gNorm,
-				IsExpl:    jmdictGlossAttr(g.Attrs, "g_type") == "expl",
-				SortOrder: len(glosses),
-			})
 		}
 		if len(glosses) == 0 {
 			continue
@@ -800,21 +1024,49 @@ func finalizeJMdictMeanings(candidates map[string][]jmdictKanjiCandidate) map[st
 			if c := cmp.Compare(a.tier, b.tier); c != 0 {
 				return c
 			}
+			if c := cmp.Compare(a.secondaryKElePenalty, b.secondaryKElePenalty); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(a.posPenalty, b.posPenalty); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(a.nfRank, b.nfRank); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(a.okuriganaPenalty, b.okuriganaPenalty); c != 0 {
+				return c
+			}
 			return cmp.Compare(a.entSeq, b.entSeq)
 		})
+
+		hasNonCitation := false
+		for _, cand := range list {
+			for _, g := range cand.gloss {
+				if g.score.noiseTier < germanGlossTierCitation {
+					hasNonCitation = true
+					break
+				}
+			}
+			if hasNonCitation {
+				break
+			}
+		}
 
 		seen := make(map[string]struct{}, maxJMdictMeaningsPerKanji)
 		meanings := make([]ParsedMeaning, 0, maxJMdictMeaningsPerKanji)
 		for _, cand := range list {
 			for _, g := range cand.gloss {
-				key := strings.ToLower(g)
+				if hasNonCitation && g.score.noiseTier >= germanGlossTierCitation {
+					continue
+				}
+				key := strings.ToLower(g.text)
 				if _, dup := seen[key]; dup {
 					continue
 				}
 				seen[key] = struct{}{}
 				meanings = append(meanings, ParsedMeaning{
 					Locale:    "de",
-					Text:      g,
+					Text:      g.text,
 					IsPrimary: len(meanings) == 0,
 					SortOrder: len(meanings),
 				})
