@@ -172,7 +172,8 @@
     "preview_adding_other": "Also adding {{count}} components",
     "preview_excluded_count": "{{count}} excluded",
     "preview_none_needed": "No new component dependencies needed",
-    "preview_chips_label": "Component dependencies to include"
+    "preview_chips_label": "Component dependencies to include",
+    "batch_limit_notice": "Showing first {{limit}} of {{total}} unique kanji (max per batch)."
   },
   "items": {
     "heading": "Entries",
