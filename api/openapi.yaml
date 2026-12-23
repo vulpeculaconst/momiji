@@ -992,7 +992,7 @@ components:
             - vocab
           type: string
         meanings:
-          description: Locale-resolved kanji meanings (empty for non-kanji)
+          description: Locale-resolved canonical meanings (kanji meanings and radical names; empty for vocab)
           items:
             $ref: "#/components/schemas/CollectionKanjiMeaningDTO"
           type: array

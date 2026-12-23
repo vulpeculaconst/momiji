@@ -2415,18 +2415,25 @@ func hydrateCollectionItemRows(
 
 	allIDs := make([]int64, 0, len(rows))
 	kanjiIDs := make([]int64, 0, len(rows))
+	radicalIDs := make([]int64, 0, len(rows))
 	vocabIDs := make([]int64, 0, len(rows))
 	for _, r := range rows {
 		allIDs = append(allIDs, r.EntryID)
 		switch EntryKind(r.EntryKind) {
 		case EntryKindKanji:
 			kanjiIDs = append(kanjiIDs, r.EntryID)
+		case EntryKindRadical:
+			radicalIDs = append(radicalIDs, r.EntryID)
 		case EntryKindVocab:
 			vocabIDs = append(vocabIDs, r.EntryID)
 		}
 	}
 
 	meaningsByID, readingsByID, err := loadKanjiMeaningsAndReadingsByID(ctx, q, kanjiIDs, locale)
+	if err != nil {
+		return nil, err
+	}
+	radicalMeaningsByID, err := loadRadicalMeaningsByID(ctx, q, radicalIDs, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -2530,6 +2537,10 @@ func hydrateCollectionItemRows(
 			if r.RadicalPositions != "" {
 				positions = strings.Split(r.RadicalPositions, ",")
 			}
+			meanings := radicalMeaningsByID[r.EntryID]
+			if meanings == nil {
+				meanings = make([]KanjiMeaning, 0)
+			}
 			entry = LexiconEntrySummary{
 				ID:           r.EntryPublicID,
 				Kind:         EntryKindRadical,
@@ -2537,7 +2548,7 @@ func hydrateCollectionItemRows(
 				Slug:         nullStringPtr(r.RadicalSlug),
 				DisplayName:  displayName,
 				StrokeCount:  strokeCount,
-				Meanings:     make([]KanjiMeaning, 0),
+				Meanings:     meanings,
 				Readings:     make([]KanjiReading, 0),
 				JapaneseName: nullStringPtr(r.RadicalJapaneseName),
 				KangxiNumber: nullIntPtr(r.RadicalKangxiNumber),
@@ -3077,6 +3088,10 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 	if err != nil {
 		return nil, err
 	}
+	radicalMeaningsByID, err := loadRadicalMeaningsByID(ctx, q, radicalIDs, locale)
+	if err != nil {
+		return nil, err
+	}
 	vocabMetaByID, vocabReadingsByID, vocabKanjiIDsByID, err := loadVocabOverlayDataByID(ctx, q, vocabIDs, locale)
 	if err != nil {
 		return nil, err
@@ -3115,6 +3130,10 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 			if positions == nil {
 				positions = make([]string, 0)
 			}
+			meanings := radicalMeaningsByID[r.ID]
+			if meanings == nil {
+				meanings = make([]KanjiMeaning, 0)
+			}
 			out[r.ID] = LexiconEntrySummary{
 				ID:           r.PublicID,
 				Kind:         EntryKindRadical,
@@ -3122,7 +3141,7 @@ func loadLexiconSummariesByID(ctx context.Context, q *sqlcgen.Queries, entryIDs 
 				Slug:         nullStringPtr(r.RadicalSlug),
 				DisplayName:  displayName,
 				StrokeCount:  strokeCount,
-				Meanings:     make([]KanjiMeaning, 0),
+				Meanings:     meanings,
 				Readings:     make([]KanjiReading, 0),
 				JapaneseName: nullStringPtr(r.RadicalJapaneseName),
 				KangxiNumber: nullIntPtr(r.RadicalKangxiNumber),
@@ -3463,6 +3482,52 @@ func loadKanjiMeaningsAndReadingsByID(
 	}
 
 	return meaningsByID, readingsByID, nil
+}
+
+func loadRadicalMeaningsByID(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	radicalIDs []int64,
+	locale string,
+) (map[int64][]KanjiMeaning, error) {
+	meaningsByID := make(map[int64][]KanjiMeaning, len(radicalIDs))
+	if len(radicalIDs) == 0 {
+		return meaningsByID, nil
+	}
+
+	byIDLocale := make(map[int64]map[string][]KanjiMeaning, len(radicalIDs))
+	for chunk := range slices.Chunk(radicalIDs, sqlChunkSize) {
+		trRows, err := q.ListRadicalTranslationsByIDs(ctx, chunk)
+		if err != nil {
+			return nil, fmt.Errorf("collections: batch list radical translations: %w", err)
+		}
+		for _, tr := range trRows {
+			if tr.Name == "" {
+				continue
+			}
+			byLoc := byIDLocale[tr.RadicalID]
+			if byLoc == nil {
+				byLoc = make(map[string][]KanjiMeaning, 2)
+				byIDLocale[tr.RadicalID] = byLoc
+			}
+			byLoc[tr.Locale] = append(byLoc[tr.Locale], KanjiMeaning{
+				Text:      tr.Name,
+				IsPrimary: true,
+				SortOrder: len(byLoc[tr.Locale]),
+			})
+		}
+	}
+	chain := localeFallbackChain(locale)
+	for id, byLoc := range byIDLocale {
+		for _, loc := range chain {
+			if ms := byLoc[loc]; len(ms) > 0 {
+				meaningsByID[id] = ms
+				break
+			}
+		}
+	}
+
+	return meaningsByID, nil
 }
 
 func localeFallbackChain(locale string) []string {

@@ -327,7 +327,7 @@ type CollectionEntrySummaryDTO struct {
 	StrokeCount  *int                        `json:"strokeCount,omitempty" nullable:"true" doc:"Stroke count (kanji and radicals only)"`
 	JLPTLevel    *int                        `json:"jlptLevel,omitempty" nullable:"true" doc:"Optional JLPT level (1-5, kanji and vocab)"`
 	JoyoGrade    *int                        `json:"joyoGrade,omitempty" nullable:"true" doc:"Optional Joyo grade (1-8, kanji only)"`
-	Meanings     []CollectionKanjiMeaningDTO `json:"meanings" nullable:"false" doc:"Locale-resolved kanji meanings (empty for non-kanji)"`
+	Meanings     []CollectionKanjiMeaningDTO `json:"meanings" nullable:"false" doc:"Locale-resolved canonical meanings (kanji meanings and radical names; empty for vocab)"`
 	Readings     []CollectionKanjiReadingDTO `json:"readings" nullable:"false" doc:"Canonical readings (empty for radicals)"`
 	JapaneseName *string                     `json:"japaneseName,omitempty" nullable:"true" doc:"Japanese radical name (radicals only)"`
 	KangxiNumber *int                        `json:"kangxiNumber,omitempty" nullable:"true" doc:"Kangxi radical number (radicals only)"`

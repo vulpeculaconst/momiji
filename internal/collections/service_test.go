@@ -2805,3 +2805,105 @@ func TestComponentAutoNestingAndManualParentRoleLifecycle(t *testing.T) {
 	})
 	assertValidationCode(t, err, "collection.item.parent_must_be_top_level")
 }
+
+func TestRadicalCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	radHandID, radHandPub := seedRadical(t, f.database, "hand-again", "又", "crouch")
+	if _, err := f.database.WriteQueries().UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
+		RadicalID: radHandID,
+		Locale:    "de",
+		Name:      "Hand",
+		Mnemonic:  "",
+	}); err != nil {
+		t.Fatalf("UpsertRadicalTranslation(de): %v", err)
+	}
+	_, radSunPub := seedRadical(t, f.database, "sun-rad", "日", "sun")
+
+	deck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+		Title: "Bilingual Radicals",
+		Settings: &collections.CreateSettingsInput{
+			EnabledLocales: []string{"en", "de"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create deck: %v", err)
+	}
+	noneMode := collections.IncludeComponentsNone
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: radHandPub},
+			{EntryID: radSunPub},
+		},
+		IncludeComponents: &noneMode,
+	}); err != nil {
+		t.Fatalf("AddItems: %v", err)
+	}
+
+	assertSingleMeaning := func(label string, got []collections.KanjiMeaning, wantText string) {
+		t.Helper()
+		if len(got) != 1 || got[0].Text != wantText || !got[0].IsPrimary || got[0].SortOrder != 0 {
+			t.Fatalf("%s: Entry.Meanings = %+v, want [{Text:%q IsPrimary:true SortOrder:0}]", label, got, wantText)
+		}
+	}
+
+	// ListItems returns canonical radical meanings in en, de, and de -> en fallback.
+	listEn, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Locale: "en"})
+	if err != nil || len(listEn.Items) != 2 {
+		t.Fatalf("ListItems(en) = (%+v, %v)", listEn, err)
+	}
+	assertSingleMeaning("ListItems(en) hand", listEn.Items[0].Entry.Meanings, "crouch")
+	assertSingleMeaning("ListItems(en) sun", listEn.Items[1].Entry.Meanings, "sun")
+
+	listDe, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Locale: "de"})
+	if err != nil || len(listDe.Items) != 2 {
+		t.Fatalf("ListItems(de) = (%+v, %v)", listDe, err)
+	}
+	assertSingleMeaning("ListItems(de) hand", listDe.Items[0].Entry.Meanings, "Hand")
+	assertSingleMeaning("ListItems(de) sun fallback", listDe.Items[1].Entry.Meanings, "sun")
+
+	// GetItemEffective returns canonical radical meanings in en, de, and de -> en fallback.
+	effHandEn, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, radHandPub, "en")
+	if err != nil {
+		t.Fatalf("GetItemEffective(en) hand: %v", err)
+	}
+	assertSingleMeaning("GetItemEffective(en) hand", effHandEn.Entry.Meanings, "crouch")
+
+	effSunDe, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, radSunPub, "de")
+	if err != nil {
+		t.Fatalf("GetItemEffective(de) sun: %v", err)
+	}
+	assertSingleMeaning("GetItemEffective(de) sun fallback", effSunDe.Entry.Meanings, "sun")
+
+	// selected_only with empty MeaningRules and synonym "rechte Hand" hides canonical meaning in Resolved
+	// while keeping Entry.Meanings strictly canonical so the editor can toggle it.
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, radHandPub, entryoverlay.DeckOverlay{
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"de": {
+				MeaningSelectionMode: entryoverlay.SelectionSelectedOnly,
+				MeaningRules:         []string{},
+				Synonyms:             []string{"rechte Hand"},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("PutItemOverlay hand: %v", err)
+	}
+
+	effHandDe, err := f.svc.GetItemEffective(ctx, f.owner.principal, deck.ID, radHandPub, "de")
+	if err != nil {
+		t.Fatalf("GetItemEffective(de) hand after overlay: %v", err)
+	}
+	assertSingleMeaning("GetItemEffective(de) hand after overlay", effHandDe.Entry.Meanings, "Hand")
+	if len(effHandDe.Resolved.Meanings) != 1 ||
+		effHandDe.Resolved.Meanings[0].Meaning != "rechte Hand" ||
+		effHandDe.Resolved.Meanings[0].Source != entryoverlay.SourceCollection {
+		t.Fatalf("Resolved.Meanings = %+v, want only collection synonym 'rechte Hand'", effHandDe.Resolved.Meanings)
+	}
+
+	listDeAfter, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Locale: "de"})
+	if err != nil || len(listDeAfter.Items) != 2 {
+		t.Fatalf("ListItems(de) after overlay = (%+v, %v)", listDeAfter, err)
+	}
+	assertSingleMeaning("ListItems(de) hand after overlay", listDeAfter.Items[0].Entry.Meanings, "Hand")
+}
