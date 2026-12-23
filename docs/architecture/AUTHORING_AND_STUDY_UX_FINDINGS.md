@@ -143,3 +143,37 @@ Follow-up visual and interaction audit after landing hybrid KanjiVG component ex
 
 ### P3 Creator Workflow Upgrades
 - **20+ kanji lesson organization**: Add lightweight section dividers or a quick *"Collapse others"* action inside `CollectionEditPage` so long lessons remain calm to scan and curate without excessive scrolling.
+
+---
+
+## 7. UHH Semester 1 (Unit 1 & 2) Live Validation & Backlog (2026-12-23)
+
+Live kanji-only, multi-reading validation of the Universität Hamburg 1. Semester Kanji PDFs (42 syllabus kanji + auto-pulled `寺`, `交`, `可`; zero vocab). Built under `momiji_curator` (`de`, `private`, `direct`, `skipEarlierItems: true`), shared with `admin` (`editor`):
+
+- **Root:** `UHH Kanji 1. Semester — Unit 1 & 2 (Kanji-Only Validation)` (`ImR4UkxXDuk3B0Hk`)
+  - **Unit 1 (`IKeff6D5a4rlPRfi`)**: 20 kanji + 6 auto-pulled radicals (`囗`, `儿`, `亠`, `乙`, `白`, `冂`; unchecked `丿`, `干`) — `83` practice cards
+  - **Unit 2 (`eOrkp2kh6LelkcEe`)**: 22 syllabus kanji + 3 auto-pulled sub-kanji (`寺`, `交`, `可`) + 12 radicals (unchecked `王`, `𠆢`, `丷`, `丶`) — `105` practice cards
+
+Custom syllabus readings (`百`: `ピャク`, `生`: `ジョウ` / `い.きます` / `う.まれます`, `田`: `テン` / `だ`, `日`: `ニ`, `中`: `ジュウ`, `分`: `プン`) all saved cleanly (`HTTP 200`) and graded properly in typed Practice mode with zero console, CSP, or `>= 400` errors.
+
+### P1 Bug Fixes (Class 1 #1, #3, #4 fixed on `fix/deck-authoring-overlay-bugs`)
+1. ~~**Deck-overlay radical meaning override**~~ *(Fixed)*: Populate `entry.Meanings` from `radical_translations.name` in `internal/collections/service_items.go` (`loadRadicalMeaningsByID` wired into `hydrateCollectionItemRows` and `loadLexiconSummariesByID`, matching `loadCanonicalEntryForOverlay`) so `CollectionItemOverlayDialog.tsx` renders toggleable canonical radical pills in the default locale tab. Backend + Practice already hide canonical names when `meaningSelectionMode: "selected_only"` is saved (`又` verified live: `"rechte Hand"` graded `Richtig`, `"Nochmals"` hidden), and standalone Lexicon (`RadicalDetailPage.tsx:92`) already allows toggling it off.
+2. **Deck-resolved meanings in deck rows & card-back chips**: Display effective deck meanings (instead of canonical Wadoku/EN fallback) on deck view/edit rows, `Aufgebaut aus` rows, and card-back `Bestandteile` / `Ursprungs-Kanji` chips (`自` showed `oneself`, `刀` showed `Messer`, `寺`/`交`/`可` showed canonical glosses, `又` showed `Nochmals`/`und`).
+3. ~~**Quick Add 20-match paste cap**~~ *(Fixed)*: Raised multi-kanji paste lookup cap in `packages/react/src/collections/quickAddQueries.ts` from `20` to `COLLECTION_LIMITS.maxBatchAddEntries` (`100`) with bounded concurrency (`8`, short-circuiting on abort or rejection), added `>128`-rune/`>120`-title long-paste guards and truncation notice in `QuickAddBar.tsx`, and matched the batch subtitle to addable entries.
+4. ~~**Overlay modal `Enter` key submit**~~ *(Fixed)*: Hardened inline composer Enter/IME/Escape handling with `stopPropagation()` and `NumpadEnter` support (`OverlayMeaningsSection.tsx`, `OverlayReadingsSection.tsx`, `EntryOverlayControls.tsx`) and attached `preventImplicitOverlayFormSubmit` to all three overlay `<form>` wrappers (`CollectionItemOverlayDialog.tsx`, `EntryOverlayControls.tsx`, `EntryOverlayEditor.tsx`).
+5. **German Wadoku gloss quality (P0/P1 for DE)**: Fix corrupted/misranked DE kanji meanings (`二`, `三`, `四`, `五`, `八`, `九`, `生`, `本`, `自`, `木`, `円`, `何`) and missing/mismatched N5 vocab glosses (`一つ`, `先生`, `一分`).
+
+### P1/P2 Overall Improvements & Roadmap
+1. **Bulk deck creation / import (JSON/CSV)**: Fast multi-unit course authoring without dozens of modal cycles.
+2. **Counter & number vocab + Counting Drill**: Support common textbook counter compounds missing from JMdict (`一分 [いっぷん]`, `六百`, `百円`, `一万円`) so vocab can reinforce tricky multi-reading kanji (`分`, `百`, `日`), paired with a dedicated interactive Counting Drill.
+3. **Extended Markdown editor (with toolbar) for mnemonics & future Learn cards**: Open-source, CSP-safe rich Markdown editor (Web Component candidate) with WaniKani-style custom highlight tags (radical / meaning / reading), plus optional image upload or URL embed after a security/CSP review.
+4. **1-click entry editing / inline meaning quick-editor**: In edit mode (`CollectionEditPage`), clicking an entry row opens `CollectionItemOverlayDialog` directly (keeping expand/collapse on the chevron) instead of burying editing behind the `⋮` overflow menu — optionally paired with or replacing a separate inline meaning popover parallel to `KanjiReadingsPopover`.
+5. **Practice launch card-count preview**: Show total and per-facet card counts in `Stapel üben` before launching.
+6. **Prerequisite-aware shuffling (`Gemischt`)**: Option to keep `Built from` radicals/sub-kanji ahead of their parent kanji even in shuffled mode (`校` currently appeared before `交` in `Gemischt`; `Stapel-Reihenfolge` orders `寺 → 時`, `交 → 校`, `可 → 何` cleanly).
+7. **Phonetic (`形声`) & composition-type data**: Populate upstream `composition_type` and `kanji_components.role = 'phonetic'` (currently `NULL` / `'component'` across all 42 kanji) so River Prussian Indigo phonetic badges surface naturally.
+8. **Guide updates (`deck-authoring.mdx`)**: Cover kanji-only multi-reading ad-hoc flow, two-pass kanji→vocab authoring, keeping auto-pulled sub-kanji as real kanji, rendaku/polite-stem guidance, and `Stapel-Reihenfolge` vs `Gemischt`.
+
+### Explicitly Excluded (User Decision)
+- **No "component-only" half-kanji mode** — keep auto-pulled sub-kanji as full kanji (or exclude them in preview / model as radicals).
+- **No dedicated stroke-order exception field** — stroke-order exceptions stay in the course PDF / concise notes.
+- **No long lesson preamble** — decks remain focused supplements to the course rather than full textbook articles.
