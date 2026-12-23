@@ -66,6 +66,7 @@ function makeKanjiItem(
       hasNote: false,
       readingSelectionMode: "all_except_hidden",
       ...overrides,
+      effectiveMeanings: overrides.effectiveMeanings ?? [],
     },
   };
 }
@@ -120,6 +121,7 @@ function makeVocabItem(
             ]
           : [],
       customReadings: [],
+      effectiveMeanings: [],
       hasMnemonic: false,
       hasNote: false,
       readingSelectionMode: "all_except_hidden",

@@ -2,6 +2,8 @@ import type { CollectionItemDTO } from "@momiji/core/api";
 import {
   formatDeckVocabReading,
   formatKanjiPlainReadings,
+  getDeckItemDisplayName,
+  getDeckVocabGloss,
   getEntryLexiconPath,
 } from "@momiji/core/collections";
 import type { LocaleCode } from "@momiji/core/i18n";
@@ -14,16 +16,15 @@ import { DeckRowActionMenu } from "./DeckRowActionMenu";
 import { type KanjiReadingPatchCallbacks, KanjiReadingsPopover } from "./KanjiReadingsPopover";
 
 function getEntryLabel(item: CollectionItemDTO): string {
-  return item.entry.vocab?.displayForm ?? item.entry.character ?? item.entry.displayName;
+  return (
+    item.entry.vocab?.displayForm?.trim() ||
+    item.entry.character?.trim() ||
+    getDeckItemDisplayName(item)
+  );
 }
 
 function getVocabSpecimenText(item: CollectionItemDTO): string {
   return item.entry.vocab?.displayForm ?? item.entry.character ?? "";
-}
-
-function getVocabGloss(item: CollectionItemDTO): string {
-  const glosses = item.entry.vocab?.primaryGlosses?.filter(Boolean) ?? [];
-  return glosses.length > 0 ? glosses.join("; ") : item.entry.displayName;
 }
 
 export interface DeckRadicalRowProps {
@@ -70,7 +71,7 @@ export function DeckRadicalRow({
       {specimen}
       <div className="deck-row-text">
         <div className="deck-row-title-line">
-          <span className="deck-row-title">{item.entry.displayName}</span>
+          <span className="deck-row-title">{getDeckItemDisplayName(item)}</span>
           {parentKanjiChar && (
             <span className="chip deck-entity-chip" data-entity="kanji">
               {t("items.in_kanji", { kanji: parentKanjiChar })}
@@ -152,7 +153,7 @@ export function DeckStandaloneVocabRow({
 }: DeckVocabRowProps) {
   const { t } = useTranslation("collections");
   const reading = formatDeckVocabReading(item);
-  const gloss = getVocabGloss(item);
+  const gloss = getDeckVocabGloss(item);
   const entryLabel = getEntryLabel(item);
   const specimen = showSeal ? (
     <span className="deck-flat-lead">
@@ -254,7 +255,7 @@ export function DeckAttachedComponentSubrow({
     <>
       <EntitySpecimen kind={item.entry.kind} character={item.entry.character} size="sm" compact />
       <div className="deck-row-text">
-        <span className="deck-row-title">{item.entry.displayName}</span>
+        <span className="deck-row-title">{getDeckItemDisplayName(item)}</span>
         {radicalSlug && (
           <div className="deck-row-sub">
             <span className="collection-radical-slug">{radicalSlug}</span>
@@ -320,7 +321,7 @@ export function DeckAttachedVocabSubrow({
   onRemove,
 }: DeckAttachedVocabSubrowProps) {
   const reading = formatDeckVocabReading(item);
-  const gloss = getVocabGloss(item);
+  const gloss = getDeckVocabGloss(item);
   const entryLabel = getEntryLabel(item);
   const inner = (
     <>
@@ -472,7 +473,7 @@ export function DeckKanjiGroupRow({
             aria-controls={panelId}
             onClick={onToggleOpen}
           >
-            <span className="deck-row-title">{item.entry.displayName}</span>
+            <span className="deck-row-title">{getDeckItemDisplayName(item)}</span>
             {attachedComponents.length > 0 && (
               <span className="chip deck-chip-mono deck-entity-chip" data-entity="radical">
                 {t("items.components_count", { count: attachedComponents.length })}
@@ -633,7 +634,7 @@ export function DeckLearnerKanjiFlatRow({
       <Link className="deck-flat-row-link" to={getEntryLexiconPath(item.entry, collectionId)}>
         <EntitySpecimen kind="kanji" character={item.entry.character} size="sm" />
         <div className="deck-row-text">
-          <span className="deck-row-title">{item.entry.displayName}</span>
+          <span className="deck-row-title">{getDeckItemDisplayName(item)}</span>
           <div className="deck-kanji-readings-line">
             {readingSummary.isViaVocabOnly ? (
               <span className="deck-reading-empty">{t("items.via_vocab_only")}</span>

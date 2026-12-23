@@ -429,6 +429,23 @@ export function formatCollectionOverlayMicroSummary(
   return parts.join(" · ");
 }
 
+/** Resolves the deck-aware display name for a radical, kanji, or component row. */
+export function getDeckItemDisplayName(item: CollectionItemDTO): string {
+  return item.overlaySummary.effectiveDisplayName?.trim() || item.entry.displayName;
+}
+
+/** Resolves the deck-aware gloss summary for a vocabulary row. */
+export function getDeckVocabGloss(item: CollectionItemDTO): string {
+  const effective = (item.overlaySummary.effectiveMeanings ?? [])
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (effective.length > 0) {
+    return effective.join("; ");
+  }
+  const glosses = item.entry.vocab?.primaryGlosses?.map((s) => s.trim()).filter(Boolean) ?? [];
+  return glosses.length > 0 ? glosses.join("; ") : getDeckItemDisplayName(item);
+}
+
 /** Resolves the lexicon detail route path for a collection entry, preserving optional deck context. */
 export function getEntryLexiconPath(
   entry: Pick<CollectionEntrySummaryDTO, "id" | "kind">,

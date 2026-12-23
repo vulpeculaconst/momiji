@@ -146,6 +146,7 @@ export function VocabDetailPage() {
         totalReadingCount: effective.readings.length + effective.hiddenCanonicalReadings.length,
         activeReadings: effective.readings,
         customReadings: effective.deckOverlay.customReadings,
+        effectiveMeanings: [],
         hasMnemonic: Boolean(effective.meaningMnemonic || effective.readingMnemonic),
         hasNote: Boolean(effective.deckNote),
       },

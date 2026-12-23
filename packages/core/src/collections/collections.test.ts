@@ -21,6 +21,8 @@ import {
   formatCollectionOverlayMicroSummary,
   formatDeckLocalesBadge,
   formatNavDeckLabel,
+  getDeckItemDisplayName,
+  getDeckVocabGloss,
   getEntryLexiconPath,
   getQuickAddEntryDisplayLabel,
   isDefaultsInherited,
@@ -395,6 +397,7 @@ describe("@momiji/core/collections", () => {
         ],
         hasMnemonic: true,
         hasNote: true,
+        effectiveMeanings: [],
       },
     };
 
@@ -423,6 +426,7 @@ describe("@momiji/core/collections", () => {
         customReadings: [],
         hasMnemonic: false,
         hasNote: false,
+        effectiveMeanings: [],
       },
     };
 
@@ -599,5 +603,126 @@ describe("@momiji/core/collections", () => {
         sortOrder: 0,
       },
     ]);
+  });
+
+  it("resolves deck-aware display names and vocab glosses with trimming and fallbacks", () => {
+    const baseOverlay: CollectionItemDTO["overlaySummary"] = {
+      hasOverlay: false,
+      readingSelectionMode: "all_except_hidden",
+      activeReadingCount: 0,
+      totalReadingCount: 0,
+      activeReadings: [],
+      customReadings: [],
+      effectiveMeanings: [],
+      hasMnemonic: false,
+      hasNote: false,
+    };
+    const kanjiItem: CollectionItemDTO = {
+      position: 0,
+      note: "",
+      parentEntryId: null,
+      parentRole: null,
+      createdAt: "2026-12-23T00:00:00Z",
+      updatedAt: "2026-12-23T00:00:00Z",
+      entry: {
+        id: "k_mizu",
+        kind: "kanji",
+        character: "水",
+        slug: null,
+        displayName: "water",
+        positions: [],
+        meanings: [{ text: "water", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+      overlaySummary: baseOverlay,
+    };
+
+    expect(getDeckItemDisplayName(kanjiItem)).toBe("water");
+    expect(
+      getDeckItemDisplayName({
+        ...kanjiItem,
+        overlaySummary: { ...baseOverlay, effectiveDisplayName: "   " },
+      }),
+    ).toBe("water");
+    expect(
+      getDeckItemDisplayName({
+        ...kanjiItem,
+        overlaySummary: { ...baseOverlay, effectiveDisplayName: "  Wasser  " },
+      }),
+    ).toBe("Wasser");
+
+    const vocabItem: CollectionItemDTO = {
+      ...kanjiItem,
+      entry: {
+        id: "v_mizu",
+        kind: "vocab",
+        character: null,
+        slug: null,
+        displayName: "water (canonical)",
+        positions: [],
+        meanings: [],
+        readings: [],
+        vocab: {
+          displayForm: "水",
+          primaryReading: "みず",
+          primaryGlosses: ["  water  ", " ", "cold water"],
+          pos: ["n"],
+          isCommon: true,
+          usuallyKana: false,
+          kanjiIds: ["k_mizu"],
+        },
+      },
+      overlaySummary: baseOverlay,
+    };
+
+    // Uses trimmed effectiveMeanings first when non-empty.
+    expect(
+      getDeckVocabGloss({
+        ...vocabItem,
+        overlaySummary: {
+          ...baseOverlay,
+          effectiveDisplayName: "Aqua",
+          effectiveMeanings: ["  Wasser ", "", "kaltes Wasser  "],
+        },
+      }),
+    ).toBe("Wasser; kaltes Wasser");
+
+    // Falls back to trimmed primaryGlosses when effectiveMeanings is empty or whitespace-only.
+    expect(
+      getDeckVocabGloss({
+        ...vocabItem,
+        overlaySummary: { ...baseOverlay, effectiveMeanings: ["   ", ""] },
+      }),
+    ).toBe("water; cold water");
+
+    // Falls back to getDeckItemDisplayName when both effectiveMeanings and primaryGlosses are empty.
+    expect(
+      getDeckVocabGloss({
+        ...vocabItem,
+        entry: {
+          ...vocabItem.entry,
+          vocab: {
+            displayForm: "水",
+            primaryReading: "みず",
+            primaryGlosses: ["  "],
+            pos: ["n"],
+            isCommon: true,
+            usuallyKana: false,
+            kanjiIds: ["k_mizu"],
+          },
+        },
+        overlaySummary: { ...baseOverlay, effectiveDisplayName: "  Aqua  ", effectiveMeanings: [] },
+      }),
+    ).toBe("Aqua");
+    expect(
+      getDeckVocabGloss({
+        ...vocabItem,
+        entry: {
+          ...vocabItem.entry,
+          vocab: undefined,
+        },
+        overlaySummary: baseOverlay,
+      }),
+    ).toBe("water (canonical)");
   });
 });

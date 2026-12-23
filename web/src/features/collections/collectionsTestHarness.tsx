@@ -284,6 +284,7 @@ export function makeItem(overrides: Partial<CollectionItemDTO> = {}): Collection
       customReadings: [
         { readingType: "kun", reading: "はな", okurigana: "びら", isPrimary: false, sortOrder: 0 },
       ],
+      effectiveMeanings: [],
       hasMnemonic: false,
       hasNote: true,
     },

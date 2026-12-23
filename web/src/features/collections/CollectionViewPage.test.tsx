@@ -40,6 +40,7 @@ function makeSakuraVocab(parentEntryId: string | null = "k_sakura") {
         },
       ],
       customReadings: [],
+      effectiveMeanings: [],
       hasMnemonic: false,
       hasNote: false,
     },
@@ -380,6 +381,7 @@ describe("CollectionViewPage accessibility & security", () => {
                   },
                 ],
                 customReadings: [],
+                effectiveMeanings: [],
                 hasMnemonic: false,
                 hasNote: false,
               },
@@ -694,5 +696,141 @@ describe("CollectionViewPage accessibility & security", () => {
     expect(container.querySelectorAll(".deck-trail-seal")).toHaveLength(0);
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("renders deck-resolved effectiveDisplayName and effectiveMeanings across kanji, radical, component, and vocab rows", async () => {
+    const baseOverlay = makeItem().overlaySummary;
+    const standaloneRad = makeItem({
+      position: 0,
+      parentEntryId: null,
+      parentRole: null,
+      entry: {
+        id: "r_ki",
+        kind: "radical",
+        character: "木",
+        slug: "tree",
+        displayName: "Canonical Tree",
+        strokeCount: 4,
+        jlptLevel: null,
+        positions: [],
+        meanings: [{ text: "Canonical Tree", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+      overlaySummary: {
+        ...baseOverlay,
+        hasOverlay: true,
+        effectiveDisplayName: "Deck Baum",
+        effectiveMeanings: ["Deck Baum"],
+      },
+    });
+    const parentKanji = makeItem({
+      position: 1,
+      parentEntryId: null,
+      parentRole: null,
+      entry: {
+        ...makeItem().entry,
+        id: "k_sakura",
+        character: "桜",
+        displayName: "Canonical Cherry Blossom",
+      },
+      overlaySummary: {
+        ...baseOverlay,
+        hasOverlay: true,
+        effectiveDisplayName: "Deck Kirschblüte",
+        effectiveMeanings: ["Deck Kirschblüte"],
+      },
+    });
+    const attachedRad = makeItem({
+      position: 2,
+      parentEntryId: "k_sakura",
+      parentRole: "component",
+      entry: {
+        id: "r_woman",
+        kind: "radical",
+        character: "女",
+        slug: "woman",
+        displayName: "Canonical Woman",
+        strokeCount: 3,
+        jlptLevel: null,
+        positions: [],
+        meanings: [{ text: "Canonical Woman", isPrimary: true, sortOrder: 0 }],
+        readings: [],
+      },
+      overlaySummary: {
+        ...baseOverlay,
+        hasOverlay: true,
+        effectiveDisplayName: "Deck Frau",
+        effectiveMeanings: ["Deck Frau"],
+      },
+    });
+    const baseVocab = makeSakuraVocab("k_sakura");
+    const attachedVocab = makeItem({
+      ...baseVocab,
+      overlaySummary: {
+        ...baseVocab.overlaySummary,
+        hasOverlay: true,
+        effectiveDisplayName: "Deck Kirsche",
+        effectiveMeanings: ["Deck Kirsche", "Süßkirsche"],
+      },
+    });
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/collections/col_override", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_override",
+            title: "Override Deck",
+            itemCount: 4,
+            totalItemCount: 4,
+            childCount: 0,
+            children: [],
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_override/items", () =>
+        HttpResponse.json({
+          items: [standaloneRad, parentKanji, attachedRad, attachedVocab],
+          total: 4,
+        }),
+      ),
+    );
+
+    await renderDecksRoutes("/decks/col_override");
+
+    // All tab: standalone radical + parent kanji group row use effectiveDisplayName
+    expect(await screen.findByText("Deck Baum")).toBeInTheDocument();
+    expect(screen.queryByText("Canonical Tree")).not.toBeInTheDocument();
+    expect(screen.getByText("Deck Kirschblüte")).toBeInTheDocument();
+    expect(screen.queryByText("Canonical Cherry Blossom")).not.toBeInTheDocument();
+
+    // Expanding parent kanji reveals Built from component and Vocabulary sub-rows with deck overrides
+    fireEvent.click(screen.getByRole("button", { name: "Expand 桜" }));
+    const panel = document.getElementById("learner-kanji-panel-k_sakura") as HTMLElement;
+    expect(within(panel).getByText("Deck Frau")).toBeInTheDocument();
+    expect(within(panel).queryByText("Canonical Woman")).not.toBeInTheDocument();
+    expect(within(panel).getByText("Deck Kirsche; Süßkirsche")).toBeInTheDocument();
+    expect(within(panel).queryByText("cherry")).not.toBeInTheDocument();
+
+    // Homogeneous Kanji tab uses DeckLearnerKanjiFlatRow with effectiveDisplayName
+    const filterGroup = screen.getByRole("group", { name: "Filter deck items" });
+    fireEvent.click(within(filterGroup).getByRole("button", { name: "Kanji" }));
+    expect(await screen.findByRole("link", { name: /Deck Kirschblüte/ })).toBeInTheDocument();
+    expect(screen.queryByText("Canonical Cherry Blossom")).not.toBeInTheDocument();
+
+    // Homogeneous Vocab tab uses DeckStandaloneVocabRow with effectiveMeanings
+    fireEvent.click(within(filterGroup).getByRole("button", { name: "Vocab" }));
+    expect(
+      await screen.findByRole("link", { name: /Deck Kirsche; Süßkirsche/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("cherry")).not.toBeInTheDocument();
+
+    // Homogeneous Radicals tab uses DeckRadicalRow with effectiveDisplayName
+    fireEvent.click(within(filterGroup).getByRole("button", { name: "Radicals" }));
+    expect(await screen.findByRole("link", { name: /Deck Baum/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Deck Frau/ })).toBeInTheDocument();
+    expect(screen.queryByText("Canonical Tree")).not.toBeInTheDocument();
+    expect(screen.queryByText("Canonical Woman")).not.toBeInTheDocument();
   });
 });

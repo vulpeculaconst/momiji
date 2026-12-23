@@ -650,6 +650,7 @@ describe("createApiClient", () => {
         totalReadingCount: 0,
         activeReadings: [],
         customReadings: [],
+        effectiveMeanings: [],
         hasMnemonic: false,
         hasNote: false,
       },
