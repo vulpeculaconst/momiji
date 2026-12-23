@@ -583,22 +583,47 @@ describe("RichTextEditor component", () => {
     });
   });
 
-  it("disables Clear while the editor is empty", async () => {
+  it("hides Clear while empty and shows a short visible label with the field-specific name otherwise", async () => {
     const onClear = vi.fn();
-    await renderWithI18n(
+    const { rerender } = await renderWithI18n(
       <RichTextEditor
         value={null}
         onChange={vi.fn()}
         maxRunes={2000}
-        clearLabel="Reset note"
+        clearLabel="Clear meaning mnemonic"
         onClear={onClear}
         ariaLabel="Empty"
       />,
     );
     await screen.findByRole("textbox", { name: "Empty" });
-    const clearBtn = screen.getByRole("button", { name: "Reset note" });
-    expect(clearBtn).toBeDisabled();
-    fireEvent.click(clearBtn);
-    expect(onClear).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /^clear/i })).toBeNull();
+    rerender(
+      <I18nextProvider i18n={await createI18nInstance({ lng: "en", plugins: [initReactI18next] })}>
+        <RichTextEditor
+          value={sampleDoc}
+          onChange={vi.fn()}
+          maxRunes={2000}
+          clearLabel="Clear meaning mnemonic"
+          onClear={onClear}
+          ariaLabel="Empty"
+        />
+      </I18nextProvider>,
+    );
+    const clearBtn = await screen.findByRole("button", { name: "Clear meaning mnemonic" });
+    expect(clearBtn).toHaveTextContent(/^Clear$/);
+  });
+
+  it("focuses the editor when pressing anywhere inside the writing surface", async () => {
+    const { container } = await renderWithI18n(
+      <RichTextEditor value={null} onChange={vi.fn()} maxRunes={2000} ariaLabel="Surface" />,
+    );
+    const textbox = await screen.findByRole("textbox", { name: "Surface" });
+    const surface = container.querySelector<HTMLElement>(".rte-surface");
+    expect(surface).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(textbox);
+    fireEvent.mouseDown(surface as HTMLElement);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(textbox);
+    });
   });
 });

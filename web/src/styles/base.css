@@ -1,7 +1,7 @@
 @layer base {
   ::selection {
-    background-color: var(--color-accent-subtle);
-    color: var(--color-text);
+    background-color: var(--color-selection-bg);
+    color: var(--color-selection-text);
   }
 
   html {

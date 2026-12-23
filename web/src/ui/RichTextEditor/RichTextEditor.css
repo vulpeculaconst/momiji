@@ -61,7 +61,7 @@
   }
 
   .rte-frame--full .rte-toolbar {
-    container: rte-toolbar / inline-size;
+    column-gap: var(--space-2);
   }
 
   .rte-frame--compact .rte-toolbar {
@@ -115,10 +115,6 @@
     flex: none;
   }
 
-  .rte-frame--compact .rte-separator {
-    margin-inline: 2px;
-  }
-
   .rte-tool-group--end {
     margin-inline-start: auto;
   }
@@ -165,22 +161,32 @@
     padding-inline: var(--space-2);
   }
 
+  /* Precise pointers get denser targets so the full toolbar sits on one calm row. */
+  @media (pointer: fine) {
+    .rte-tool-btn {
+      min-inline-size: 2.25rem;
+      min-block-size: 2.25rem;
+      padding-inline: var(--space-1);
+    }
+
+    .rte-tool-btn--label {
+      padding-inline: var(--space-1);
+    }
+
+    .rte-frame--full .rte-toolbar {
+      padding-inline: var(--space-1);
+    }
+
+    .rte-frame--full .rte-tool-group {
+      gap: 0;
+    }
+  }
+
   .rte-tool-short {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     min-inline-size: 1.25rem;
     text-align: center;
-  }
-
-  .rte-separator {
-    display: inline-block;
-    inline-size: 1px;
-    block-size: 1.25rem;
-    margin-block: 0;
-    margin-inline: var(--space-1);
-    border: 0;
-    border-inline-start: 1px solid var(--color-border);
-    flex: none;
   }
 
   .rte-overflow-menu,
@@ -240,10 +246,19 @@
   }
 
   .rte-surface {
-    padding-block: var(--space-3);
-    padding-inline: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    padding: 0;
     min-inline-size: 0;
     cursor: text;
+
+    /* EditorContent's wrapper sits between the surface and the contenteditable. */
+    & > div {
+      display: flex;
+      flex-direction: column;
+      flex: 1 1 auto;
+      min-inline-size: 0;
+    }
   }
 
   .rte-frame--full .rte-surface {
@@ -256,7 +271,11 @@
 
   .rich-text-editor-prose {
     outline: none;
-    min-block-size: inherit;
+    flex: 1 1 auto;
+    min-block-size: 100%;
+    align-content: start;
+    padding-block: var(--space-3);
+    padding-inline: var(--space-4);
     color: var(--color-text);
 
     & p.is-editor-empty:first-child::before {
@@ -268,7 +287,7 @@
     }
 
     & .selectedCell {
-      background-color: var(--color-accent-subtle);
+      background-color: var(--color-selection-bg);
     }
 
     /* Empty cells keep a tappable footprint so tables stay editable while authoring. */
@@ -351,17 +370,6 @@
     background-color: var(--color-surface);
   }
 
-  /* Wrapped full toolbars would strand separator pipes at row ends; rely on spacing instead. */
-  @container rte-toolbar (max-inline-size: 48rem) {
-    .rte-frame--full .rte-separator {
-      display: none;
-    }
-
-    .rte-frame--full .rte-toolbar > :is(.rte-tool-group, .momiji-popover-wrap) {
-      margin-inline-end: var(--space-1);
-    }
-  }
-
   @media (hover: hover) {
     .rte-tool-btn:hover:not([aria-disabled="true"]):not([aria-pressed="true"]) {
       background-color: var(--color-wash-hover);
@@ -411,10 +419,6 @@
       &[aria-disabled="true"] {
         color: GrayText;
       }
-    }
-
-    .rte-separator {
-      border-color: CanvasText;
     }
 
     .rte-link-bar::before {

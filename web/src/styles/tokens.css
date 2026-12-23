@@ -32,6 +32,8 @@
     --color-surface-recessed: light-dark(var(--washi-100), var(--sumi-950));
     --color-surface-hover: light-dark(var(--washi-200), var(--sumi-700));
     --color-wash-hover: light-dark(rgb(26 25 24 / 0.055), rgb(242 239 232 / 0.075));
+    --color-selection-bg: light-dark(#f3cac3, #783833);
+    --color-selection-text: var(--color-text);
 
     --color-text: light-dark(#1a1918, #f2efe8);
     --color-text-secondary: light-dark(#5a5349, #b5afa4);
@@ -236,6 +238,8 @@
       --color-surface-recessed: Canvas;
       --color-surface-hover: ButtonFace;
       --color-wash-hover: ButtonFace;
+      --color-selection-bg: Highlight;
+      --color-selection-text: HighlightText;
       --color-text: CanvasText;
       --color-text-secondary: CanvasText;
       --color-text-muted: GrayText;

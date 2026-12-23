@@ -568,6 +568,20 @@ export function RichTextEditorCore({
     );
   };
 
+  const handleSurfaceMouseDown = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (disabled || !editor || editor.isDestroyed) {
+        return;
+      }
+      if (event.target instanceof Node && editor.view.dom.contains(event.target)) {
+        return;
+      }
+      event.preventDefault();
+      editor.commands.focus("end");
+    },
+    [disabled, editor],
+  );
+
   const canUndo = Boolean(editorState?.canUndo) && !disabled;
   const canRedo = Boolean(editorState?.canRedo) && !disabled;
 
@@ -636,37 +650,32 @@ export function RichTextEditorCore({
         onFocusCapture={handleToolbarFocusCapture}
       >
         {variant === "full" && (
-          <>
-            <Menu align="start" placement="bottom">
-              <Menu.Trigger
-                className="rte-tool-btn rte-tool-btn--label"
-                aria-label={headingLabel}
-                title={headingLabel}
-                aria-disabled={disabled ? "true" : undefined}
-                onMouseDown={keepEditorFocus}
-                onClick={(event) => {
-                  if (disabled) {
-                    event.preventDefault();
-                  }
-                }}
-              >
-                <Icon name="heading" className="icon-sm" />
-                <span className="rte-tool-short">
-                  {editorState?.headingLevel ? `H${editorState.headingLevel}` : "P"}
-                </span>
-                <Icon name="chevron-down" className="icon-sm" />
-              </Menu.Trigger>
-              <Menu.Content ariaLabel={t("richtext_editor.heading", "Heading")}>
-                {renderHeadingMenuItems()}
-              </Menu.Content>
-            </Menu>
-            <hr className="rte-separator" aria-orientation="vertical" />
-          </>
+          <Menu align="start" placement="bottom">
+            <Menu.Trigger
+              className="rte-tool-btn rte-tool-btn--label"
+              aria-label={headingLabel}
+              title={headingLabel}
+              aria-disabled={disabled ? "true" : undefined}
+              onMouseDown={keepEditorFocus}
+              onClick={(event) => {
+                if (disabled) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              <Icon name="heading" className="icon-sm" />
+              <span className="rte-tool-short">
+                {editorState?.headingLevel ? `H${editorState.headingLevel}` : "P"}
+              </span>
+              <Icon name="chevron-down" className="icon-sm" />
+            </Menu.Trigger>
+            <Menu.Content ariaLabel={t("richtext_editor.heading", "Heading")}>
+              {renderHeadingMenuItems()}
+            </Menu.Content>
+          </Menu>
         )}
 
         {variant === "full" && inlineGroup}
-
-        {variant === "full" && <hr className="rte-separator" aria-orientation="vertical" />}
 
         {variant === "full" ? (
           <>
@@ -730,8 +739,6 @@ export function RichTextEditorCore({
               </Menu>
             </fieldset>
 
-            <hr className="rte-separator" aria-orientation="vertical" />
-
             <fieldset
               className="rte-tool-group rte-tool-group--end"
               aria-label={t("richtext_editor.group_history", "History")}
@@ -754,7 +761,6 @@ export function RichTextEditorCore({
           <>
             <div className="rte-toolbar-scroll">
               {inlineGroup}
-              <hr className="rte-separator" aria-orientation="vertical" />
               <ToolbarButton
                 icon="list"
                 label={t("richtext_editor.bullet_list", "Bullet list")}
@@ -898,7 +904,10 @@ export function RichTextEditorCore({
         </fieldset>
       )}
 
-      <div className="rte-surface">
+      {/* Pointer-only convenience: any click inside the writing box focuses the editor. The
+          contenteditable itself stays the sole keyboard/AT target. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: forwards pointer focus to the textbox */}
+      <div className="rte-surface" onMouseDown={handleSurfaceMouseDown}>
         <EditorContent editor={editor} />
       </div>
 
@@ -910,11 +919,12 @@ export function RichTextEditorCore({
         >
           {counterText}
         </span>
-        {onClear && (
+        {onClear && runeCount > 0 && (
           <button
             type="button"
             className="btn btn-ghost rte-clear-btn"
-            disabled={disabled || runeCount === 0}
+            aria-label={clearLabel ?? t("richtext_editor.clear_content", "Clear content")}
+            disabled={disabled}
             onClick={() => {
               if (!disabled) {
                 editor?.commands.clearContent(false);
@@ -924,7 +934,7 @@ export function RichTextEditorCore({
               }
             }}
           >
-            {clearLabel ?? t("richtext_editor.clear", "Clear formatting")}
+            {t("richtext_editor.clear_short", "Clear")}
           </button>
         )}
       </div>

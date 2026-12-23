@@ -196,6 +196,7 @@
     "more_formatting": "Weitere Formatierungen",
     "clear": "Formatierung entfernen",
     "clear_content": "Inhalt leeren",
+    "clear_short": "Leeren",
     "char_count": "{{count}} / {{max}}",
     "char_count_over": "{{count}} / {{max}} (Limit überschritten)",
     "loading": "Editor wird geladen…"

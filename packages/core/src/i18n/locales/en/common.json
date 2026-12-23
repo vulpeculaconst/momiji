@@ -196,6 +196,7 @@
     "more_formatting": "More formatting",
     "clear": "Clear formatting",
     "clear_content": "Clear content",
+    "clear_short": "Clear",
     "char_count": "{{count}} / {{max}}",
     "char_count_over": "{{count}} / {{max}} (over limit)",
     "loading": "Loading editor…"
