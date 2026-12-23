@@ -598,6 +598,26 @@ func validateLinkAttrs(attrs map[string]any, limits Limits) (map[string]any, *Is
 	return map[string]any{"href": normalized}, nil
 }
 
+func validateTermHighlightAttrs(attrs map[string]any, _ Limits) (map[string]any, *Issue) {
+	if len(attrs) != 1 {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	raw, ok := attrs["kind"]
+	if !ok {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	kind, ok := raw.(string)
+	if !ok {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	switch TermHighlightKind(kind) {
+	case TermHighlightRadical, TermHighlightKanji, TermHighlightVocab, TermHighlightReading:
+		return map[string]any{"kind": kind}, nil
+	default:
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+}
+
 func parseExactInt(v any) (int, bool) {
 	switch n := v.(type) {
 	case json.Number:

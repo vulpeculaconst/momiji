@@ -14,6 +14,7 @@ export {
   RICHTEXT_MARK_SPECS,
   RICHTEXT_NODE_SPECS,
   RICHTEXT_STRUCTURAL_LIMITS,
+  RICHTEXT_TERM_HIGHLIGHT_KINDS,
   RICHTEXT_VERSION,
   type RichDoc,
   type RichDocBlockNodeType,
@@ -27,7 +28,13 @@ export {
   type RichDocNodeSpec,
   type RichDocNodeType,
   type RichDocTableStructuralNodeType,
+  type RichDocTermHighlightKind,
   type RichTextFieldLimits,
   type RichTextLimits,
 } from "./types.js";
-export { areRichDocsEqual, isSafeRichTextUrl, normalizeRichDoc } from "./validate.js";
+export {
+  areRichDocsEqual,
+  isRichDocTermHighlightKind,
+  isSafeRichTextUrl,
+  normalizeRichDoc,
+} from "./validate.js";

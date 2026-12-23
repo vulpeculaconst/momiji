@@ -5944,6 +5944,7 @@ components:
             - strike
             - code
             - link
+            - termHighlight
           type: string
       required:
         - type

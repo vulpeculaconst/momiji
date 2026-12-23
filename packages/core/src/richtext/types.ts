@@ -50,7 +50,10 @@ export type RichDocInlineNodeType = "text" | "hardBreak";
 export type RichDocNodeType =
   RichDocBlockNodeType | RichDocTableStructuralNodeType | RichDocInlineNodeType;
 
-export type RichDocMarkType = "bold" | "italic" | "strike" | "code" | "link";
+export const RICHTEXT_TERM_HIGHLIGHT_KINDS = ["radical", "kanji", "vocab", "reading"] as const;
+export type RichDocTermHighlightKind = (typeof RICHTEXT_TERM_HIGHLIGHT_KINDS)[number];
+
+export type RichDocMarkType = "bold" | "italic" | "strike" | "code" | "link" | "termHighlight";
 
 export const RICHTEXT_MARK_ORDER: readonly RichDocMarkType[] = [
   "bold",
@@ -58,6 +61,7 @@ export const RICHTEXT_MARK_ORDER: readonly RichDocMarkType[] = [
   "strike",
   "code",
   "link",
+  "termHighlight",
 ];
 
 export const CODE_LANGUAGE_PATTERN = /^[a-z0-9_+-]{1,32}$/;
@@ -196,4 +200,5 @@ export const RICHTEXT_MARK_SPECS: Readonly<Record<RichDocMarkType, RichDocMarkSp
   strike: { type: "strike", order: 2 },
   code: { type: "code", order: 3 },
   link: { type: "link", order: 4, allowedAttrs: ["href"] },
+  termHighlight: { type: "termHighlight", order: 5, allowedAttrs: ["kind"] },
 };

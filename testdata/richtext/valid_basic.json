@@ -160,6 +160,84 @@
       "plainText": "bold italic strike code docs mail",
       "visibleRunes": 33,
       "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"bold\",\"marks\":[{\"type\":\"bold\"}]},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"text\",\"text\":\"italic\",\"marks\":[{\"type\":\"italic\"}]},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"text\",\"text\":\"strike\",\"marks\":[{\"type\":\"strike\"}]},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"text\",\"text\":\"code\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"text\",\"text\":\"docs\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/a?b=1&c=2\"}}]},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"text\",\"text\":\"mail\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"mailto:hello@example.com\"}}]}]}]}"
+    },
+    {
+      "name": "term_highlights_and_canonical_order",
+      "limits": "mnemonic",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Water",
+                "marks": [
+                  {
+                    "type": "termHighlight",
+                    "attrs": { "kind": "radical" }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " + "
+              },
+              {
+                "type": "text",
+                "text": "Sea",
+                "marks": [
+                  {
+                    "type": "termHighlight",
+                    "attrs": { "kind": "kanji" }
+                  },
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " -> "
+              },
+              {
+                "type": "text",
+                "text": "ocean",
+                "marks": [
+                  {
+                    "type": "termHighlight",
+                    "attrs": { "kind": "vocab" }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " ("
+              },
+              {
+                "type": "text",
+                "text": "umi",
+                "marks": [
+                  {
+                    "type": "termHighlight",
+                    "attrs": { "kind": "reading" }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": ")"
+              }
+            ]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "Water + Sea -> ocean (umi)",
+      "visibleRunes": 26,
+      "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Water\",\"marks\":[{\"type\":\"termHighlight\",\"attrs\":{\"kind\":\"radical\"}}]},{\"type\":\"text\",\"text\":\" + \"},{\"type\":\"text\",\"text\":\"Sea\",\"marks\":[{\"type\":\"bold\"},{\"type\":\"termHighlight\",\"attrs\":{\"kind\":\"kanji\"}}]},{\"type\":\"text\",\"text\":\" -> \"},{\"type\":\"text\",\"text\":\"ocean\",\"marks\":[{\"type\":\"termHighlight\",\"attrs\":{\"kind\":\"vocab\"}}]},{\"type\":\"text\",\"text\":\" (\"},{\"type\":\"text\",\"text\":\"umi\",\"marks\":[{\"type\":\"termHighlight\",\"attrs\":{\"kind\":\"reading\"}}]},{\"type\":\"text\",\"text\":\")\"}]}]}"
     }
   ]
 }

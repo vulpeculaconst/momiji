@@ -4,6 +4,7 @@ import {
   areRichDocsEqual,
   countRichDocRunes,
   isEmptyRichDoc,
+  isRichDocTermHighlightKind,
   isSafeRichTextUrl,
   normalizeRichDoc,
   plainTextToRichDoc,
@@ -44,7 +45,14 @@ describe("richtext constants", () => {
     expect(RICHTEXT_LIMITS.maxRowSpan).toBe(10);
     expect(RICHTEXT_LIMITS.maxOrderedListStart).toBe(9999);
     expect(RICHTEXT_LIMITS.maxCodeLanguageLen).toBe(32);
-    expect(RICHTEXT_MARK_ORDER).toEqual(["bold", "italic", "strike", "code", "link"]);
+    expect(RICHTEXT_MARK_ORDER).toEqual([
+      "bold",
+      "italic",
+      "strike",
+      "code",
+      "link",
+      "termHighlight",
+    ]);
   });
 });
 
@@ -133,6 +141,28 @@ describe("richDocToPlainText and countRichDocRunes", () => {
     expect(plain).not.toContain("bold");
     expect(plain).not.toContain("paragraph");
     expect(countRichDocRunes(sample)).toBe(Array.from(plain).length);
+  });
+
+  it("omits termHighlight kind metadata when converting to plain text", () => {
+    const sample = doc(
+      p(
+        t("氵", [{ type: "termHighlight", attrs: { kind: "radical" } }]),
+        t(" and "),
+        t("海", [{ type: "termHighlight", attrs: { kind: "kanji" } }]),
+        t(" in "),
+        t("海水", [{ type: "termHighlight", attrs: { kind: "vocab" } }]),
+        t(" ("),
+        t("うみ", [{ type: "termHighlight", attrs: { kind: "reading" } }]),
+        t(")"),
+      ),
+    );
+    const plain = richDocToPlainText(sample);
+    expect(plain).toBe("氵 and 海 in 海水 (うみ)");
+    expect(plain).not.toContain("radical");
+    expect(plain).not.toContain("kanji");
+    expect(plain).not.toContain("vocab");
+    expect(plain).not.toContain("reading");
+    expect(plain).not.toContain("termHighlight");
   });
 
   it("counts surrogate pairs (emoji and CJK Extension B) as single runes", () => {
@@ -455,6 +485,46 @@ describe("normalizeRichDoc and areRichDocsEqual", () => {
 
     expect(areRichDocsEqual(a, b)).toBe(true);
     expect(areRichDocsEqual(a, doc(p(t("ぎ"))))).toBe(false);
+  });
+
+  it("validates termHighlight kinds, preserves attrs.kind, strips extra attrs, drops invalid marks, and distinguishes kinds", () => {
+    expect(isRichDocTermHighlightKind("radical")).toBe(true);
+    expect(isRichDocTermHighlightKind("kanji")).toBe(true);
+    expect(isRichDocTermHighlightKind("vocab")).toBe(true);
+    expect(isRichDocTermHighlightKind("reading")).toBe(true);
+
+    expect(isRichDocTermHighlightKind("script")).toBe(false);
+    expect(isRichDocTermHighlightKind("Radical")).toBe(false);
+    expect(isRichDocTermHighlightKind("")).toBe(false);
+    expect(isRichDocTermHighlightKind(null)).toBe(false);
+    expect(isRichDocTermHighlightKind(1)).toBe(false);
+
+    const raw = doc(
+      p(
+        t("海", [
+          { type: "termHighlight", attrs: { kind: "kanji", style: "color:red" } },
+          { type: "bold" },
+        ]),
+        t("drop-bad", [
+          { type: "termHighlight", attrs: { kind: "script" } },
+          { type: "termHighlight" },
+        ]),
+      ),
+    );
+
+    expect(normalizeRichDoc(raw)).toEqual(
+      doc(
+        p(
+          t("海", [{ type: "bold" }, { type: "termHighlight", attrs: { kind: "kanji" } }]),
+          t("drop-bad"),
+        ),
+      ),
+    );
+
+    const asRadical = doc(p(t("水", [{ type: "termHighlight", attrs: { kind: "radical" } }])));
+    const asKanji = doc(p(t("水", [{ type: "termHighlight", attrs: { kind: "kanji" } }])));
+    expect(areRichDocsEqual(asRadical, asKanji)).toBe(false);
+    expect(areRichDocsEqual(asRadical, asRadical)).toBe(true);
   });
 });
 

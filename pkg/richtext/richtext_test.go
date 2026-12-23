@@ -379,3 +379,95 @@ func TestCanonicalByteCeilingSelfEnforced(t *testing.T) {
 		t.Fatalf("ParseAndValidate NFC expansion: expected %s, got %v", richtext.CodePayloadTooLarge, err)
 	}
 }
+
+func TestTermHighlightValidationAndCanonicalOrder(t *testing.T) {
+	validRaw := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[` +
+		`{"type":"text","text":"Tree","marks":[{"type":"termHighlight","attrs":{"kind":"radical"}}]},` +
+		`{"type":"text","text":" "},` +
+		`{"type":"text","text":"Forest","marks":[{"type":"termHighlight","attrs":{"kind":"kanji"}},{"type":"bold"}]},` +
+		`{"type":"text","text":" "},` +
+		`{"type":"text","text":"woods","marks":[{"type":"termHighlight","attrs":{"kind":"vocab"}},{"type":"link","attrs":{"href":"/lexicon/vocab/1"}}]},` +
+		`{"type":"text","text":" "},` +
+		`{"type":"text","text":"mori","marks":[{"type":"termHighlight","attrs":{"kind":"reading"}}]}` +
+		`]}]}`
+
+	doc, err := richtext.ParseAndValidate([]byte(validRaw), richtext.LimitsMnemonic)
+	if err != nil {
+		t.Fatalf("expected valid termHighlight doc, got err: %v", err)
+	}
+	wantCanonical := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[` +
+		`{"type":"text","text":"Tree","marks":[{"type":"termHighlight","attrs":{"kind":"radical"}}]},` +
+		`{"type":"text","text":" "},` +
+		`{"type":"text","text":"Forest","marks":[{"type":"bold"},{"type":"termHighlight","attrs":{"kind":"kanji"}}]},` +
+		`{"type":"text","text":" "},` +
+		`{"type":"text","text":"woods","marks":[{"type":"link","attrs":{"href":"/lexicon/vocab/1"}},{"type":"termHighlight","attrs":{"kind":"vocab"}}]},` +
+		`{"type":"text","text":" "},` +
+		`{"type":"text","text":"mori","marks":[{"type":"termHighlight","attrs":{"kind":"reading"}}]}` +
+		`]}]}`
+	if got := doc.MarshalCanonical(); got != wantCanonical {
+		t.Fatalf("canonical mismatch:\ngot:  %s\nwant: %s", got, wantCanonical)
+	}
+	if got := richtext.PlainText(doc); got != "Tree Forest woods mori" {
+		t.Fatalf("unexpected plain text: %q", got)
+	}
+
+	invalidCases := []struct {
+		name string
+		raw  string
+		code string
+	}{
+		{
+			name: "missing_attrs",
+			raw:  `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"termHighlight"}]}]}]}`,
+			code: richtext.CodeInvalidAttrs,
+		},
+		{
+			name: "unknown_kind",
+			raw:  `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"termHighlight","attrs":{"kind":"script"}}]}]}]}`,
+			code: richtext.CodeInvalidAttrs,
+		},
+		{
+			name: "uppercase_kind",
+			raw:  `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"termHighlight","attrs":{"kind":"Radical"}}]}]}]}`,
+			code: richtext.CodeInvalidAttrs,
+		},
+		{
+			name: "empty_kind",
+			raw:  `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"termHighlight","attrs":{"kind":""}}]}]}]}`,
+			code: richtext.CodeInvalidAttrs,
+		},
+		{
+			name: "non_string_kind",
+			raw:  `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"termHighlight","attrs":{"kind":1}}]}]}]}`,
+			code: richtext.CodeInvalidAttrs,
+		},
+		{
+			name: "extra_style_attr",
+			raw:  `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"termHighlight","attrs":{"kind":"radical","style":"color:red"}}]}]}]}`,
+			code: richtext.CodeInvalidAttrs,
+		},
+		{
+			name: "duplicate_term_highlight",
+			raw:  `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"termHighlight","attrs":{"kind":"radical"}},{"type":"termHighlight","attrs":{"kind":"kanji"}}]}]}]}`,
+			code: richtext.CodeInvalidStructure,
+		},
+		{
+			name: "inside_code_block",
+			raw:  `{"version":1,"type":"doc","content":[{"type":"codeBlock","content":[{"type":"text","text":"x","marks":[{"type":"termHighlight","attrs":{"kind":"reading"}}]}]}]}`,
+			code: richtext.CodeUnsupportedMark,
+		},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := richtext.ParseAndValidate([]byte(tc.raw), richtext.LimitsDescription)
+			var ve *richtext.ValidationError
+			if !errors.As(err, &ve) || len(ve.Issues) == 0 {
+				t.Fatalf("expected *ValidationError with %s, got %v", tc.code, err)
+			}
+			if ve.Issues[0].Code != tc.code {
+				t.Fatalf("expected %s, got %s", tc.code, ve.Issues[0].Code)
+			}
+		})
+	}
+}

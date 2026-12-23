@@ -280,6 +280,96 @@
       },
       "valid": false,
       "errorCode": "richtext.unsupported_mark"
+    },
+    {
+      "name": "term_highlight_unknown_kind",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "marks": [{ "type": "termHighlight", "attrs": { "kind": "script" } }]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_attrs"
+    },
+    {
+      "name": "term_highlight_extra_style_attr",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "marks": [
+                  { "type": "termHighlight", "attrs": { "kind": "radical", "style": "color:red" } }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_attrs"
+    },
+    {
+      "name": "term_highlight_missing_attrs",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "marks": [{ "type": "termHighlight" }]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_attrs"
+    },
+    {
+      "name": "term_highlight_inside_code_block_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "codeBlock",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "marks": [{ "type": "termHighlight", "attrs": { "kind": "reading" } }]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.unsupported_mark"
     }
   ]
 }

@@ -4557,7 +4557,7 @@ export interface components {
                 [key: string]: unknown;
             };
             /** @enum {string} */
-            type: "bold" | "italic" | "strike" | "code" | "link";
+            type: "bold" | "italic" | "strike" | "code" | "link" | "termHighlight";
         };
         RichDocNode: {
             attrs?: {

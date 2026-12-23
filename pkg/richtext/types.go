@@ -65,11 +65,23 @@ type MarkType string
 
 // Closed allowlist of RichDoc v1 mark types.
 const (
-	MarkBold   MarkType = "bold"
-	MarkItalic MarkType = "italic"
-	MarkStrike MarkType = "strike"
-	MarkCode   MarkType = "code"
-	MarkLink   MarkType = "link"
+	MarkBold          MarkType = "bold"
+	MarkItalic        MarkType = "italic"
+	MarkStrike        MarkType = "strike"
+	MarkCode          MarkType = "code"
+	MarkLink          MarkType = "link"
+	MarkTermHighlight MarkType = "termHighlight"
+)
+
+// TermHighlightKind identifies the semantic category of a termHighlight mark.
+type TermHighlightKind string
+
+// Closed allowlist of termHighlight kinds matching WaniKani mnemonic categories.
+const (
+	TermHighlightRadical TermHighlightKind = "radical"
+	TermHighlightKanji   TermHighlightKind = "kanji"
+	TermHighlightVocab   TermHighlightKind = "vocab"
+	TermHighlightReading TermHighlightKind = "reading"
 )
 
 // Document is the top-level RichDoc v1 JSON AST object.
@@ -304,6 +316,7 @@ func AllowedMarkTypes() []MarkType {
 		MarkStrike,
 		MarkCode,
 		MarkLink,
+		MarkTermHighlight,
 	}
 }
 
@@ -424,6 +437,10 @@ var markSpecs = map[MarkType]markSpec{
 	MarkLink: {
 		order:         4,
 		validateAttrs: validateLinkAttrs,
+	},
+	MarkTermHighlight: {
+		order:         5,
+		validateAttrs: validateTermHighlightAttrs,
 	},
 }
 

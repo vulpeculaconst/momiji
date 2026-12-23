@@ -4,12 +4,14 @@ import {
   RICHTEXT_LIMITS,
   RICHTEXT_MARK_SPECS,
   RICHTEXT_NODE_SPECS,
+  RICHTEXT_TERM_HIGHLIGHT_KINDS,
   RICHTEXT_VERSION,
   type RichDoc,
   type RichDocMark,
   type RichDocMarkType,
   type RichDocNode,
   type RichDocNodeType,
+  type RichDocTermHighlightKind,
 } from "./types.js";
 
 function isDisallowedUrlChar(ch: string): boolean {
@@ -154,6 +156,13 @@ function isKnownMarkType(type: unknown): type is RichDocMarkType {
   return typeof type === "string" && Object.hasOwn(RICHTEXT_MARK_SPECS, type);
 }
 
+export function isRichDocTermHighlightKind(value: unknown): value is RichDocTermHighlightKind {
+  return (
+    typeof value === "string" &&
+    (RICHTEXT_TERM_HIGHLIGHT_KINDS as readonly string[]).includes(value)
+  );
+}
+
 function isPositiveIntInRange(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
@@ -181,6 +190,12 @@ function normalizeMarks(marks: readonly RichDocMark[] | undefined): RichDocMark[
         continue;
       }
       byType.set("link", { type: "link", attrs: { href } });
+    } else if (mark.type === "termHighlight") {
+      const kind = mark.attrs?.kind;
+      if (!isRichDocTermHighlightKind(kind)) {
+        continue;
+      }
+      byType.set("termHighlight", { type: "termHighlight", attrs: { kind } });
     } else {
       byType.set(mark.type, { type: mark.type });
     }
