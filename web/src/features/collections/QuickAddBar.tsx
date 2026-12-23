@@ -46,6 +46,7 @@ const EMPTY_IDS: readonly string[] = [];
 const EMPTY_STRINGS: readonly string[] = [];
 const EMPTY_ID_SET: ReadonlySet<string> = new Set();
 const EMPTY_PREVIEW_COMPONENTS: readonly PreviewComponentItemDTO[] = [];
+const MAX_BATCH_SUBTITLE_ITEMS = 16;
 
 export interface QuickAddBarProps {
   collection: CollectionDetailDTO;
@@ -186,7 +187,11 @@ export function QuickAddBar({
     const matchedLabels = addableBatchEntries
       .map((entry) => (entry.kind === "vocab" ? entry.vocab.displayForm : entry.character?.trim()))
       .filter((label): label is string => Boolean(label));
-    return (matchedLabels.length > 0 ? matchedLabels : batchLookupKanji).join(" · ");
+    const labels = matchedLabels.length > 0 ? matchedLabels : batchLookupKanji;
+    if (labels.length > MAX_BATCH_SUBTITLE_ITEMS) {
+      return `${labels.slice(0, MAX_BATCH_SUBTITLE_ITEMS).join(" · ")} · …`;
+    }
+    return labels.join(" · ");
   }, [addableBatchEntries, batchLookupKanji]);
   const addableKanjiOrVocabEntries = useMemo(
     () => addableBatchEntries.filter((entry) => entry.kind === "kanji" || entry.kind === "vocab"),
@@ -513,15 +518,24 @@ export function QuickAddBar({
     previewQuery.isSuccess;
   const excludedPreviewCount = activeExcludedIds.length;
   const includedPreviewCount = previewComponents.length - excludedPreviewCount;
+  const showBatchLimitNotice =
+    showResults && isMultiKanjiQuery && truncatedKanjiCount > 0 && !entriesError;
+  const batchLimitNoticeText = showBatchLimitNotice
+    ? t("collections:quick_add.batch_limit_notice", {
+        limit: COLLECTION_LIMITS.maxBatchAddEntries,
+        total: extractedKanji.length,
+      })
+    : "";
   let statusText = "";
   if (hasQuery) {
     if (isSearching) {
       statusText = t("collections:quick_add.searching");
     } else if (!searchHasError && showResults) {
-      statusText =
+      const baseStatus =
         resultCount > 0
           ? t("collections:quick_add.results", { count: resultCount })
           : t("collections:quick_add.no_matches");
+      statusText = batchLimitNoticeText ? `${baseStatus} ${batchLimitNoticeText}` : baseStatus;
     }
   }
 
@@ -564,15 +578,10 @@ export function QuickAddBar({
                   <span>{t("collections:quick_add.searching")}</span>
                 </div>
               )}
-              {showResults && isMultiKanjiQuery && truncatedKanjiCount > 0 && !entriesError && (
+              {showBatchLimitNotice && (
                 <p className="collection-quick-limit-notice">
                   <Icon name="info" className="icon-sm" />
-                  <span>
-                    {t("collections:quick_add.batch_limit_notice", {
-                      limit: COLLECTION_LIMITS.maxBatchAddEntries,
-                      total: extractedKanji.length,
-                    })}
-                  </span>
+                  <span>{batchLimitNoticeText}</span>
                 </p>
               )}
               <Combobox.Listbox ariaLabel={t("collections:quick_add.results_label")}>

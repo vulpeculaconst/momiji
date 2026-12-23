@@ -1410,7 +1410,8 @@ describe("QuickAddBar Combobox integration", () => {
       { name: /Add 22 matches/ },
       { timeout: 3000 },
     );
-    expect(batchOption).toHaveTextContent(chars.join(" · "));
+    expect(batchOption).toHaveTextContent(`${chars.slice(0, 16).join(" · ")} · …`);
+    expect(batchOption).not.toHaveTextContent(chars[16] as string);
     fireEvent.click(batchOption);
 
     await waitFor(() => expect(addCalls).toHaveLength(1));
@@ -1484,6 +1485,11 @@ describe("QuickAddBar Combobox integration", () => {
       { name: /Add 100 matches/ },
       { timeout: 3000 },
     );
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Showing first 100 of 105 unique kanji (max per batch).",
+      );
+    });
     fireEvent.click(batchOption);
 
     await waitFor(() => expect(addCalls).toHaveLength(1));
