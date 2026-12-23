@@ -39,9 +39,11 @@ components:
           maxLength: 32
           type: string
         note:
-          description: Optional shared note (0-8000 characters)
-          maxLength: 8000
-          type: string
+          description: Optional shared note (RichDoc v1, plain string, or null; max 8000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         parentEntryId:
           description: Optional parent kanji public ID to attach this item under
           maxLength: 32
@@ -674,8 +676,10 @@ components:
           format: int64
           type: integer
         description:
-          description: Child collection description
-          type: string
+          description: Child collection description (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         effectiveSettings:
           $ref: "#/components/schemas/EffectiveCollectionSettingsDTO"
           description: Resolved effective settings
@@ -720,9 +724,11 @@ components:
       additionalProperties: false
       properties:
         description:
-          description: Optional replacement description
-          maxLength: 2000
-          type: string
+          description: Optional replacement description (RichDoc v1, plain string, or null; max 2000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         includeNotes:
           description: Copy shared item notes (defaults to true)
           type: boolean
@@ -758,8 +764,10 @@ components:
             $ref: "#/components/schemas/CollectionCustomReadingDTO"
           type: array
         note:
-          description: Study note
-          type: string
+          description: Study note (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readingRules:
           description: Canonical reading rules (kanji and vocab only)
           items:
@@ -841,8 +849,10 @@ components:
           format: int64
           type: integer
         description:
-          description: Description
-          type: string
+          description: Description (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         earlierCollectionCount:
           description: Number of collections strictly before this node in pre-order traversal
           format: int64
@@ -1039,8 +1049,10 @@ components:
           $ref: "#/components/schemas/CollectionEntrySummaryDTO"
           description: Resolved canonical lexicon entry summary
         note:
-          description: Shared collection-specific study note
-          type: string
+          description: Shared collection-specific study note (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         overlaySummary:
           $ref: "#/components/schemas/CollectionItemOverlaySummaryDTO"
           description: Compact deck-item overlay summary
@@ -1242,9 +1254,10 @@ components:
       additionalProperties: false
       properties:
         meaningMnemonic:
-          description: Deck meaning mnemonic for this locale (max 4000 characters)
-          maxLength: 4000
-          type: string
+          description: Deck meaning mnemonic for this locale (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meaningRules:
           description: Normalized lowercase canonical meaning rules for this locale (max 200)
           items:
@@ -1258,9 +1271,10 @@ components:
             - selected_only
           type: string
         readingMnemonic:
-          description: Deck reading mnemonic for this locale (kanji and vocab, max 4000 characters)
-          maxLength: 4000
-          type: string
+          description: Deck reading mnemonic for this locale (kanji and vocab; RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         synonyms:
           description: Custom deck synonyms for this locale (max 20)
           items:
@@ -1525,8 +1539,10 @@ components:
           format: date-time
           type: string
         description:
-          description: Collection description
-          type: string
+          description: Collection description (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         effectiveSettings:
           $ref: "#/components/schemas/EffectiveCollectionSettingsDTO"
           description: Effective settings
@@ -1728,9 +1744,11 @@ components:
       additionalProperties: false
       properties:
         description:
-          description: Optional description (0-2000 characters)
-          maxLength: 2000
-          type: string
+          description: Optional description (RichDoc v1, plain string, or null; max 2000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         settings:
           $ref: "#/components/schemas/CreateCollectionSettingsBody"
           description: Optional setting overrides (omitted fields inherit from parent)
@@ -1746,9 +1764,11 @@ components:
       additionalProperties: false
       properties:
         description:
-          description: Optional description (0-2000 characters)
-          maxLength: 2000
-          type: string
+          description: Optional description (RichDoc v1, plain string, or null; max 2000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         parentId:
           description: Optional parent collection public ID to create a child collection
           type: string
@@ -2156,14 +2176,20 @@ components:
           description: Resolved deck locale used for this request
           type: string
         canonicalMeaningMnemonic:
-          description: Canonical lexicon meaning mnemonic for optional peek
-          type: string
+          description: Canonical lexicon meaning mnemonic for optional peek (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         canonicalReadingMnemonic:
-          description: Canonical lexicon reading mnemonic for optional peek
-          type: string
+          description: Canonical lexicon reading mnemonic for optional peek (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         deckNote:
-          description: Deck-item study note
-          type: string
+          description: Deck-item study note (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         deckOverlay:
           $ref: "#/components/schemas/CollectionContentOverlayDTO"
           description: Raw deck-item overlay
@@ -2186,8 +2212,10 @@ components:
             $ref: "#/components/schemas/CanonicalReadingDTO"
           type: array
         meaningMnemonic:
-          description: Resolved meaning mnemonic
-          type: string
+          description: Resolved meaning mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meaningMnemonicLocale:
           description: Locale of resolved meaningMnemonic (empty when no mnemonic exists)
           type: string
@@ -2219,8 +2247,10 @@ components:
           description: Primary content locale inherited from the root deck
           type: string
         readingMnemonic:
-          description: Resolved reading mnemonic
-          type: string
+          description: Resolved reading mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readingMnemonicLocale:
           description: Locale of resolved readingMnemonic (empty when no mnemonic exists)
           type: string
@@ -2760,8 +2790,10 @@ components:
             $ref: "#/components/schemas/DerivedRadicalRefDTO"
           type: array
         etymologyNote:
-          description: Locale-resolved etymology note
-          type: string
+          description: Locale-resolved etymology note (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         frequencyRank:
           description: Corpus frequency rank
           format: int64
@@ -2787,16 +2819,20 @@ components:
           $ref: "#/components/schemas/KangxiRadicalRefDTO"
           description: Resolved traditional Kangxi radical
         meaningMnemonic:
-          description: Locale-resolved meaning mnemonic
-          type: string
+          description: Locale-resolved meaning mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meanings:
           description: Locale-resolved meanings
           items:
             $ref: "#/components/schemas/KanjiMeaningDTO"
           type: array
         readingMnemonic:
-          description: Locale-resolved reading mnemonic
-          type: string
+          description: Locale-resolved reading mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readings:
           description: Kanji readings
           items:
@@ -3085,8 +3121,10 @@ components:
             $ref: "#/components/schemas/CardComponentRefDTO"
           type: array
         deckNote:
-          description: Optional deck item note.
-          type: string
+          description: Optional deck item note rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         jlptLevel:
           description: JLPT level (5..1) if assigned.
           format: int64
@@ -3100,8 +3138,10 @@ components:
             - integer
             - "null"
         meaningMnemonic:
-          description: Plain-text resolved meaning mnemonic.
-          type: string
+          description: Resolved meaning mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meaningMnemonicLocale:
           description: Locale that provided the meaning mnemonic.
           type: string
@@ -3130,8 +3170,10 @@ components:
           format: int64
           type: integer
         userMeaningMnemonic:
-          description: Learner's personal meaning mnemonic (empty when unset).
-          type: string
+          description: Learner's personal meaning mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         userSynonyms:
           description: Learner's additive personal synonyms for this entry.
           items:
@@ -3147,6 +3189,7 @@ components:
         - meaningMnemonicLocale
         - meaningMnemonicSource
         - userMeaningMnemonic
+        - deckNote
         - components
         - strokeCount
       type: object
@@ -3300,16 +3343,20 @@ components:
             $ref: "#/components/schemas/CardComponentRefDTO"
           type: array
         deckNote:
-          description: Optional deck item note.
-          type: string
+          description: Optional deck item note rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meanings:
           description: Brief active meaning texts for back reference.
           items:
             type: string
           type: array
         readingMnemonic:
-          description: Plain-text resolved reading mnemonic.
-          type: string
+          description: Resolved reading mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readingMnemonicLocale:
           description: Locale that provided the reading mnemonic.
           type: string
@@ -3338,8 +3385,10 @@ components:
           description: Title snapshot of the source deck.
           type: string
         userReadingMnemonic:
-          description: Learner's personal reading mnemonic (empty when unset).
-          type: string
+          description: Learner's personal reading mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
       required:
         - character
         - readingType
@@ -3350,6 +3399,7 @@ components:
         - readingMnemonicSource
         - userReadingMnemonic
         - meanings
+        - deckNote
         - components
       type: object
     KanjiTagDTO:
@@ -3369,8 +3419,10 @@ components:
       additionalProperties: false
       properties:
         etymologyNote:
-          description: Etymology note
-          type: string
+          description: Etymology note (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         locale:
           description: Locale code
           enum:
@@ -3378,16 +3430,20 @@ components:
             - de
           type: string
         meaningMnemonic:
-          description: Meaning mnemonic
-          type: string
+          description: Meaning mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meanings:
           description: Localized meanings
           items:
             $ref: "#/components/schemas/KanjiMeaningDTO"
           type: array
         readingMnemonic:
-          description: Reading mnemonic
-          type: string
+          description: Reading mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
       required:
         - locale
         - meanings
@@ -3399,19 +3455,28 @@ components:
       additionalProperties: false
       properties:
         etymologyNote:
-          description: Optional etymology note
-          type: string
+          description: Optional etymology note (RichDoc v1, plain string, or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         meaningMnemonic:
-          description: Optional meaning mnemonic
-          type: string
+          description: Optional meaning mnemonic (RichDoc v1, plain string, or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         meanings:
           description: Localized meanings
           items:
             $ref: "#/components/schemas/KanjiMeaningInputDTO"
           type: array
         readingMnemonic:
-          description: Optional reading mnemonic
-          type: string
+          description: Optional reading mnemonic (RichDoc v1, plain string, or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
       required:
         - meanings
       type: object
@@ -3500,8 +3565,10 @@ components:
             $ref: "#/components/schemas/CardComponentRefDTO"
           type: array
         deckNote:
-          description: Optional deck item note.
-          type: string
+          description: Optional deck item note rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         jlptLevel:
           description: JLPT level (5..1) if assigned.
           format: int64
@@ -3515,8 +3582,10 @@ components:
             - integer
             - "null"
         meaningMnemonic:
-          description: Plain-text resolved meaning mnemonic.
-          type: string
+          description: Resolved meaning mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meaningMnemonicLocale:
           description: Locale that provided the meaning mnemonic.
           type: string
@@ -3555,8 +3624,10 @@ components:
             type: string
           type: array
         userMeaningMnemonic:
-          description: Learner's personal meaning mnemonic (empty when unset).
-          type: string
+          description: Learner's personal meaning mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
       required:
         - character
         - strokeCount
@@ -3569,6 +3640,7 @@ components:
         - meaningMnemonicLocale
         - meaningMnemonicSource
         - userMeaningMnemonic
+        - deckNote
         - components
       type: object
     LexiconEntryListDTO:
@@ -4274,8 +4346,10 @@ components:
           description: Whether a persisted overlay currently exists for this entry
           type: boolean
         meaningMnemonic:
-          description: Meaning mnemonic
-          type: string
+          description: Meaning mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meaningRules:
           description: Canonical meaning rules
           items:
@@ -4288,11 +4362,15 @@ components:
             - selected_only
           type: string
         note:
-          description: Study note
-          type: string
+          description: Study note (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readingMnemonic:
-          description: Reading mnemonic (kanji and vocab only)
-          type: string
+          description: Reading mnemonic (kanji and vocab only; RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readingRules:
           description: Canonical reading rules (kanji and vocab only)
           items:
@@ -4443,8 +4521,10 @@ components:
           $ref: "#/components/schemas/OverlayEntrySummaryDTO"
           description: Canonical lexicon entry preview
         meaningMnemonic:
-          description: Meaning mnemonic
-          type: string
+          description: Meaning mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meaningRules:
           description: Canonical meaning rules
           items:
@@ -4457,11 +4537,15 @@ components:
             - selected_only
           type: string
         note:
-          description: Study note
-          type: string
+          description: Study note (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readingMnemonic:
-          description: Reading mnemonic (kanji and vocab only)
-          type: string
+          description: Reading mnemonic (kanji and vocab only; RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readingRules:
           description: Canonical reading rules (kanji and vocab only)
           items:
@@ -4570,9 +4654,11 @@ components:
       additionalProperties: false
       properties:
         description:
-          description: Updated description (0-2000 characters)
-          maxLength: 2000
-          type: string
+          description: Updated description (RichDoc v1, plain string, or null; max 2000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         position:
           description: Updated zero-based sibling position (child collections only)
           format: int64
@@ -4596,9 +4682,11 @@ components:
       additionalProperties: false
       properties:
         note:
-          description: Updated shared note
-          maxLength: 8000
-          type: string
+          description: Updated shared note (RichDoc v1, plain string, or null; max 8000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         parentEntryId:
           description: Attach to a kanji public ID, re-parent, or set null to detach
           maxLength: 32
@@ -4629,9 +4717,11 @@ components:
           maxItems: 20
           type: array
         note:
-          description: Updated deck-item study note (max 8000 characters)
-          maxLength: 8000
-          type: string
+          description: Updated deck-item study note (RichDoc v1, plain string, or null; max 8000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         readingRules:
           description: Replacement canonical reading rules (kanji and vocab only, max 50)
           items:
@@ -4789,9 +4879,11 @@ components:
           maxItems: 20
           type: array
         meaningMnemonic:
-          description: Personal meaning mnemonic (max 4000 characters)
-          maxLength: 4000
-          type: string
+          description: Personal meaning mnemonic (RichDoc v1, plain string, or null; max 4000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         meaningRules:
           description: Atomic replacement list of canonical meaning rules (max 200)
           items:
@@ -4805,13 +4897,17 @@ components:
             - selected_only
           type: string
         note:
-          description: Personal study note (max 8000 characters)
-          maxLength: 8000
-          type: string
+          description: Personal study note (RichDoc v1, plain string, or null; max 8000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         readingMnemonic:
-          description: Personal reading mnemonic (kanji and vocab only, max 4000 characters)
-          maxLength: 4000
-          type: string
+          description: Personal reading mnemonic (kanji and vocab only; RichDoc v1, plain string, or null; max 4000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         readingRules:
           description: Atomic replacement list of canonical reading rules (kanji and vocab only, max 50)
           items:
@@ -5071,9 +5167,11 @@ components:
           maxItems: 20
           type: array
         note:
-          description: Deck-item study note (max 8000 characters)
-          maxLength: 8000
-          type: string
+          description: Deck-item study note (RichDoc v1, plain string, or null; max 8000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         readingRules:
           description: Canonical reading rules (kanji and vocab only, max 50)
           items:
@@ -5098,9 +5196,11 @@ components:
       additionalProperties: false
       properties:
         meaningMnemonic:
-          description: Deck meaning mnemonic for this locale (max 4000 characters)
-          maxLength: 4000
-          type: string
+          description: Deck meaning mnemonic for this locale (RichDoc v1, plain string, or null; max 4000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         meaningRules:
           description: Normalized lowercase canonical meaning rules for this locale (max 200)
           items:
@@ -5115,9 +5215,11 @@ components:
             - selected_only
           type: string
         readingMnemonic:
-          description: Deck reading mnemonic for this locale (kanji and vocab, max 4000 characters)
-          maxLength: 4000
-          type: string
+          description: Deck reading mnemonic for this locale (kanji and vocab; RichDoc v1, plain string, or null; max 4000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         synonyms:
           description: Custom deck synonyms for this locale (max 20)
           items:
@@ -5138,9 +5240,11 @@ components:
           maxItems: 20
           type: array
         meaningMnemonic:
-          description: Personal meaning mnemonic (max 4000 characters)
-          maxLength: 4000
-          type: string
+          description: Personal meaning mnemonic (RichDoc v1, plain string, or null; max 4000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         meaningRules:
           description: Canonical meaning rules (max 200)
           items:
@@ -5155,13 +5259,17 @@ components:
             - selected_only
           type: string
         note:
-          description: Personal study note (max 8000 characters)
-          maxLength: 8000
-          type: string
+          description: Personal study note (RichDoc v1, plain string, or null; max 8000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         readingMnemonic:
-          description: Personal reading mnemonic (kanji and vocab only, max 4000 characters)
-          maxLength: 4000
-          type: string
+          description: Personal reading mnemonic (kanji and vocab only; RichDoc v1, plain string, or null; max 4000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         readingRules:
           description: Canonical reading rules (kanji and vocab only, max 50)
           items:
@@ -5218,8 +5326,10 @@ components:
             - integer
             - "null"
         mnemonic:
-          description: Localized mnemonic
-          type: string
+          description: Localized mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         name:
           description: Localized radical name
           type: string
@@ -5332,8 +5442,10 @@ components:
             - integer
             - "null"
         mnemonic:
-          description: Localized mnemonic
-          type: string
+          description: Localized mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         name:
           description: Localized radical name
           type: string
@@ -5457,8 +5569,10 @@ components:
           description: Radical character glyph.
           type: string
         deckNote:
-          description: Optional deck item note.
-          type: string
+          description: Optional deck item note rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         japaneseName:
           description: Traditional Japanese radical name (if available).
           type: string
@@ -5469,8 +5583,10 @@ components:
             - integer
             - "null"
         meaningMnemonic:
-          description: Plain-text resolved meaning mnemonic.
-          type: string
+          description: Resolved meaning mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meaningMnemonicLocale:
           description: Locale that provided the meaning mnemonic.
           type: string
@@ -5510,8 +5626,10 @@ components:
           format: int64
           type: integer
         userMeaningMnemonic:
-          description: Learner's personal meaning mnemonic (empty when unset).
-          type: string
+          description: Learner's personal meaning mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         userSynonyms:
           description: Learner's additive personal synonyms for this radical.
           items:
@@ -5530,6 +5648,7 @@ components:
         - meaningMnemonicLocale
         - meaningMnemonicSource
         - userMeaningMnemonic
+        - deckNote
       type: object
     RadicalOriginKanjiRefDTO:
       additionalProperties: false
@@ -5578,8 +5697,10 @@ components:
       additionalProperties: false
       properties:
         mnemonic:
-          description: Localized mnemonic
-          type: string
+          description: Localized mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         name:
           description: Localized radical name
           type: string
@@ -5591,8 +5712,11 @@ components:
       additionalProperties: false
       properties:
         mnemonic:
-          description: Optional localized mnemonic
-          type: string
+          description: Optional localized mnemonic (RichDoc v1, plain string, or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         name:
           description: Localized radical name (required, non-empty)
           type: string
@@ -5789,6 +5913,76 @@ components:
           type: integer
       required:
         - total
+      type: object
+    RichDoc:
+      additionalProperties: false
+      properties:
+        content:
+          items:
+            $ref: "#/components/schemas/RichDocNode"
+          type: array
+        type:
+          const: doc
+          type: string
+        version:
+          const: 1
+          type: integer
+      required:
+        - version
+        - type
+      type: object
+    RichDocMark:
+      additionalProperties: false
+      properties:
+        attrs:
+          additionalProperties: true
+          type: object
+        type:
+          enum:
+            - bold
+            - italic
+            - strike
+            - code
+            - link
+          type: string
+      required:
+        - type
+      type: object
+    RichDocNode:
+      additionalProperties: false
+      properties:
+        attrs:
+          additionalProperties: true
+          type: object
+        content:
+          items:
+            $ref: "#/components/schemas/RichDocNode"
+          type: array
+        marks:
+          items:
+            $ref: "#/components/schemas/RichDocMark"
+          type: array
+        text:
+          type: string
+        type:
+          enum:
+            - paragraph
+            - heading
+            - bulletList
+            - orderedList
+            - listItem
+            - blockquote
+            - codeBlock
+            - horizontalRule
+            - table
+            - tableRow
+            - tableHeader
+            - tableCell
+            - text
+            - hardBreak
+          type: string
+      required:
+        - type
       type: object
     SessionDTO:
       additionalProperties: false
@@ -6401,14 +6595,18 @@ components:
             $ref: "#/components/schemas/VocabKanjiRefDTO"
           type: array
         meaningMnemonic:
-          description: Locale-resolved meaning mnemonic
-          type: string
+          description: Locale-resolved meaning mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         primaryReading:
           description: Primary kana reading
           type: string
         readingMnemonic:
-          description: Locale-resolved reading mnemonic
-          type: string
+          description: Locale-resolved reading mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readings:
           description: Kana readings
           items:
@@ -6437,8 +6635,10 @@ components:
           format: date-time
           type: string
         usageNote:
-          description: Locale-resolved usage note
-          type: string
+          description: Locale-resolved usage note (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         usuallyKana:
           description: Whether this word is usually written in kana
           type: boolean
@@ -6800,8 +7000,10 @@ components:
           description: Active session locale.
           type: string
         deckNote:
-          description: Optional deck item note.
-          type: string
+          description: Optional deck item note rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         displayForm:
           description: Primary vocabulary headword.
           type: string
@@ -6816,8 +7018,10 @@ components:
             $ref: "#/components/schemas/VocabKanjiChipRefDTO"
           type: array
         meaningMnemonic:
-          description: Plain-text resolved meaning mnemonic.
-          type: string
+          description: Resolved meaning mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         meaningMnemonicLocale:
           description: Locale that supplied the meaning mnemonic.
           type: string
@@ -6855,8 +7059,10 @@ components:
           description: Title snapshot of the source deck.
           type: string
         userMeaningMnemonic:
-          description: Learner's personal meaning mnemonic (empty when unset).
-          type: string
+          description: Learner's personal meaning mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         userSynonyms:
           description: Learner's additive personal synonyms for this entry.
           items:
@@ -6879,6 +7085,7 @@ components:
         - meaningMnemonicLocale
         - meaningMnemonicSource
         - userMeaningMnemonic
+        - deckNote
         - kanji
       type: object
     VocabReadingCardDTO:
@@ -7056,8 +7263,10 @@ components:
           description: Active session locale.
           type: string
         deckNote:
-          description: Optional deck item note.
-          type: string
+          description: Optional deck item note rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         displayForm:
           description: Primary vocabulary headword.
           type: string
@@ -7085,8 +7294,10 @@ components:
           description: Primary kana reading.
           type: string
         readingMnemonic:
-          description: Plain-text resolved reading mnemonic.
-          type: string
+          description: Resolved reading mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readingMnemonicLocale:
           description: Locale that supplied the reading mnemonic.
           type: string
@@ -7113,8 +7324,10 @@ components:
           description: Title snapshot of the source deck.
           type: string
         userReadingMnemonic:
-          description: Learner's personal reading mnemonic (empty when unset).
-          type: string
+          description: Learner's personal reading mnemonic rich-text document (or null when unset).
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
       required:
         - displayForm
         - primaryReading
@@ -7127,6 +7340,7 @@ components:
         - userReadingMnemonic
         - meanings
         - senses
+        - deckNote
         - kanji
       type: object
     VocabSenseDTO:
@@ -7526,14 +7740,20 @@ components:
           description: Locale code
           type: string
         meaningMnemonic:
-          description: Meaning mnemonic
-          type: string
+          description: Meaning mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         readingMnemonic:
-          description: Reading mnemonic
-          type: string
+          description: Reading mnemonic (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
         usageNote:
-          description: Usage note
-          type: string
+          description: Usage note (RichDoc v1 or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
       required:
         - locale
         - meaningMnemonic
@@ -7544,17 +7764,23 @@ components:
       additionalProperties: false
       properties:
         meaningMnemonic:
-          description: Optional meaning mnemonic
-          maxLength: 4000
-          type: string
+          description: Optional meaning mnemonic (RichDoc v1, plain string, or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         readingMnemonic:
-          description: Optional reading mnemonic
-          maxLength: 4000
-          type: string
+          description: Optional reading mnemonic (RichDoc v1, plain string, or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
         usageNote:
-          description: Optional usage note
-          maxLength: 8000
-          type: string
+          description: Optional usage note (RichDoc v1, plain string, or null)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
       type: object
     WritingReadingCueDTO:
       additionalProperties: false

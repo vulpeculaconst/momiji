@@ -1280,8 +1280,8 @@ export interface components {
             includeComponents?: "none" | "direct" | "recursive";
             /** @description Optional existing item public ID before which to insert this top-level entry */
             insertBeforeEntryId?: string;
-            /** @description Optional shared note (0-8000 characters) */
-            note?: string;
+            /** @description Optional shared note (RichDoc v1, plain string, or null; max 8000 visible characters) */
+            note?: components["schemas"]["RichDoc"] | string | null;
             /** @description Optional parent kanji public ID to attach this item under */
             parentEntryId?: string;
             /**
@@ -1640,8 +1640,8 @@ export interface components {
              * @description Number of direct children under this node
              */
             childCount: number;
-            /** @description Child collection description */
-            description: string;
+            /** @description Child collection description (RichDoc v1 or null) */
+            description: components["schemas"]["RichDoc"] | null;
             /** @description Resolved effective settings */
             effectiveSettings: components["schemas"]["EffectiveCollectionSettingsDTO"];
             /** @description Opaque child collection public ID */
@@ -1672,8 +1672,8 @@ export interface components {
             updatedAt: string;
         };
         CloneCollectionBody: {
-            /** @description Optional replacement description */
-            description?: string;
+            /** @description Optional replacement description (RichDoc v1, plain string, or null; max 2000 visible characters) */
+            description?: components["schemas"]["RichDoc"] | string | null;
             /** @description Copy shared item notes (defaults to true) */
             includeNotes?: boolean;
             /** @description Optional replacement title */
@@ -1693,8 +1693,8 @@ export interface components {
         CollectionContentOverlayDTO: {
             /** @description Overlay-added custom readings (kanji and vocab only) */
             customReadings: components["schemas"]["CollectionCustomReadingDTO"][];
-            /** @description Study note */
-            note: string;
+            /** @description Study note (RichDoc v1 or null) */
+            note: components["schemas"]["RichDoc"] | null;
             /** @description Canonical reading rules (kanji and vocab only) */
             readingRules: components["schemas"]["CollectionReadingRuleDTO"][];
             /**
@@ -1745,8 +1745,8 @@ export interface components {
              * @description Zero-based tree depth (0 for root)
              */
             depth: number;
-            /** @description Description */
-            description: string;
+            /** @description Description (RichDoc v1 or null) */
+            description: components["schemas"]["RichDoc"] | null;
             /**
              * Format: int64
              * @description Number of collections strictly before this node in pre-order traversal
@@ -1871,8 +1871,8 @@ export interface components {
             createdAt: string;
             /** @description Resolved canonical lexicon entry summary */
             entry: components["schemas"]["CollectionEntrySummaryDTO"];
-            /** @description Shared collection-specific study note */
-            note: string;
+            /** @description Shared collection-specific study note (RichDoc v1 or null) */
+            note: components["schemas"]["RichDoc"] | null;
             /** @description Compact deck-item overlay summary */
             overlaySummary: components["schemas"]["CollectionItemOverlaySummaryDTO"];
             /** @description Opaque parent kanji entry public ID when this item is attached under a kanji */
@@ -1986,8 +1986,8 @@ export interface components {
             total: number;
         };
         CollectionLocaleOverlayDTO: {
-            /** @description Deck meaning mnemonic for this locale (max 4000 characters) */
-            meaningMnemonic: string;
+            /** @description Deck meaning mnemonic for this locale (RichDoc v1 or null) */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Normalized lowercase canonical meaning rules for this locale (max 200) */
             meaningRules: string[];
             /**
@@ -1995,8 +1995,8 @@ export interface components {
              * @enum {string}
              */
             meaningSelectionMode: "all_except_hidden" | "selected_only";
-            /** @description Deck reading mnemonic for this locale (kanji and vocab, max 4000 characters) */
-            readingMnemonic: string;
+            /** @description Deck reading mnemonic for this locale (kanji and vocab; RichDoc v1 or null) */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Custom deck synonyms for this locale (max 20) */
             synonyms: string[];
         };
@@ -2142,8 +2142,8 @@ export interface components {
              * @description Creation timestamp in UTC ISO-8601 format
              */
             createdAt: string;
-            /** @description Collection description */
-            description: string;
+            /** @description Collection description (RichDoc v1 or null) */
+            description: components["schemas"]["RichDoc"] | null;
             /** @description Effective settings */
             effectiveSettings: components["schemas"]["EffectiveCollectionSettingsDTO"];
             /** @description Opaque collection public ID */
@@ -2252,16 +2252,16 @@ export interface components {
             slug?: string | null;
         };
         CreateChildCollectionBody: {
-            /** @description Optional description (0-2000 characters) */
-            description?: string;
+            /** @description Optional description (RichDoc v1, plain string, or null; max 2000 visible characters) */
+            description?: components["schemas"]["RichDoc"] | string | null;
             /** @description Optional setting overrides (omitted fields inherit from parent) */
             settings?: components["schemas"]["CreateCollectionSettingsBody"];
             /** @description Child collection title (1-120 characters) */
             title: string;
         };
         CreateCollectionBody: {
-            /** @description Optional description (0-2000 characters) */
-            description?: string;
+            /** @description Optional description (RichDoc v1, plain string, or null; max 2000 visible characters) */
+            description?: components["schemas"]["RichDoc"] | string | null;
             /** @description Optional parent collection public ID to create a child collection */
             parentId?: string;
             /** @description Optional study defaults and language settings */
@@ -2477,12 +2477,12 @@ export interface components {
         EffectiveCollectionItemDTO: {
             /** @description Resolved deck locale used for this request */
             activeLocale: string;
-            /** @description Canonical lexicon meaning mnemonic for optional peek */
-            canonicalMeaningMnemonic: string;
-            /** @description Canonical lexicon reading mnemonic for optional peek */
-            canonicalReadingMnemonic: string;
-            /** @description Deck-item study note */
-            deckNote: string;
+            /** @description Canonical lexicon meaning mnemonic for optional peek (RichDoc v1 or null) */
+            canonicalMeaningMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Canonical lexicon reading mnemonic for optional peek (RichDoc v1 or null) */
+            canonicalReadingMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Deck-item study note (RichDoc v1 or null) */
+            deckNote: components["schemas"]["RichDoc"] | null;
             /** @description Raw deck-item overlay */
             deckOverlay: components["schemas"]["CollectionContentOverlayDTO"];
             /** @description Enabled content locales inherited from the root deck */
@@ -2493,8 +2493,8 @@ export interface components {
             hiddenCanonicalMeanings: components["schemas"]["CanonicalMeaningDTO"][];
             /** @description Canonical readings hidden by the deck overlay */
             hiddenCanonicalReadings: components["schemas"]["CanonicalReadingDTO"][];
-            /** @description Resolved meaning mnemonic */
-            meaningMnemonic: string;
+            /** @description Resolved meaning mnemonic (RichDoc v1 or null) */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Locale of resolved meaningMnemonic (empty when no mnemonic exists) */
             meaningMnemonicLocale: string;
             /**
@@ -2513,8 +2513,8 @@ export interface components {
             parentRole: "vocab" | "component" | null;
             /** @description Primary content locale inherited from the root deck */
             primaryLocale: string;
-            /** @description Resolved reading mnemonic */
-            readingMnemonic: string;
+            /** @description Resolved reading mnemonic (RichDoc v1 or null) */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Locale of resolved readingMnemonic (empty when no mnemonic exists) */
             readingMnemonicLocale: string;
             /**
@@ -2822,8 +2822,8 @@ export interface components {
             createdAt: string;
             /** @description Radicals derived from this kanji */
             derivedRadicals: components["schemas"]["DerivedRadicalRefDTO"][];
-            /** @description Locale-resolved etymology note */
-            etymologyNote: string;
+            /** @description Locale-resolved etymology note (RichDoc v1 or null) */
+            etymologyNote: components["schemas"]["RichDoc"] | null;
             /**
              * Format: int64
              * @description Corpus frequency rank
@@ -2843,12 +2843,12 @@ export interface components {
             joyoGrade?: number | null;
             /** @description Resolved traditional Kangxi radical */
             kangxiRadical?: components["schemas"]["KangxiRadicalRefDTO"];
-            /** @description Locale-resolved meaning mnemonic */
-            meaningMnemonic: string;
+            /** @description Locale-resolved meaning mnemonic (RichDoc v1 or null) */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Locale-resolved meanings */
             meanings: components["schemas"]["KanjiMeaningDTO"][];
-            /** @description Locale-resolved reading mnemonic */
-            readingMnemonic: string;
+            /** @description Locale-resolved reading mnemonic (RichDoc v1 or null) */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Kanji readings */
             readings: components["schemas"]["KanjiReadingDTO"][];
             /** @description Locale resolved for top-level meanings and mnemonics */
@@ -3019,8 +3019,8 @@ export interface components {
             character: string;
             /** @description Component chips for card back reference. */
             components: components["schemas"]["CardComponentRefDTO"][];
-            /** @description Optional deck item note. */
-            deckNote?: string;
+            /** @description Optional deck item note rich-text document (or null when unset). */
+            deckNote: components["schemas"]["RichDoc"] | null;
             /**
              * Format: int64
              * @description JLPT level (5..1) if assigned.
@@ -3031,8 +3031,8 @@ export interface components {
              * @description Joyo grade (1..8) if assigned.
              */
             joyoGrade?: number | null;
-            /** @description Plain-text resolved meaning mnemonic. */
-            meaningMnemonic: string;
+            /** @description Resolved meaning mnemonic rich-text document (or null when unset). */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Locale that provided the meaning mnemonic. */
             meaningMnemonicLocale: string;
             /**
@@ -3053,8 +3053,8 @@ export interface components {
              * @description Canonical stroke count.
              */
             strokeCount: number;
-            /** @description Learner's personal meaning mnemonic (empty when unset). */
-            userMeaningMnemonic: string;
+            /** @description Learner's personal meaning mnemonic rich-text document (or null when unset). */
+            userMeaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Learner's additive personal synonyms for this entry. */
             userSynonyms: string[];
         };
@@ -3149,12 +3149,12 @@ export interface components {
             character: string;
             /** @description Component chips (phonetic highlighted on On'yomi back). */
             components: components["schemas"]["CardComponentRefDTO"][];
-            /** @description Optional deck item note. */
-            deckNote?: string;
+            /** @description Optional deck item note rich-text document (or null when unset). */
+            deckNote: components["schemas"]["RichDoc"] | null;
             /** @description Brief active meaning texts for back reference. */
             meanings: string[];
-            /** @description Plain-text resolved reading mnemonic. */
-            readingMnemonic: string;
+            /** @description Resolved reading mnemonic rich-text document (or null when unset). */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Locale that provided the reading mnemonic. */
             readingMnemonicLocale: string;
             /**
@@ -3173,8 +3173,8 @@ export interface components {
             sourceCollectionId?: string;
             /** @description Title snapshot of the source deck. */
             sourceCollectionTitle?: string;
-            /** @description Learner's personal reading mnemonic (empty when unset). */
-            userReadingMnemonic: string;
+            /** @description Learner's personal reading mnemonic rich-text document (or null when unset). */
+            userReadingMnemonic: components["schemas"]["RichDoc"] | null;
         };
         KanjiTagDTO: {
             /** @description Tag key (1-64 characters after trimming) */
@@ -3183,29 +3183,29 @@ export interface components {
             value: string;
         };
         KanjiTranslationDTO: {
-            /** @description Etymology note */
-            etymologyNote: string;
+            /** @description Etymology note (RichDoc v1 or null) */
+            etymologyNote: components["schemas"]["RichDoc"] | null;
             /**
              * @description Locale code
              * @enum {string}
              */
             locale: "en" | "de";
-            /** @description Meaning mnemonic */
-            meaningMnemonic: string;
+            /** @description Meaning mnemonic (RichDoc v1 or null) */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Localized meanings */
             meanings: components["schemas"]["KanjiMeaningDTO"][];
-            /** @description Reading mnemonic */
-            readingMnemonic: string;
+            /** @description Reading mnemonic (RichDoc v1 or null) */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
         };
         KanjiTranslationInputDTO: {
-            /** @description Optional etymology note */
-            etymologyNote?: string;
-            /** @description Optional meaning mnemonic */
-            meaningMnemonic?: string;
+            /** @description Optional etymology note (RichDoc v1, plain string, or null) */
+            etymologyNote?: components["schemas"]["RichDoc"] | string | null;
+            /** @description Optional meaning mnemonic (RichDoc v1, plain string, or null) */
+            meaningMnemonic?: components["schemas"]["RichDoc"] | string | null;
             /** @description Localized meanings */
             meanings: components["schemas"]["KanjiMeaningInputDTO"][];
-            /** @description Optional reading mnemonic */
-            readingMnemonic?: string;
+            /** @description Optional reading mnemonic (RichDoc v1, plain string, or null) */
+            readingMnemonic?: components["schemas"]["RichDoc"] | string | null;
         };
         KanjiWritingCardDTO: {
             /**
@@ -3258,8 +3258,8 @@ export interface components {
             character: string;
             /** @description Component chips for card back reference. */
             components: components["schemas"]["CardComponentRefDTO"][];
-            /** @description Optional deck item note. */
-            deckNote?: string;
+            /** @description Optional deck item note rich-text document (or null when unset). */
+            deckNote: components["schemas"]["RichDoc"] | null;
             /**
              * Format: int64
              * @description JLPT level (5..1) if assigned.
@@ -3270,8 +3270,8 @@ export interface components {
              * @description Joyo grade (1..8) if assigned.
              */
             joyoGrade?: number | null;
-            /** @description Plain-text resolved meaning mnemonic. */
-            meaningMnemonic: string;
+            /** @description Resolved meaning mnemonic rich-text document (or null when unset). */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Locale that provided the meaning mnemonic. */
             meaningMnemonicLocale: string;
             /**
@@ -3296,8 +3296,8 @@ export interface components {
             strokeCount: number;
             /** @description Ordered KanjiVG SVG path data strings. */
             strokePaths: string[];
-            /** @description Learner's personal meaning mnemonic (empty when unset). */
-            userMeaningMnemonic: string;
+            /** @description Learner's personal meaning mnemonic rich-text document (or null when unset). */
+            userMeaningMnemonic: components["schemas"]["RichDoc"] | null;
         };
         LexiconEntryListDTO: {
             /** @description Matching kanji, radical, and vocab entries */
@@ -3714,8 +3714,8 @@ export interface components {
             entryKind: "kanji" | "radical" | "vocab";
             /** @description Whether a persisted overlay currently exists for this entry */
             exists: boolean;
-            /** @description Meaning mnemonic */
-            meaningMnemonic: string;
+            /** @description Meaning mnemonic (RichDoc v1 or null) */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Canonical meaning rules */
             meaningRules: components["schemas"]["MeaningRuleDTO"][];
             /**
@@ -3723,10 +3723,10 @@ export interface components {
              * @enum {string}
              */
             meaningSelectionMode: "all_except_hidden" | "selected_only";
-            /** @description Study note */
-            note: string;
-            /** @description Reading mnemonic (kanji and vocab only) */
-            readingMnemonic: string;
+            /** @description Study note (RichDoc v1 or null) */
+            note: components["schemas"]["RichDoc"] | null;
+            /** @description Reading mnemonic (kanji and vocab only; RichDoc v1 or null) */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Canonical reading rules (kanji and vocab only) */
             readingRules: components["schemas"]["ReadingRuleDTO"][];
             /**
@@ -3808,8 +3808,8 @@ export interface components {
             customReadings: components["schemas"]["CustomReadingDTO"][];
             /** @description Canonical lexicon entry preview */
             entry: components["schemas"]["OverlayEntrySummaryDTO"];
-            /** @description Meaning mnemonic */
-            meaningMnemonic: string;
+            /** @description Meaning mnemonic (RichDoc v1 or null) */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Canonical meaning rules */
             meaningRules: components["schemas"]["MeaningRuleDTO"][];
             /**
@@ -3817,10 +3817,10 @@ export interface components {
              * @enum {string}
              */
             meaningSelectionMode: "all_except_hidden" | "selected_only";
-            /** @description Study note */
-            note: string;
-            /** @description Reading mnemonic (kanji and vocab only) */
-            readingMnemonic: string;
+            /** @description Study note (RichDoc v1 or null) */
+            note: components["schemas"]["RichDoc"] | null;
+            /** @description Reading mnemonic (kanji and vocab only; RichDoc v1 or null) */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Canonical reading rules (kanji and vocab only) */
             readingRules: components["schemas"]["ReadingRuleDTO"][];
             /**
@@ -3877,8 +3877,8 @@ export interface components {
             usuallyKana: boolean;
         };
         PatchCollectionBody: {
-            /** @description Updated description (0-2000 characters) */
-            description?: string;
+            /** @description Updated description (RichDoc v1, plain string, or null; max 2000 visible characters) */
+            description?: components["schemas"]["RichDoc"] | string | null;
             /**
              * Format: int64
              * @description Updated zero-based sibling position (child collections only)
@@ -3895,8 +3895,8 @@ export interface components {
             visibility?: "private" | "published";
         };
         PatchCollectionItemBody: {
-            /** @description Updated shared note */
-            note?: string;
+            /** @description Updated shared note (RichDoc v1, plain string, or null; max 8000 visible characters) */
+            note?: components["schemas"]["RichDoc"] | string | null;
             /** @description Attach to a kanji public ID, re-parent, or set null to detach */
             parentEntryId?: string | null;
             /**
@@ -3913,8 +3913,8 @@ export interface components {
         PatchCollectionItemOverlayBody: {
             /** @description Replacement custom readings (kanji and vocab only, max 20) */
             customReadings?: components["schemas"]["CollectionCustomReadingDTO"][];
-            /** @description Updated deck-item study note (max 8000 characters) */
-            note?: string;
+            /** @description Updated deck-item study note (RichDoc v1, plain string, or null; max 8000 visible characters) */
+            note?: components["schemas"]["RichDoc"] | string | null;
             /** @description Replacement canonical reading rules (kanji and vocab only, max 50) */
             readingRules?: components["schemas"]["CollectionReadingRuleDTO"][];
             /**
@@ -3995,8 +3995,8 @@ export interface components {
             bookmarked?: boolean;
             /** @description Atomic replacement list of custom readings (kanji and vocab only, max 20) */
             customReadings?: components["schemas"]["CustomReadingDTO"][];
-            /** @description Personal meaning mnemonic (max 4000 characters) */
-            meaningMnemonic?: string;
+            /** @description Personal meaning mnemonic (RichDoc v1, plain string, or null; max 4000 visible characters) */
+            meaningMnemonic?: components["schemas"]["RichDoc"] | string | null;
             /** @description Atomic replacement list of canonical meaning rules (max 200) */
             meaningRules?: components["schemas"]["MeaningRuleDTO"][];
             /**
@@ -4004,10 +4004,10 @@ export interface components {
              * @enum {string}
              */
             meaningSelectionMode?: "all_except_hidden" | "selected_only";
-            /** @description Personal study note (max 8000 characters) */
-            note?: string;
-            /** @description Personal reading mnemonic (kanji and vocab only, max 4000 characters) */
-            readingMnemonic?: string;
+            /** @description Personal study note (RichDoc v1, plain string, or null; max 8000 visible characters) */
+            note?: components["schemas"]["RichDoc"] | string | null;
+            /** @description Personal reading mnemonic (kanji and vocab only; RichDoc v1, plain string, or null; max 4000 visible characters) */
+            readingMnemonic?: components["schemas"]["RichDoc"] | string | null;
             /** @description Atomic replacement list of canonical reading rules (kanji and vocab only, max 50) */
             readingRules?: components["schemas"]["ReadingRuleDTO"][];
             /**
@@ -4151,8 +4151,8 @@ export interface components {
         PutCollectionItemOverlayBody: {
             /** @description Custom readings (kanji and vocab only, max 20) */
             customReadings?: components["schemas"]["CollectionCustomReadingDTO"][];
-            /** @description Deck-item study note (max 8000 characters) */
-            note?: string;
+            /** @description Deck-item study note (RichDoc v1, plain string, or null; max 8000 visible characters) */
+            note?: components["schemas"]["RichDoc"] | string | null;
             /** @description Canonical reading rules (kanji and vocab only, max 50) */
             readingRules?: components["schemas"]["CollectionReadingRuleDTO"][];
             /**
@@ -4167,8 +4167,8 @@ export interface components {
             };
         };
         PutCollectionLocaleOverlayDTO: {
-            /** @description Deck meaning mnemonic for this locale (max 4000 characters) */
-            meaningMnemonic?: string;
+            /** @description Deck meaning mnemonic for this locale (RichDoc v1, plain string, or null; max 4000 visible characters) */
+            meaningMnemonic?: components["schemas"]["RichDoc"] | string | null;
             /** @description Normalized lowercase canonical meaning rules for this locale (max 200) */
             meaningRules?: string[];
             /**
@@ -4177,8 +4177,8 @@ export interface components {
              * @enum {string}
              */
             meaningSelectionMode: "all_except_hidden" | "selected_only";
-            /** @description Deck reading mnemonic for this locale (kanji and vocab, max 4000 characters) */
-            readingMnemonic?: string;
+            /** @description Deck reading mnemonic for this locale (kanji and vocab; RichDoc v1, plain string, or null; max 4000 visible characters) */
+            readingMnemonic?: components["schemas"]["RichDoc"] | string | null;
             /** @description Custom deck synonyms for this locale (max 20) */
             synonyms?: string[];
         };
@@ -4187,8 +4187,8 @@ export interface components {
             bookmarked?: boolean;
             /** @description Custom readings (kanji and vocab only, max 20) */
             customReadings?: components["schemas"]["CustomReadingDTO"][];
-            /** @description Personal meaning mnemonic (max 4000 characters) */
-            meaningMnemonic?: string;
+            /** @description Personal meaning mnemonic (RichDoc v1, plain string, or null; max 4000 visible characters) */
+            meaningMnemonic?: components["schemas"]["RichDoc"] | string | null;
             /** @description Canonical meaning rules (max 200) */
             meaningRules?: components["schemas"]["MeaningRuleDTO"][];
             /**
@@ -4197,10 +4197,10 @@ export interface components {
              * @enum {string}
              */
             meaningSelectionMode: "all_except_hidden" | "selected_only";
-            /** @description Personal study note (max 8000 characters) */
-            note?: string;
-            /** @description Personal reading mnemonic (kanji and vocab only, max 4000 characters) */
-            readingMnemonic?: string;
+            /** @description Personal study note (RichDoc v1, plain string, or null; max 8000 visible characters) */
+            note?: components["schemas"]["RichDoc"] | string | null;
+            /** @description Personal reading mnemonic (kanji and vocab only; RichDoc v1, plain string, or null; max 4000 visible characters) */
+            readingMnemonic?: components["schemas"]["RichDoc"] | string | null;
             /** @description Canonical reading rules (kanji and vocab only, max 50) */
             readingRules?: components["schemas"]["ReadingRuleDTO"][];
             /**
@@ -4233,8 +4233,8 @@ export interface components {
              * @description Kangxi dictionary radical number (1-214), if applicable
              */
             kangxiNumber: number | null;
-            /** @description Localized mnemonic */
-            mnemonic: string;
+            /** @description Localized mnemonic (RichDoc v1 or null) */
+            mnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Localized radical name */
             name: string;
             /** @description Origin kanji summary if this radical derives from a kanji */
@@ -4299,8 +4299,8 @@ export interface components {
              * @description Kangxi dictionary radical number (1-214), if applicable
              */
             kangxiNumber: number | null;
-            /** @description Localized mnemonic */
-            mnemonic: string;
+            /** @description Localized mnemonic (RichDoc v1 or null) */
+            mnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Localized radical name */
             name: string;
             /** @description Applicable structural positions */
@@ -4371,8 +4371,8 @@ export interface components {
             activeLocale: string;
             /** @description Radical character glyph. */
             character: string;
-            /** @description Optional deck item note. */
-            deckNote?: string;
+            /** @description Optional deck item note rich-text document (or null when unset). */
+            deckNote: components["schemas"]["RichDoc"] | null;
             /** @description Traditional Japanese radical name (if available). */
             japaneseName?: string;
             /**
@@ -4380,8 +4380,8 @@ export interface components {
              * @description Kangxi radical number (1..214) if applicable.
              */
             kangxiNumber?: number | null;
-            /** @description Plain-text resolved meaning mnemonic. */
-            meaningMnemonic: string;
+            /** @description Resolved meaning mnemonic rich-text document (or null when unset). */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Locale that provided the meaning mnemonic. */
             meaningMnemonicLocale: string;
             /**
@@ -4408,8 +4408,8 @@ export interface components {
              * @description Canonical stroke count.
              */
             strokeCount: number;
-            /** @description Learner's personal meaning mnemonic (empty when unset). */
-            userMeaningMnemonic: string;
+            /** @description Learner's personal meaning mnemonic rich-text document (or null when unset). */
+            userMeaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Learner's additive personal synonyms for this radical. */
             userSynonyms: string[];
         };
@@ -4437,14 +4437,14 @@ export interface components {
             value?: string;
         };
         RadicalTranslationDTO: {
-            /** @description Localized mnemonic */
-            mnemonic: string;
+            /** @description Localized mnemonic (RichDoc v1 or null) */
+            mnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Localized radical name */
             name: string;
         };
         RadicalTranslationInputDTO: {
-            /** @description Optional localized mnemonic */
-            mnemonic?: string;
+            /** @description Optional localized mnemonic (RichDoc v1, plain string, or null) */
+            mnemonic?: components["schemas"]["RichDoc"] | string | null;
             /** @description Localized radical name (required, non-empty) */
             name: string;
         };
@@ -4544,6 +4544,30 @@ export interface components {
              * @description Total reordered items or child collections
              */
             total: number;
+        };
+        RichDoc: {
+            content?: components["schemas"]["RichDocNode"][];
+            /** @constant */
+            type: "doc";
+            /** @constant */
+            version: 1;
+        };
+        RichDocMark: {
+            attrs?: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            type: "bold" | "italic" | "strike" | "code" | "link";
+        };
+        RichDocNode: {
+            attrs?: {
+                [key: string]: unknown;
+            };
+            content?: components["schemas"]["RichDocNode"][];
+            marks?: components["schemas"]["RichDocMark"][];
+            text?: string;
+            /** @enum {string} */
+            type: "paragraph" | "heading" | "bulletList" | "orderedList" | "listItem" | "blockquote" | "codeBlock" | "horizontalRule" | "table" | "tableRow" | "tableHeader" | "tableCell" | "text" | "hardBreak";
         };
         SessionDTO: {
             /** @description Authentication method used to create the session */
@@ -4900,12 +4924,12 @@ export interface components {
             jlptLevel?: number | null;
             /** @description Constituent canonical kanji */
             kanji: components["schemas"]["VocabKanjiRefDTO"][];
-            /** @description Locale-resolved meaning mnemonic */
-            meaningMnemonic: string;
+            /** @description Locale-resolved meaning mnemonic (RichDoc v1 or null) */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Primary kana reading */
             primaryReading: string;
-            /** @description Locale-resolved reading mnemonic */
-            readingMnemonic: string;
+            /** @description Locale-resolved reading mnemonic (RichDoc v1 or null) */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Kana readings */
             readings: components["schemas"]["VocabReadingDTO"][];
             /** @description Locale resolved for top-level mnemonics and usageNote */
@@ -4923,8 +4947,8 @@ export interface components {
              * @description Last update timestamp in UTC ISO-8601 format
              */
             updatedAt: string;
-            /** @description Locale-resolved usage note */
-            usageNote: string;
+            /** @description Locale-resolved usage note (RichDoc v1 or null) */
+            usageNote: components["schemas"]["RichDoc"] | null;
             /** @description Whether this word is usually written in kana */
             usuallyKana: boolean;
         };
@@ -5116,16 +5140,16 @@ export interface components {
         VocabMeaningPayloadDTO: {
             /** @description Active session locale. */
             activeLocale: string;
-            /** @description Optional deck item note. */
-            deckNote?: string;
+            /** @description Optional deck item note rich-text document (or null when unset). */
+            deckNote: components["schemas"]["RichDoc"] | null;
             /** @description Primary vocabulary headword. */
             displayForm: string;
             /** @description Furigana ruby segments for the headword. */
             furiganaSegments: components["schemas"]["StudyFuriganaSegmentDTO"][];
             /** @description Primary-form constituent kanji chips. */
             kanji: components["schemas"]["VocabKanjiChipRefDTO"][];
-            /** @description Plain-text resolved meaning mnemonic. */
-            meaningMnemonic: string;
+            /** @description Resolved meaning mnemonic rich-text document (or null when unset). */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Locale that supplied the meaning mnemonic. */
             meaningMnemonicLocale: string;
             /**
@@ -5147,8 +5171,8 @@ export interface components {
             sourceCollectionId?: string;
             /** @description Title snapshot of the source deck. */
             sourceCollectionTitle?: string;
-            /** @description Learner's personal meaning mnemonic (empty when unset). */
-            userMeaningMnemonic: string;
+            /** @description Learner's personal meaning mnemonic rich-text document (or null when unset). */
+            userMeaningMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Learner's additive personal synonyms for this entry. */
             userSynonyms: string[];
             /** @description Whether the word is usually written in kana. */
@@ -5242,8 +5266,8 @@ export interface components {
         VocabReadingPayloadDTO: {
             /** @description Active session locale. */
             activeLocale: string;
-            /** @description Optional deck item note. */
-            deckNote?: string;
+            /** @description Optional deck item note rich-text document (or null when unset). */
+            deckNote: components["schemas"]["RichDoc"] | null;
             /** @description Primary vocabulary headword. */
             displayForm: string;
             /** @description Furigana ruby segments for the headword. */
@@ -5256,8 +5280,8 @@ export interface components {
             parentKanjiId?: string | null;
             /** @description Primary kana reading. */
             primaryReading: string;
-            /** @description Plain-text resolved reading mnemonic. */
-            readingMnemonic: string;
+            /** @description Resolved reading mnemonic rich-text document (or null when unset). */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
             /** @description Locale that supplied the reading mnemonic. */
             readingMnemonicLocale: string;
             /**
@@ -5273,8 +5297,8 @@ export interface components {
             sourceCollectionId?: string;
             /** @description Title snapshot of the source deck. */
             sourceCollectionTitle?: string;
-            /** @description Learner's personal reading mnemonic (empty when unset). */
-            userReadingMnemonic: string;
+            /** @description Learner's personal reading mnemonic rich-text document (or null when unset). */
+            userReadingMnemonic: components["schemas"]["RichDoc"] | null;
         };
         VocabSenseDTO: {
             /** @description Written forms this sense is restricted to */
@@ -5458,20 +5482,20 @@ export interface components {
         VocabTranslationDTO: {
             /** @description Locale code */
             locale: string;
-            /** @description Meaning mnemonic */
-            meaningMnemonic: string;
-            /** @description Reading mnemonic */
-            readingMnemonic: string;
-            /** @description Usage note */
-            usageNote: string;
+            /** @description Meaning mnemonic (RichDoc v1 or null) */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Reading mnemonic (RichDoc v1 or null) */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Usage note (RichDoc v1 or null) */
+            usageNote: components["schemas"]["RichDoc"] | null;
         };
         VocabTranslationInputDTO: {
-            /** @description Optional meaning mnemonic */
-            meaningMnemonic?: string;
-            /** @description Optional reading mnemonic */
-            readingMnemonic?: string;
-            /** @description Optional usage note */
-            usageNote?: string;
+            /** @description Optional meaning mnemonic (RichDoc v1, plain string, or null) */
+            meaningMnemonic?: components["schemas"]["RichDoc"] | string | null;
+            /** @description Optional reading mnemonic (RichDoc v1, plain string, or null) */
+            readingMnemonic?: components["schemas"]["RichDoc"] | string | null;
+            /** @description Optional usage note (RichDoc v1, plain string, or null) */
+            usageNote?: components["schemas"]["RichDoc"] | string | null;
         };
         WritingReadingCueDTO: {
             /** @description Trailing okurigana (empty when none). */
