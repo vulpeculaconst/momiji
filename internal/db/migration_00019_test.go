@@ -247,3 +247,12 @@ func mustParseStored(t *testing.T, raw string) *richtext.Document {
 	}
 	return doc
 }
+
+func mustRichDoc(t *testing.T, plain string) string {
+	t.Helper()
+	doc, err := richtext.FromPlainText(plain, richtext.LimitsNote)
+	if err != nil {
+		t.Fatalf("FromPlainText(%q): %v", plain, err)
+	}
+	return doc.MarshalCanonical()
+}

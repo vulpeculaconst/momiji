@@ -455,7 +455,7 @@ func TestLexiconSyncQueriesPreserveCuratedData(t *testing.T) {
 		RadicalID: rad.ID,
 		Locale:    "en",
 		Name:      "Old Name",
-		Mnemonic:  "Curated person mnemonic",
+		Mnemonic:  mustRichDoc(t, "Curated person mnemonic"),
 	}); err != nil {
 		t.Fatalf("UpsertRadicalTranslation: %v", err)
 	}
@@ -492,7 +492,7 @@ func TestLexiconSyncQueriesPreserveCuratedData(t *testing.T) {
 	if translations[0].Locale != "de" || translations[0].Name != "Mensch" || translations[0].Mnemonic != "" {
 		t.Fatalf("unexpected de translation: %+v", translations[0])
 	}
-	if translations[1].Locale != "en" || translations[1].Name != "Person" || translations[1].Mnemonic != "Curated person mnemonic" {
+	if translations[1].Locale != "en" || translations[1].Name != "Person" || translations[1].Mnemonic != mustRichDoc(t, "Curated person mnemonic") {
 		t.Fatalf("unexpected en translation (mnemonic lost?): %+v", translations[1])
 	}
 

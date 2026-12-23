@@ -107,7 +107,7 @@ func TestLexiconMigrationUpDownWithPopulatedData(t *testing.T) {
 	if err := wq.InsertRadicalPosition(ctx, sqlcgen.InsertRadicalPositionParams{RadicalID: radVar.ID, Position: "hen"}); err != nil {
 		t.Fatalf("InsertRadicalPosition: %v", err)
 	}
-	if _, err := wq.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{RadicalID: rad.ID, Locale: "en", Name: "Person", Mnemonic: "Standing person"}); err != nil {
+	if _, err := wq.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{RadicalID: rad.ID, Locale: "en", Name: "Person", Mnemonic: mustRichDoc(t, "Standing person")}); err != nil {
 		t.Fatalf("UpsertRadicalTranslation: %v", err)
 	}
 
@@ -119,7 +119,7 @@ func TestLexiconMigrationUpDownWithPopulatedData(t *testing.T) {
 	if _, err := wq.InsertKanjiReading(ctx, sqlcgen.InsertKanjiReadingParams{KanjiID: k2.ID, ReadingType: "kun", Reading: "やす", Okurigana: "む", IsPrimary: 1, IsJoyo: 1, SortOrder: 0}); err != nil {
 		t.Fatalf("InsertKanjiReading: %v", err)
 	}
-	if _, err := wq.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{KanjiID: k2.ID, Locale: "en", MeaningMnemonic: "Person against tree", ReadingMnemonic: "Yasu", EtymologyNote: "Rest"}); err != nil {
+	if _, err := wq.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{KanjiID: k2.ID, Locale: "en", MeaningMnemonic: mustRichDoc(t, "Person against tree"), ReadingMnemonic: mustRichDoc(t, "Yasu"), EtymologyNote: mustRichDoc(t, "Rest")}); err != nil {
 		t.Fatalf("UpsertKanjiTranslation: %v", err)
 	}
 	if _, err := wq.InsertKanjiMeaning(ctx, sqlcgen.InsertKanjiMeaningParams{KanjiID: k2.ID, Locale: "en", Meaning: "rest", IsPrimary: 1, SortOrder: 0}); err != nil {
@@ -372,7 +372,7 @@ func TestLexiconCheckConstraintsAndUniqueErrors(t *testing.T) {
 	if _, err := wq.InsertKanjiMeaning(ctx, sqlcgen.InsertKanjiMeaningParams{KanjiID: k.ID, Locale: "en", Meaning: "river", IsPrimary: 1}); err != nil {
 		t.Fatalf("InsertKanjiMeaning without translation row: %v", err)
 	}
-	if _, err := wq.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{KanjiID: k.ID, Locale: "en", MeaningMnemonic: "Three streams"}); err != nil {
+	if _, err := wq.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{KanjiID: k.ID, Locale: "en", MeaningMnemonic: mustRichDoc(t, "Three streams")}); err != nil {
 		t.Fatalf("UpsertKanjiTranslation: %v", err)
 	}
 	if delRows, err := wq.DeleteKanjiTranslations(ctx, k.ID); err != nil || delRows != 1 {

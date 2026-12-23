@@ -253,7 +253,7 @@ func TestVocabMigrationRoundTripAndConstraints(t *testing.T) {
 		t.Fatalf("InsertVocabSenseReadingRestriction: %v", err)
 	}
 	if err := wq.UpsertVocabTranslation(ctx, sqlcgen.UpsertVocabTranslationParams{
-		VocabID: ve1.ID, Locale: "fr", MeaningMnemonic: "manger",
+		VocabID: ve1.ID, Locale: "fr", MeaningMnemonic: mustRichDoc(t, "manger"),
 	}); err != nil {
 		t.Fatalf("UpsertVocabTranslation(fr): %v", err)
 	}
@@ -323,7 +323,7 @@ func TestVocabMigrationRoundTripAndConstraints(t *testing.T) {
 	}
 	if _, err := database.writer.ExecContext(ctx, `
 		INSERT INTO collection_item_overlay_translations (collection_id, entry_id, locale, meaning_mnemonic)
-		VALUES (?, ?, 'en', 'eat')`, colID, ve1.ID); err != nil {
+		VALUES (?, ?, 'en', ?)`, colID, ve1.ID, mustRichDoc(t, "eat")); err != nil {
 		t.Fatalf("seed deck overlay translation vocab: %v", err)
 	}
 	if _, err := database.writer.ExecContext(ctx, `

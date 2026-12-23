@@ -269,14 +269,14 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCollectionItem(unit): %v", err)
 	}
-	if item.Note != "Legacy note" || item.ReadingSelectionMode != "all_except_hidden" {
+	if item.Note != mustRichDoc(t, "Legacy note") || item.ReadingSelectionMode != "all_except_hidden" {
 		t.Fatalf("migrated unit item = %+v", item)
 	}
 	pubDeckItem, err := rq.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{
 		CollectionID: pubDeckID,
 		EntryID:      kanjiEntry.ID,
 	})
-	if err != nil || pubDeckItem.Note != "Standalone deck note" {
+	if err != nil || pubDeckItem.Note != mustRichDoc(t, "Standalone deck note") {
 		t.Fatalf("migrated standalone deck item = (%+v, %v)", pubDeckItem, err)
 	}
 	if memCnt, err := rq.CountCollectionMembers(ctx, courseID); err != nil || memCnt != 1 {
@@ -336,14 +336,14 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 	}
 	// Root item on subRoot (becomes course on DownTo(8), so Down must drop this item cleanly).
 	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
-		CollectionID: subRoot.ID, EntryID: kanjiEntry.ID, SortOrder: 0, Note: "Root item",
+		CollectionID: subRoot.ID, EntryID: kanjiEntry.ID, SortOrder: 0, Note: mustRichDoc(t, "Root item"),
 		ReadingSelectionMode: "all_except_hidden",
 		CreatedAt:            1000, UpdatedAt: 1000,
 	}); err != nil {
 		t.Fatalf("InsertCollectionItem(subRoot): %v", err)
 	}
 	// Item on subChild with >2000 char note + collection_item_overlay_* rows.
-	longNote := strings.Repeat("n", 2500)
+	longNote := mustRichDoc(t, strings.Repeat("n", 2500))
 	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
 		CollectionID: subChild.ID, EntryID: kanjiEntry2.ID, SortOrder: 0, Note: longNote,
 		ReadingSelectionMode: "selected_only",
@@ -353,7 +353,7 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 	}
 	if err := wq.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
 		CollectionID: subChild.ID, EntryID: kanjiEntry2.ID, Locale: "en",
-		MeaningSelectionMode: "all_except_hidden", MeaningMnemonic: "Deck MM", ReadingMnemonic: "Deck RM",
+		MeaningSelectionMode: "all_except_hidden", MeaningMnemonic: mustRichDoc(t, "Deck MM"), ReadingMnemonic: mustRichDoc(t, "Deck RM"),
 		CreatedAt: 1000, UpdatedAt: 1000,
 	}); err != nil {
 		t.Fatalf("UpsertCollectionItemOverlayTranslation: %v", err)
@@ -380,7 +380,7 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 	}
 	// Item on depth-2 grandchild (pruned on DownTo(8)).
 	if _, err := wq.InsertCollectionItem(ctx, sqlcgen.InsertCollectionItemParams{
-		CollectionID: subGrand.ID, EntryID: kanjiEntry.ID, SortOrder: 0, Note: "Grandchild item",
+		CollectionID: subGrand.ID, EntryID: kanjiEntry.ID, SortOrder: 0, Note: mustRichDoc(t, "Grandchild item"),
 		ReadingSelectionMode: "all_except_hidden",
 		CreatedAt:            1000, UpdatedAt: 1000,
 	}); err != nil {
@@ -480,9 +480,9 @@ func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
 	if _, err := wq.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
 		UserID:               owner.ID,
 		EntryID:              kanjiEntry.ID,
-		MeaningMnemonic:      "Bright sun",
-		ReadingMnemonic:      "Hi!",
-		PersonalNote:         "Check stroke order",
+		MeaningMnemonic:      mustRichDoc(t, "Bright sun"),
+		ReadingMnemonic:      mustRichDoc(t, "Hi!"),
+		PersonalNote:         mustRichDoc(t, "Check stroke order"),
 		Bookmarked:           1,
 		ReadingSelectionMode: "selected_only",
 		MeaningSelectionMode: "all_except_hidden",
@@ -619,7 +619,7 @@ func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
 		CollectionID:         grandchild.ID,
 		EntryID:              kanjiEntry.ID,
 		SortOrder:            0,
-		Note:                 "Start here",
+		Note:                 mustRichDoc(t, "Start here"),
 		ReadingSelectionMode: "selected_only",
 		AddedByUserID:        sql.NullInt64{Int64: owner.ID, Valid: true},
 		CreatedAt:            1000,
@@ -632,8 +632,8 @@ func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
 		EntryID:              kanjiEntry.ID,
 		Locale:               "en",
 		MeaningSelectionMode: "all_except_hidden",
-		MeaningMnemonic:      "Deck mnemonic",
-		ReadingMnemonic:      "Deck reading mnemonic",
+		MeaningMnemonic:      mustRichDoc(t, "Deck mnemonic"),
+		ReadingMnemonic:      mustRichDoc(t, "Deck reading mnemonic"),
 		CreatedAt:            1000,
 		UpdatedAt:            1000,
 	}); err != nil {
@@ -992,8 +992,8 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 	if _, err := wq.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
 		UserID:               alice.ID,
 		EntryID:              k1.ID,
-		MeaningMnemonic:      "100% ocean_wave",
-		PersonalNote:         "Check radical",
+		MeaningMnemonic:      mustRichDoc(t, "100% ocean_wave"),
+		PersonalNote:         mustRichDoc(t, "Check radical"),
 		Bookmarked:           1,
 		ReadingSelectionMode: "selected_only",
 		MeaningSelectionMode: "all_except_hidden",
@@ -1157,7 +1157,7 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 	// Put rad directly on root1, k1 on gc0, k2 on c1, and k1 on bob's root2.
 	for _, item := range []sqlcgen.InsertCollectionItemParams{
 		{CollectionID: root1.ID, EntryID: rad.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
-		{CollectionID: gc0.ID, EntryID: k1.ID, SortOrder: 0, Note: "Deep kanji", ReadingSelectionMode: "selected_only", CreatedAt: 1000, UpdatedAt: 1000},
+		{CollectionID: gc0.ID, EntryID: k1.ID, SortOrder: 0, Note: mustRichDoc(t, "Deep kanji"), ReadingSelectionMode: "selected_only", CreatedAt: 1000, UpdatedAt: 1000},
 		{CollectionID: c1.ID, EntryID: k2.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
 		{CollectionID: root2.ID, EntryID: k1.ID, SortOrder: 0, ReadingSelectionMode: "all_except_hidden", CreatedAt: 1000, UpdatedAt: 1000},
 	} {
@@ -1170,7 +1170,7 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 		EntryID:              k1.ID,
 		Locale:               "en",
 		MeaningSelectionMode: "all_except_hidden",
-		MeaningMnemonic:      "Deck mm",
+		MeaningMnemonic:      mustRichDoc(t, "Deck mm"),
 		ReadingMnemonic:      "",
 		CreatedAt:            1000,
 		UpdatedAt:            1000,
@@ -1480,7 +1480,7 @@ func TestMigration00011BackfillUpDownRoundTrip(t *testing.T) {
 		CollectionID: childID,
 		EntryID:      kanjiEntry.ID,
 	})
-	if err != nil || len(trs) != 1 || trs[0].Locale != "en" || trs[0].MeaningSelectionMode != "selected_only" || trs[0].MeaningMnemonic != "Peak story" || trs[0].ReadingMnemonic != "Yama story" {
+	if err != nil || len(trs) != 1 || trs[0].Locale != "en" || trs[0].MeaningSelectionMode != "selected_only" || trs[0].MeaningMnemonic != mustRichDoc(t, "Peak story") || trs[0].ReadingMnemonic != mustRichDoc(t, "Yama story") {
 		t.Fatalf("backfilled translations = (%+v, %v)", trs, err)
 	}
 	syns, err := rq.ListCollectionItemOverlaySynonyms(ctx, sqlcgen.ListCollectionItemOverlaySynonymsParams{
@@ -1499,7 +1499,7 @@ func TestMigration00011BackfillUpDownRoundTrip(t *testing.T) {
 	}
 	if err := wq.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
 		CollectionID: childID, EntryID: kanjiEntry.ID, Locale: "de",
-		MeaningSelectionMode: "all_except_hidden", MeaningMnemonic: "Berg Geschichte", ReadingMnemonic: "",
+		MeaningSelectionMode: "all_except_hidden", MeaningMnemonic: mustRichDoc(t, "Berg Geschichte"), ReadingMnemonic: "",
 		CreatedAt: 1001, UpdatedAt: 1001,
 	}); err != nil {
 		t.Fatalf("UpsertCollectionItemOverlayTranslation(de): %v", err)

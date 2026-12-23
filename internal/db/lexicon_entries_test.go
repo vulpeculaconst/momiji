@@ -19,7 +19,7 @@ func TestLexiconEntriesUnifiedQueries(t *testing.T) {
 		RadicalID: r1.ID,
 		Locale:    "en",
 		Name:      "One",
-		Mnemonic:  "Single horizontal stroke",
+		Mnemonic:  mustRichDoc(t, "Single horizontal stroke"),
 	}); err != nil {
 		t.Fatalf("UpsertRadicalTranslation r1: %v", err)
 	}
@@ -35,7 +35,7 @@ func TestLexiconEntriesUnifiedQueries(t *testing.T) {
 		RadicalID: r2.ID,
 		Locale:    "en",
 		Name:      "Water",
-		Mnemonic:  "Flowing stream",
+		Mnemonic:  mustRichDoc(t, "Flowing stream"),
 	}); err != nil {
 		t.Fatalf("UpsertRadicalTranslation r2: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestLexiconEntriesUnifiedQueries(t *testing.T) {
 		RadicalID: r3.ID,
 		Locale:    "en",
 		Name:      "Water Variant",
-		Mnemonic:  "Splash at bottom",
+		Mnemonic:  mustRichDoc(t, "Splash at bottom"),
 	}); err != nil {
 		t.Fatalf("UpsertRadicalTranslation r3: %v", err)
 	}

@@ -200,9 +200,9 @@ func TestSearchFTSSliceHydrationHelpers(t *testing.T) {
 	if _, err := wq.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{
 		KanjiID:         k1.ID,
 		Locale:          "en",
-		MeaningMnemonic: "Bright sun",
-		ReadingMnemonic: "Nichi",
-		EtymologyNote:   "Solar disk",
+		MeaningMnemonic: mustRichDoc(t, "Bright sun"),
+		ReadingMnemonic: mustRichDoc(t, "Nichi"),
+		EtymologyNote:   mustRichDoc(t, "Solar disk"),
 	}); err != nil {
 		t.Fatalf("UpsertKanjiTranslation: %v", err)
 	}
@@ -229,7 +229,7 @@ func TestSearchFTSSliceHydrationHelpers(t *testing.T) {
 	}
 
 	kTrans, err := rq.ListKanjiTranslationsByKanjiIDs(ctx, allKanjiIDs)
-	if err != nil || len(kTrans) != 1 || kTrans[0].EtymologyNote != "Solar disk" {
+	if err != nil || len(kTrans) != 1 || kTrans[0].EtymologyNote != mustRichDoc(t, "Solar disk") {
 		t.Fatalf("ListKanjiTranslationsByKanjiIDs = (%+v, %v)", kTrans, err)
 	}
 
@@ -807,7 +807,7 @@ func mustUpsertRadicalTranslation(t *testing.T, q *sqlcgen.Queries, radicalID in
 		RadicalID: radicalID,
 		Locale:    locale,
 		Name:      name,
-		Mnemonic:  mnemonic,
+		Mnemonic:  mustRichDoc(t, mnemonic),
 	}); err != nil {
 		t.Fatalf("UpsertRadicalTranslation(%d, %q): %v", radicalID, name, err)
 	}
