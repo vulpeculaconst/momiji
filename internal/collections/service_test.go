@@ -2907,3 +2907,282 @@ func TestRadicalCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
 	}
 	assertSingleMeaning("ListItems(de) hand after overlay", listDeAfter.Items[0].Entry.Meanings, "Hand")
 }
+
+func TestCollectionItemOverlayEffectiveMeanings(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	// 1. Kanji 自: EN-only canonical meaning + DE synonym on missing-DE entry.
+	_, kSelfPub := seedKanji(t, f.database, "自", "oneself", nil)
+
+	// 2. Kanji 刀: DE primary "Messer" + secondary "Klinge"; overlay hides both and adds "Schwert".
+	kKnifeID, kKnifePub := seedKanji(t, f.database, "刀", "sword", nil)
+	if _, err := f.database.WriteQueries().InsertKanjiMeaning(ctx, sqlcgen.InsertKanjiMeaningParams{
+		KanjiID: kKnifeID, Locale: "de", Meaning: "Messer", IsPrimary: 1, SortOrder: 0,
+	}); err != nil {
+		t.Fatalf("InsertKanjiMeaning(de Messer): %v", err)
+	}
+	if _, err := f.database.WriteQueries().InsertKanjiMeaning(ctx, sqlcgen.InsertKanjiMeaningParams{
+		KanjiID: kKnifeID, Locale: "de", Meaning: "Klinge", IsPrimary: 0, SortOrder: 1,
+	}); err != nil {
+		t.Fatalf("InsertKanjiMeaning(de Klinge): %v", err)
+	}
+
+	// 3. Radical 又: DE "Nochmals", EN "again"; overlay hides canonical and adds "rechte Hand".
+	radAgainID, radAgainPub := seedRadical(t, f.database, "again-rad", "又", "again")
+	if _, err := f.database.WriteQueries().UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
+		RadicalID: radAgainID,
+		Locale:    "de",
+		Name:      "Nochmals",
+		Mnemonic:  "",
+	}); err != nil {
+		t.Fatalf("UpsertRadicalTranslation(de Nochmals): %v", err)
+	}
+
+	// 4. Vocab with primary sense glosses ["to eat", "to consume"] and secondary sense gloss ["to live on"].
+	seedMultiSenseVocab := func(displayForm, reading string) string {
+		t.Helper()
+		vPub, err := publicid.New()
+		if err != nil {
+			t.Fatalf("publicid.New: %v", err)
+		}
+		if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+			le, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: vPub, Kind: "vocab"})
+			if err != nil {
+				return err
+			}
+			if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+				ID: le.ID, DisplayForm: displayForm, PrimaryReading: reading, IsCommon: 1, UsuallyKana: 0, FrequencySortKey: 10,
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+				VocabID: le.ID, Reading: reading, IsPrimary: 1, IsCommon: 1, IsSearchOnly: 0, NoKanji: 0, PriorityTags: "[]", InfoTags: "[]", SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			s0, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: le.ID, SortOrder: 0})
+			if err != nil {
+				return err
+			}
+			if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+				SenseID: s0.ID, Locale: "en", Gloss: "to eat", GlossNorm: "to eat", IsExpl: 0, SortOrder: 0,
+			}); err != nil {
+				return err
+			}
+			if err := q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+				SenseID: s0.ID, Locale: "en", Gloss: "to consume", GlossNorm: "to consume", IsExpl: 0, SortOrder: 1,
+			}); err != nil {
+				return err
+			}
+			s1, err := q.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: le.ID, SortOrder: 1})
+			if err != nil {
+				return err
+			}
+			return q.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+				SenseID: s1.ID, Locale: "en", Gloss: "to live on", GlossNorm: "to live on", IsExpl: 0, SortOrder: 0,
+			})
+		}); err != nil {
+			t.Fatalf("seedMultiSenseVocab(%s): %v", displayForm, err)
+		}
+		return vPub
+	}
+
+	vPlainPub := seedMultiSenseVocab("食べる", "たべる")
+	vOverlayPub := seedMultiSenseVocab("頂く", "いただく")
+
+	primaryEN := "en"
+	deck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+		Title: "Effective Meanings Deck",
+		Settings: &collections.CreateSettingsInput{
+			EnabledLocales: []string{"en", "de"},
+			PrimaryLocale:  &primaryEN,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create deck: %v", err)
+	}
+	targetDeck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+		Title: "Effective Meanings Target",
+		Settings: &collections.CreateSettingsInput{
+			EnabledLocales: []string{"en", "de"},
+			PrimaryLocale:  &primaryEN,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create target deck: %v", err)
+	}
+	none := collections.IncludeComponentsNone
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		IncludeComponents: &none,
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: kSelfPub},
+			{EntryID: kKnifePub},
+			{EntryID: radAgainPub},
+			{EntryID: vPlainPub},
+			{EntryID: vOverlayPub},
+		},
+	}); err != nil {
+		t.Fatalf("AddItems: %v", err)
+	}
+
+	// Overlays:
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, kSelfPub, entryoverlay.DeckOverlay{
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"de": {Synonyms: []string{"selbst"}},
+		},
+	}); err != nil {
+		t.Fatalf("PutItemOverlay kSelf: %v", err)
+	}
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, kKnifePub, entryoverlay.DeckOverlay{
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"de": {
+				MeaningSelectionMode: entryoverlay.SelectionSelectedOnly,
+				MeaningRules:         []string{},
+				Synonyms:             []string{"Schwert"},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("PutItemOverlay kKnife: %v", err)
+	}
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, radAgainPub, entryoverlay.DeckOverlay{
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"de": {
+				MeaningSelectionMode: entryoverlay.SelectionSelectedOnly,
+				MeaningRules:         []string{},
+				Synonyms:             []string{"rechte Hand"},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("PutItemOverlay radAgain: %v", err)
+	}
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, vOverlayPub, entryoverlay.DeckOverlay{
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"en": {
+				MeaningSelectionMode: entryoverlay.SelectionSelectedOnly,
+				MeaningRules:         []string{"to live on"},
+				Synonyms:             []string{},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("PutItemOverlay vOverlay: %v", err)
+	}
+
+	assertEqualSlice := func(label string, got, want []string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("%s = %v, want %v", label, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s = %v, want %v", label, got, want)
+			}
+		}
+	}
+
+	listDe, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Locale: "de"})
+	if err != nil || len(listDe.Items) != 5 {
+		t.Fatalf("ListItems(de) = (%d, %v), want 5", len(listDe.Items), err)
+	}
+	byIDDe := make(map[string]collections.CollectionItem, len(listDe.Items))
+	for _, it := range listDe.Items {
+		byIDDe[it.Entry.ID] = it
+	}
+
+	// 自: DE synonym on missing-DE kanji.
+	selfItem := byIDDe[kSelfPub]
+	if selfItem.Entry.DisplayName != "oneself" || len(selfItem.Entry.Meanings) != 1 || selfItem.Entry.Meanings[0].Text != "oneself" {
+		t.Fatalf("kSelf Entry must remain canonical, got DisplayName=%q Meanings=%+v", selfItem.Entry.DisplayName, selfItem.Entry.Meanings)
+	}
+	if selfItem.OverlaySummary.EffectiveDisplayName != "selbst" {
+		t.Fatalf("kSelf EffectiveDisplayName = %q, want selbst", selfItem.OverlaySummary.EffectiveDisplayName)
+	}
+	assertEqualSlice("kSelf EffectiveMeanings", selfItem.OverlaySummary.EffectiveMeanings, []string{"selbst"})
+
+	// 刀: selected_only hiding canonical "Messer"/"Klinge", adding "Schwert".
+	knifeItem := byIDDe[kKnifePub]
+	if knifeItem.Entry.DisplayName != "Messer" || len(knifeItem.Entry.Meanings) != 2 {
+		t.Fatalf("kKnife Entry must remain canonical, got DisplayName=%q Meanings=%+v", knifeItem.Entry.DisplayName, knifeItem.Entry.Meanings)
+	}
+	if knifeItem.OverlaySummary.EffectiveDisplayName != "Schwert" {
+		t.Fatalf("kKnife EffectiveDisplayName = %q, want Schwert", knifeItem.OverlaySummary.EffectiveDisplayName)
+	}
+	assertEqualSlice("kKnife EffectiveMeanings", knifeItem.OverlaySummary.EffectiveMeanings, []string{"Schwert"})
+
+	// 又: radical selected_only hiding "Nochmals", adding "rechte Hand".
+	radItem := byIDDe[radAgainPub]
+	if radItem.Entry.DisplayName != "Nochmals" || len(radItem.Entry.Meanings) != 1 || radItem.Entry.Meanings[0].Text != "Nochmals" {
+		t.Fatalf("radAgain Entry must remain canonical, got DisplayName=%q Meanings=%+v", radItem.Entry.DisplayName, radItem.Entry.Meanings)
+	}
+	if radItem.OverlaySummary.EffectiveDisplayName != "rechte Hand" {
+		t.Fatalf("radAgain EffectiveDisplayName = %q, want rechte Hand", radItem.OverlaySummary.EffectiveDisplayName)
+	}
+	assertEqualSlice("radAgain EffectiveMeanings", radItem.OverlaySummary.EffectiveMeanings, []string{"rechte Hand"})
+
+	// Vocab checks (EN locale).
+	listEn, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{Locale: "en"})
+	if err != nil || len(listEn.Items) != 5 {
+		t.Fatalf("ListItems(en) = (%d, %v), want 5", len(listEn.Items), err)
+	}
+	byIDEn := make(map[string]collections.CollectionItem, len(listEn.Items))
+	for _, it := range listEn.Items {
+		byIDEn[it.Entry.ID] = it
+	}
+
+	vPlain := byIDEn[vPlainPub]
+	if vPlain.OverlaySummary.EffectiveDisplayName != "to eat" {
+		t.Fatalf("vPlain EffectiveDisplayName = %q, want 'to eat'", vPlain.OverlaySummary.EffectiveDisplayName)
+	}
+	assertEqualSlice("vPlain EffectiveMeanings", vPlain.OverlaySummary.EffectiveMeanings, []string{"to eat", "to consume"})
+
+	vOverlay := byIDEn[vOverlayPub]
+	if vOverlay.Entry.DisplayName != "to eat" {
+		t.Fatalf("vOverlay Entry.DisplayName must remain canonical 'to eat', got %q", vOverlay.Entry.DisplayName)
+	}
+	assertEqualSlice("vOverlay Entry.Vocab.PrimaryGlosses", vOverlay.Entry.Vocab.PrimaryGlosses, []string{"to eat", "to consume"})
+	if vOverlay.OverlaySummary.EffectiveDisplayName != "to live on" {
+		t.Fatalf("vOverlay EffectiveDisplayName = %q, want 'to live on'", vOverlay.OverlaySummary.EffectiveDisplayName)
+	}
+	assertEqualSlice("vOverlay EffectiveMeanings", vOverlay.OverlaySummary.EffectiveMeanings, []string{"to live on"})
+
+	// Add custom synonym to vPlain and verify it surfaces alongside primary glosses.
+	if _, err := f.svc.PutItemOverlay(ctx, f.owner.principal, deck.ID, vPlainPub, entryoverlay.DeckOverlay{
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"en": {Synonyms: []string{"to munch"}},
+		},
+	}); err != nil {
+		t.Fatalf("PutItemOverlay vPlain synonym: %v", err)
+	}
+	patchedPlain, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, vPlainPub, collections.PatchItemInput{
+		HasNote: true, Note: "syn check", Locale: "en",
+	})
+	if err != nil {
+		t.Fatalf("PatchItem vPlain: %v", err)
+	}
+	if patchedPlain.OverlaySummary.EffectiveDisplayName != "to eat" {
+		t.Fatalf("PatchItem vPlain EffectiveDisplayName = %q, want 'to eat'", patchedPlain.OverlaySummary.EffectiveDisplayName)
+	}
+	assertEqualSlice("PatchItem vPlain EffectiveMeanings", patchedPlain.OverlaySummary.EffectiveMeanings, []string{"to eat", "to consume", "to munch"})
+
+	// PatchItem (loadCollectionItemByEntry) matches ListItems for DE kanji and radical overlays.
+	patchedSelf, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, kSelfPub, collections.PatchItemInput{
+		HasNote: true, Note: "self note", Locale: "de",
+	})
+	if err != nil {
+		t.Fatalf("PatchItem kSelf: %v", err)
+	}
+	if patchedSelf.OverlaySummary.EffectiveDisplayName != "selbst" {
+		t.Fatalf("PatchItem kSelf EffectiveDisplayName = %q, want selbst", patchedSelf.OverlaySummary.EffectiveDisplayName)
+	}
+	assertEqualSlice("PatchItem kSelf EffectiveMeanings", patchedSelf.OverlaySummary.EffectiveMeanings, []string{"selbst"})
+
+	// MoveItem (loadCollectionItemByEntry) preserves target deck locale resolution and populates effective meanings.
+	movedKnife, err := f.svc.MoveItem(ctx, f.owner.principal, deck.ID, kKnifePub, targetDeck.ID, "de")
+	if err != nil {
+		t.Fatalf("MoveItem kKnife: %v", err)
+	}
+	if movedKnife.OverlaySummary.EffectiveDisplayName != "Schwert" {
+		t.Fatalf("MoveItem kKnife EffectiveDisplayName = %q, want Schwert", movedKnife.OverlaySummary.EffectiveDisplayName)
+	}
+	assertEqualSlice("MoveItem kKnife EffectiveMeanings", movedKnife.OverlaySummary.EffectiveMeanings, []string{"Schwert"})
+}
