@@ -42,7 +42,7 @@ import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
 import { App } from "../../App";
 import { apiClient, subscribeAuthError } from "../../lib/api";
-import { ToastProvider } from "../../ui";
+import { RichTextEditor, ToastProvider } from "../../ui";
 import { AuthProvider, RequireAuth, SetupGate } from "../auth";
 import { StudyFuriganaText } from "./StudyFuriganaText";
 import { StudySessionPage } from "./StudySessionPage";
@@ -1392,6 +1392,8 @@ describe("StudySessionPage", () => {
     expect(saveBtn).toHaveClass("btn-secondary");
     expect(saveBtn).not.toHaveClass("btn-primary");
 
+    fireEvent.keyDown(editor, { key: "i" });
+    expect(screen.queryByRole("dialog", { name: "Legend & shortcuts" })).toBeNull();
     fireEvent.keyDown(container.querySelector(".study-card") as Element, { key: "Enter" });
     expect(nextCardCalls).toBe(0);
 
@@ -1406,7 +1408,10 @@ describe("StudySessionPage", () => {
 
     // Clear personal mnemonic -> returns to empty Add mnemonic state.
     await user.click(screen.getByRole("button", { name: "Edit" }));
-    await screen.findByRole("textbox", { name: "Meaning mnemonic" });
+    const reopenedEditor = await screen.findByRole("textbox", { name: "Meaning mnemonic" });
+    reopenedEditor.focus();
+    fireEvent.keyDown(reopenedEditor, { key: "Enter" });
+    expect(nextCardCalls).toBe(0);
     await user.click(await screen.findByRole("button", { name: "Clear meaning mnemonic" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
@@ -1728,6 +1733,19 @@ describe("StudySessionPage", () => {
       expect(container.querySelector(".study-writing--focus")).toBeNull();
     });
     expect(container.querySelector(".study-topbar")).not.toHaveAttribute("inert");
+
+    // Pressing F while focus/target is inside a TipTap RichTextEditor (contenteditable) must NOT toggle Focus Canvas
+    const i18nProbe = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const probe = render(
+      <I18nextProvider i18n={i18nProbe}>
+        <RichTextEditor value={null} onChange={vi.fn()} maxRunes={2000} ariaLabel="Probe note" />
+      </I18nextProvider>,
+    );
+    const probeEditor = await probe.findByRole("textbox", { name: "Probe note" });
+    probeEditor.focus();
+    fireEvent.keyDown(probeEditor, { key: "f" });
+    expect(container.querySelector(".study-writing--focus")).toBeNull();
+    probe.unmount();
 
     // Pressing F while focus is inside the topbar moves focus into Focus Canvas (not document.body)
     const legendBtn = screen.getByRole("button", { name: "Legend & shortcuts" });

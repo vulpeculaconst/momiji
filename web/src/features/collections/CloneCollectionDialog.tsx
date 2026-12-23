@@ -47,7 +47,7 @@ export function CloneCollectionDialog({
   });
 
   const resetClone = cloneMutation.reset;
-  const wasOpenRef = useRef(open);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
     const wasOpen = wasOpenRef.current;
@@ -61,10 +61,10 @@ export function CloneCollectionDialog({
     }
     if (!wasOpen) {
       resetClone();
+      setTitle(buildCloneCandidateTitle(initialTitle, t("collections:actions.clone")));
+      setDescription(normalizeRichDoc(initialDescription));
+      setIncludeNotes(true);
     }
-    setTitle(buildCloneCandidateTitle(initialTitle, t("collections:actions.clone")));
-    setDescription(normalizeRichDoc(initialDescription));
-    setIncludeNotes(true);
   }, [initialDescription, initialTitle, open, resetClone, t]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -80,55 +80,57 @@ export function CloneCollectionDialog({
       size="sm"
       title={t("collections:clone_dialog.title")}
     >
-      <form onSubmit={handleSubmit}>
-        <ModalDialog.Body className="collection-dialog-form">
-          <CollectionMetaFields
-            title={title}
-            onTitleChange={setTitle}
-            description={description}
-            onDescriptionChange={setDescription}
-            descriptionEditorVariant="compact"
-            error={cloneMutation.error}
-            disabled={cloneMutation.isPending}
-            titleLabel={t("collections:clone_dialog.title_label")}
-            titlePlaceholder=""
-            descriptionLabel={t("collections:clone_dialog.description_label")}
-            descriptionPlaceholder=""
-          />
-
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={includeNotes}
-              disabled={cloneMutation.isPending}
-              onChange={(event) => setIncludeNotes(event.target.checked)}
-            />
-            <span>{t("collections:clone_dialog.include_notes")}</span>
-          </label>
-
-          {cloneMutation.isError && (
-            <ApiErrorBanner
+      {open && (
+        <form onSubmit={handleSubmit}>
+          <ModalDialog.Body className="collection-dialog-form">
+            <CollectionMetaFields
+              title={title}
+              onTitleChange={setTitle}
+              description={description}
+              onDescriptionChange={setDescription}
+              descriptionEditorVariant="compact"
               error={cloneMutation.error}
-              namespace="collections"
-              highlightedFields={["title", "description"]}
+              disabled={cloneMutation.isPending}
+              titleLabel={t("collections:clone_dialog.title_label")}
+              titlePlaceholder=""
+              descriptionLabel={t("collections:clone_dialog.description_label")}
+              descriptionPlaceholder=""
             />
-          )}
-        </ModalDialog.Body>
 
-        <ModalDialog.Footer>
-          <Button variant="ghost" disabled={cloneMutation.isPending} onClick={onClose}>
-            {t("collections:actions.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={cloneMutation.isPending || !title.trim()}
-            aria-busy={cloneMutation.isPending || undefined}
-          >
-            {t("collections:clone_dialog.submit")}
-          </Button>
-        </ModalDialog.Footer>
-      </form>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={includeNotes}
+                disabled={cloneMutation.isPending}
+                onChange={(event) => setIncludeNotes(event.target.checked)}
+              />
+              <span>{t("collections:clone_dialog.include_notes")}</span>
+            </label>
+
+            {cloneMutation.isError && (
+              <ApiErrorBanner
+                error={cloneMutation.error}
+                namespace="collections"
+                highlightedFields={["title", "description"]}
+              />
+            )}
+          </ModalDialog.Body>
+
+          <ModalDialog.Footer>
+            <Button variant="ghost" disabled={cloneMutation.isPending} onClick={onClose}>
+              {t("collections:actions.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={cloneMutation.isPending || !title.trim()}
+              aria-busy={cloneMutation.isPending || undefined}
+            >
+              {t("collections:clone_dialog.submit")}
+            </Button>
+          </ModalDialog.Footer>
+        </form>
+      )}
     </ModalDialog>
   );
 }

@@ -38,13 +38,15 @@ export interface RichTextEditorCoreProps extends RichTextEditorProps {
 }
 
 const TOOLBAR_CONTROL_SELECTOR =
-  'button:not([data-rte-skip-roving="true"]), [role="button"]:not([data-rte-skip-roving="true"])';
+  'button.rte-tool-btn:not([data-rte-skip-roving="true"]), [role="button"].rte-tool-btn:not([data-rte-skip-roving="true"])';
 
 function getToolbarControls(toolbar: HTMLElement | null): HTMLElement[] {
   if (!toolbar) {
     return [];
   }
-  return Array.from(toolbar.querySelectorAll<HTMLElement>(TOOLBAR_CONTROL_SELECTOR));
+  return Array.from(toolbar.querySelectorAll<HTMLElement>(TOOLBAR_CONTROL_SELECTOR)).filter(
+    (el) => !el.closest('[role="menu"]'),
+  );
 }
 
 function syncToolbarTabIndex(controls: HTMLElement[], active: HTMLElement | undefined) {
@@ -112,7 +114,6 @@ export function RichTextEditorCore({
   const { t } = useTranslation("common");
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const linkInputRef = useRef<HTMLInputElement | null>(null);
-  const linkTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastEmittedRef = useRef<RichDoc | null>(normalizeRichDoc(value));
   const onChangeRef = useRef(onChange);
   const onCommitRef = useRef(onCommitShortcut);
@@ -217,9 +218,9 @@ export function RichTextEditorCore({
     }
   }, [ariaLabel, ariaLabelledBy, describedBy, disabled, editor, id, invalid]);
 
-  // Sync external value changes without disrupting cursor during local typing.
+  // Sync external value changes without disrupting cursor or active IME composition.
   useEffect(() => {
-    if (!editor || editor.isDestroyed) {
+    if (!editor || editor.isDestroyed || isImeComposingProseMirror(editor.view)) {
       return;
     }
     const currentDoc = normalizeRichDoc(tipTapJSONToRichDocCandidate(editor.getJSON()));
@@ -576,7 +577,7 @@ export function RichTextEditorCore({
 
         <fieldset
           className="rte-tool-group"
-          aria-label={t("richtext_editor.toolbar", "Formatting toolbar")}
+          aria-label={t("richtext_editor.group_inline", "Inline formatting")}
         >
           <ToolbarButton
             icon="bold"
@@ -607,7 +608,6 @@ export function RichTextEditorCore({
             onClick={() => editor?.chain().focus().toggleCode().run()}
           />
           <button
-            ref={linkTriggerRef}
             type="button"
             className="rte-tool-btn"
             aria-label={t("richtext_editor.link", "Add link")}
@@ -626,7 +626,10 @@ export function RichTextEditorCore({
 
         {variant === "full" ? (
           <>
-            <fieldset className="rte-tool-group" aria-label="Blocks">
+            <fieldset
+              className="rte-tool-group"
+              aria-label={t("richtext_editor.group_blocks", "Blocks")}
+            >
               <ToolbarButton
                 icon="list"
                 label={t("richtext_editor.bullet_list", "Bullet list")}
@@ -684,7 +687,10 @@ export function RichTextEditorCore({
 
             <hr className="rte-separator" aria-orientation="vertical" />
 
-            <fieldset className="rte-tool-group rte-tool-group--end" aria-label="History">
+            <fieldset
+              className="rte-tool-group rte-tool-group--end"
+              aria-label={t("richtext_editor.group_history", "History")}
+            >
               <ToolbarButton
                 icon="undo"
                 label={t("richtext_editor.undo", "Undo")}
@@ -812,7 +818,7 @@ export function RichTextEditorCore({
             <div className="rte-link-actions">
               <button
                 type="button"
-                className="btn btn-primary rte-link-btn"
+                className="btn btn-secondary rte-link-btn"
                 disabled={!isLinkValid}
                 onClick={applyLink}
               >
@@ -862,6 +868,8 @@ export function RichTextEditorCore({
             disabled={disabled}
             onClick={() => {
               if (!disabled) {
+                editor?.commands.clearContent(false);
+                lastEmittedRef.current = null;
                 onClear();
                 editor?.commands.focus();
               }

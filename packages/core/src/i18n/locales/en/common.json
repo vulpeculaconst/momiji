@@ -160,6 +160,9 @@
   },
   "richtext_editor": {
     "toolbar": "Formatting toolbar",
+    "group_inline": "Inline formatting",
+    "group_blocks": "Blocks",
+    "group_history": "History",
     "bold": "Bold",
     "italic": "Italic",
     "strike": "Strikethrough",
@@ -192,6 +195,7 @@
     "redo": "Redo",
     "more_formatting": "More formatting",
     "clear": "Clear formatting",
+    "clear_content": "Clear content",
     "char_count": "{{count}} / {{max}}",
     "char_count_over": "{{count}} / {{max}} (over limit)",
     "loading": "Loading editor…"

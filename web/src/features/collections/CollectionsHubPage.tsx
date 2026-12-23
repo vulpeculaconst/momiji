@@ -426,79 +426,81 @@ export function CollectionsHubPage() {
         size="md"
         title={t("collections:form.create_title")}
       >
-        <form onSubmit={handleCreateSubmit}>
-          <ModalDialog.Body className="collection-dialog-form">
-            <CollectionMetaFields
-              title={newTitle}
-              onTitleChange={setNewTitle}
-              description={newDescription}
-              onDescriptionChange={setNewDescription}
-              descriptionEditorVariant="compact"
-              error={createMutation.error}
-              disabled={createMutation.isPending}
-            />
-
-            <Surface variant="well" tone="recessed" padding="none" radius="squircle-sm">
-              <details className="collections-details">
-                <summary className="collections-details-summary">
-                  <Icon name="sliders" className="icon-sm" />
-                  <span>{t("collections:form.more_options")}</span>
-                </summary>
-                <Divider variant="inset" spacing="none" />
-                <div className="collections-details-body">
-                  <CollectionPolicyFields
-                    variant="modal"
-                    showVisibility={allowPublish}
-                    visibility={newVisibility}
-                    onVisibilityChange={setNewVisibility}
-                    allowPublishedOption={allowPublish}
-                    defaultIncludeComponents={newIncludeComponents}
-                    onDefaultIncludeComponentsChange={setNewIncludeComponents}
-                    defaultSkipEarlier={newSkipEarlier}
-                    onDefaultSkipEarlierChange={setNewSkipEarlier}
-                    enabledLocales={newEnabledLocales}
-                    onEnabledLocalesChange={setNewEnabledLocales}
-                    primaryLocale={newPrimaryLocale}
-                    onPrimaryLocaleChange={setNewPrimaryLocale}
-                    error={createMutation.error}
-                    disabled={createMutation.isPending}
-                  />
-                </div>
-              </details>
-            </Surface>
-
-            {createMutation.isError && (
-              <ApiErrorBanner
+        {createOpen && (
+          <form onSubmit={handleCreateSubmit}>
+            <ModalDialog.Body className="collection-dialog-form">
+              <CollectionMetaFields
+                title={newTitle}
+                onTitleChange={setNewTitle}
+                description={newDescription}
+                onDescriptionChange={setNewDescription}
+                descriptionEditorVariant="compact"
                 error={createMutation.error}
-                namespace="collections"
-                highlightedFields={
-                  allowPublish ? ["title", "description", "visibility"] : ["title", "description"]
-                }
+                disabled={createMutation.isPending}
               />
-            )}
-          </ModalDialog.Body>
 
-          <ModalDialog.Footer>
-            <Button
-              variant="ghost"
-              disabled={createMutation.isPending}
-              onClick={() => {
-                createMutation.reset();
-                setCreateOpen(false);
-              }}
-            >
-              {t("collections:actions.cancel")}
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={createMutation.isPending || !newTitle.trim()}
-              aria-busy={createMutation.isPending || undefined}
-            >
-              {t("collections:form.create_submit")}
-            </Button>
-          </ModalDialog.Footer>
-        </form>
+              <Surface variant="well" tone="recessed" padding="none" radius="squircle-sm">
+                <details className="collections-details">
+                  <summary className="collections-details-summary">
+                    <Icon name="sliders" className="icon-sm" />
+                    <span>{t("collections:form.more_options")}</span>
+                  </summary>
+                  <Divider variant="inset" spacing="none" />
+                  <div className="collections-details-body">
+                    <CollectionPolicyFields
+                      variant="modal"
+                      showVisibility={allowPublish}
+                      visibility={newVisibility}
+                      onVisibilityChange={setNewVisibility}
+                      allowPublishedOption={allowPublish}
+                      defaultIncludeComponents={newIncludeComponents}
+                      onDefaultIncludeComponentsChange={setNewIncludeComponents}
+                      defaultSkipEarlier={newSkipEarlier}
+                      onDefaultSkipEarlierChange={setNewSkipEarlier}
+                      enabledLocales={newEnabledLocales}
+                      onEnabledLocalesChange={setNewEnabledLocales}
+                      primaryLocale={newPrimaryLocale}
+                      onPrimaryLocaleChange={setNewPrimaryLocale}
+                      error={createMutation.error}
+                      disabled={createMutation.isPending}
+                    />
+                  </div>
+                </details>
+              </Surface>
+
+              {createMutation.isError && (
+                <ApiErrorBanner
+                  error={createMutation.error}
+                  namespace="collections"
+                  highlightedFields={
+                    allowPublish ? ["title", "description", "visibility"] : ["title", "description"]
+                  }
+                />
+              )}
+            </ModalDialog.Body>
+
+            <ModalDialog.Footer>
+              <Button
+                variant="ghost"
+                disabled={createMutation.isPending}
+                onClick={() => {
+                  createMutation.reset();
+                  setCreateOpen(false);
+                }}
+              >
+                {t("collections:actions.cancel")}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={createMutation.isPending || !newTitle.trim()}
+                aria-busy={createMutation.isPending || undefined}
+              >
+                {t("collections:form.create_submit")}
+              </Button>
+            </ModalDialog.Footer>
+          </form>
+        )}
       </ModalDialog>
     </section>
   );

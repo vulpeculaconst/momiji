@@ -122,7 +122,13 @@
       block-size: 1.5px;
       border: 0;
       border-radius: var(--radius-full);
-      background: var(--divider-fade);
+      background: linear-gradient(
+        to right,
+        transparent,
+        color-mix(in srgb, var(--color-border-strong) 55%, var(--color-border)) 12%,
+        color-mix(in srgb, var(--color-border-strong) 55%, var(--color-border)) 88%,
+        transparent
+      );
       margin-block: var(--space-2);
     }
 
@@ -141,6 +147,10 @@
         outline-offset: 2px;
         border-radius: 4px;
       }
+    }
+
+    & .rich-text-external-tail {
+      white-space: nowrap;
     }
 
     & .rich-text-external-icon {

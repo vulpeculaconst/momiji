@@ -1,9 +1,13 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { createI18nInstance } from "@momiji/core/i18n";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
+import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
+import { ShortcutProvider, useShortcut } from "../../lib/shortcuts/ShortcutProvider";
+import { RichTextEditor } from "../../ui";
 import {
   apiRichDoc,
   installCollectionsMatchMediaStub,
@@ -64,6 +68,16 @@ function installProseMirrorJsdomStubs(): void {
       value: () => null,
     });
   }
+}
+
+function SlashShortcutProbe({ onTrigger }: { onTrigger: () => void }) {
+  useShortcut({
+    id: "test-quick-search",
+    binding: "/",
+    scope: "global",
+    handler: onTrigger,
+  });
+  return null;
 }
 
 describe("CollectionEditPage", () => {
@@ -1374,5 +1388,27 @@ describe("CollectionEditPage accessibility & security", () => {
         },
       },
     });
+  });
+
+  it("ignores global '/' shortcut when focus or target is inside TipTap RichTextEditor", async () => {
+    const onQuickSearch = vi.fn();
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ShortcutProvider>
+          <SlashShortcutProbe onTrigger={onQuickSearch} />
+          <RichTextEditor value={null} onChange={vi.fn()} maxRunes={2000} ariaLabel="Description" />
+        </ShortcutProvider>
+      </I18nextProvider>,
+    );
+
+    const editor = await screen.findByRole("textbox", { name: "Description" });
+    editor.focus();
+    fireEvent.keyDown(editor, { key: "/" });
+    expect(onQuickSearch).not.toHaveBeenCalled();
+
+    editor.blur();
+    fireEvent.keyDown(window, { key: "/" });
+    expect(onQuickSearch).toHaveBeenCalledTimes(1);
   });
 });

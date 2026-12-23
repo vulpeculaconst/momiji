@@ -47,6 +47,15 @@ const FORBIDDEN_PASTE_TAGS = new Set([
   "video",
   "audio",
   "canvas",
+  "math",
+  "xmp",
+  "noembed",
+  "noframes",
+  "plaintext",
+  "title",
+  "applet",
+  "frame",
+  "frameset",
 ]);
 
 function parseBoundedPositiveInt(raw: string | null, min: number, max: number): number | null {
@@ -201,7 +210,8 @@ const MomijiLink = Link.extend({
     if (!isSafeRichTextUrl(href)) {
       return ["span", {}, 0];
     }
-    return ["a", { href }, 0];
+    const isExternal = /^https?:\/\//i.test(href);
+    return isExternal ? ["a", { href, rel: "noopener noreferrer" }, 0] : ["a", { href }, 0];
   },
 });
 

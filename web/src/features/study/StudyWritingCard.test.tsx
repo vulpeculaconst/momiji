@@ -12,6 +12,7 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
+import { RichTextEditor } from "../../ui";
 import { StudyWritingCard } from "./StudyWritingCard";
 
 class MockPointerEvent extends MouseEvent {
@@ -552,5 +553,37 @@ describe("StudyWritingCard", () => {
       "data-verdict",
       "correct",
     );
+  });
+
+  it("ignores H/Z/R writing hotkeys when target is inside a TipTap RichTextEditor", async () => {
+    const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <Harness
+            initialCard={makeWritingCard()}
+            evaluator={createScriptedEvaluator([true, true])}
+          />
+          <RichTextEditor value={null} onChange={vi.fn()} maxRunes={2000} ariaLabel="Draft note" />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+    const editor = await screen.findByRole("textbox", { name: "Draft note" });
+    const svg = mockCanvasRect(container);
+    drawOnSvg(svg);
+
+    editor.focus();
+    fireEvent.keyDown(editor, { key: "h" });
+    fireEvent.keyDown(editor, { key: "z" });
+    fireEvent.keyDown(editor, { key: "r" });
+    expect(screen.getByRole("button", { name: "Hint 0/3" })).toBeInTheDocument();
+
+    // Outside the editor, H/Z/R continue working normally.
+    fireEvent.keyDown(window, { key: "h" });
+    expect(screen.getByRole("button", { name: "Hint 1/3" })).toBeInTheDocument();
+    expect(container.querySelector(".study-write-counter")?.textContent).toContain("1 / 2");
+    fireEvent.keyDown(window, { key: "z" });
+    expect(container.querySelector(".study-write-counter")?.textContent).toContain("0 / 2");
   });
 });

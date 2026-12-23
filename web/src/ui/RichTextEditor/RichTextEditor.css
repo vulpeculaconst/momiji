@@ -58,6 +58,27 @@
     min-inline-size: 0;
   }
 
+  .rte-frame--compact .rte-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 2px;
+    padding-inline: var(--space-1);
+  }
+
+  .rte-frame--compact .rte-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rte-frame--compact .rte-tool-group {
+    flex-wrap: nowrap;
+    flex: none;
+  }
+
+  .rte-frame--compact .rte-separator {
+    margin-inline: 2px;
+  }
+
   .rte-tool-group--end,
   .rte-tool-group--compact-end {
     margin-inline-start: auto;
@@ -68,10 +89,11 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-1);
-    min-inline-size: 2.375rem;
-    min-block-size: 2.375rem;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
     padding-inline: var(--space-2);
     padding-block: 0;
+    flex: none;
     border: 1px solid transparent;
     border-radius: var(--radius-squircle-sm);
     background-color: transparent;
@@ -245,7 +267,7 @@
 
   /* Height-matched Suspense skeleton */
   .rte-skeleton-toolbar {
-    block-size: 3.375rem;
+    block-size: 3.75rem;
     background-color: var(--color-surface);
   }
 
@@ -271,13 +293,6 @@
     .rte-tool-btn:hover:not([aria-disabled="true"]):not([aria-pressed="true"]) {
       background-color: var(--color-wash-hover);
       color: var(--color-text);
-    }
-  }
-
-  @media (pointer: coarse) {
-    .rte-tool-btn {
-      min-inline-size: 2.75rem;
-      min-block-size: 2.75rem;
     }
   }
 

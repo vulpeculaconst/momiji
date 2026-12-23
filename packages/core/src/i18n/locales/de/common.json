@@ -160,6 +160,9 @@
   },
   "richtext_editor": {
     "toolbar": "Formatierungsleiste",
+    "group_inline": "Zeichenformatierung",
+    "group_blocks": "Blöcke",
+    "group_history": "Verlauf",
     "bold": "Fett",
     "italic": "Kursiv",
     "strike": "Durchgestrichen",
@@ -192,6 +195,7 @@
     "redo": "Wiederholen",
     "more_formatting": "Weitere Formatierungen",
     "clear": "Formatierung entfernen",
+    "clear_content": "Inhalt leeren",
     "char_count": "{{count}} / {{max}}",
     "char_count_over": "{{count}} / {{max}} (Limit überschritten)",
     "loading": "Editor wird geladen…"

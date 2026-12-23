@@ -76,6 +76,7 @@ export function CollectionMetaFields({
           variant={descriptionEditorVariant}
           maxRunes={COLLECTION_LIMITS.maxDescription}
           placeholder={resolvedDescPlaceholder || undefined}
+          clearLabel={t("common:richtext_editor.clear_content")}
           value={description}
           onChange={onDescriptionChange}
           onClear={() => onDescriptionChange(null)}

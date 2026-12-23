@@ -30,10 +30,15 @@ describe("RichTextEditor utilities", () => {
       '<p class="lead" id="p1" data-foo="bar" style="color:red" onclick="evil()">',
       '<strong style="font-weight:900">Keep</strong> ',
       '<a href="javascript:alert(1)" target="_blank">BadJS</a> ',
+      '<a href="vbscript:alert(1)">BadVBS</a> ',
       '<a href="data:text/html,hi">BadData</a> ',
       '<a href="//evil.example/x">BadProto</a> ',
+      '<a href="/\\evil.example/y">BadBackslash</a> ',
+      '<a href="https://user:pass@example.com/ok">BadUserInfo</a> ',
+      '<a href="javascript:alert(1)"><strong>KeepNested</strong></a> ',
       '<a href="https://example.com/ok" rel="opener" class="lnk">GoodExt</a> ',
       '<a href="/lexicon/kanji/k1">GoodInt</a>',
+      "<!-- hidden comment -->",
       "</p>",
       "<script>alert(1)</script>",
       "<style>body{display:none}</style>",
@@ -42,6 +47,9 @@ describe("RichTextEditor utilities", () => {
       "<svg><script>alert(1)</script></svg>",
       '<object data="x"></object>',
       '<embed src="x">',
+      "<noembed><img src=x onerror=alert(1)></noembed>",
+      "<xmp><script>alert(1)</script></xmp>",
+      "<math><mtext>x</mtext></math>",
       '<ol start="3" type="a"><li>Item</li></ol>',
       '<table><tr><th colspan="2" style="width:100px" data-col="1">H</th></tr><tr><td rowspan="99">C</td></tr></table>',
     ].join("");
@@ -64,14 +72,26 @@ describe("RichTextEditor utilities", () => {
     expect(clean).not.toMatch(/<svg/i);
     expect(clean).not.toMatch(/<object/i);
     expect(clean).not.toMatch(/<embed/i);
+    expect(clean).not.toMatch(/<noembed/i);
+    expect(clean).not.toMatch(/<xmp/i);
+    expect(clean).not.toMatch(/<math/i);
+    expect(clean).not.toMatch(/<!--/);
+    expect(clean).not.toContain("hidden comment");
     expect(clean).not.toMatch(/javascript:/i);
+    expect(clean).not.toMatch(/vbscript:/i);
     expect(clean).not.toMatch(/data:text/i);
     expect(clean).not.toMatch(/\/\/evil\.example/i);
+    expect(clean).not.toMatch(/\/\\evil\.example/i);
+    expect(clean).not.toMatch(/user:pass@/i);
 
     expect(clean).toContain("<strong>Keep</strong>");
+    expect(clean).toContain("<strong>KeepNested</strong>");
     expect(clean).toContain("BadJS");
+    expect(clean).toContain("BadVBS");
     expect(clean).toContain("BadData");
     expect(clean).toContain("BadProto");
+    expect(clean).toContain("BadBackslash");
+    expect(clean).toContain("BadUserInfo");
     expect(clean).toContain('<a href="https://example.com/ok">GoodExt</a>');
     expect(clean).toContain('<a href="/lexicon/kanji/k1">GoodInt</a>');
     expect(clean).toContain('<ol start="3">');
@@ -154,25 +174,36 @@ describe("RichTextEditor component", () => {
     expect(textbox).toBeInTheDocument();
 
     const toolbar = screen.getByRole("toolbar", { name: "Formatting toolbar" });
-    const buttons = Array.from(toolbar.querySelectorAll<HTMLButtonElement>("button"));
-    expect(buttons[0]).toHaveAttribute("tabindex", "0");
-    expect(buttons[1]).toHaveAttribute("tabindex", "-1");
+    expect(toolbar.querySelector('fieldset[aria-label="Inline formatting"]')).toBeInTheDocument();
+    expect(toolbar.querySelector('fieldset[aria-label="Blocks"]')).toBeInTheDocument();
+    expect(toolbar.querySelector('fieldset[aria-label="History"]')).toBeInTheDocument();
 
-    buttons[0]?.focus();
+    const controls = Array.from(toolbar.querySelectorAll<HTMLButtonElement>("button.rte-tool-btn"));
+    expect(controls[0]).toHaveAccessibleName("Heading");
+    expect(controls[1]).toHaveAccessibleName("Bold");
+    expect(controls[controls.length - 1]).toHaveAccessibleName("Redo");
+    expect(controls[0]).toHaveAttribute("tabindex", "0");
+    expect(controls[1]).toHaveAttribute("tabindex", "-1");
+
+    // Roving tabindex moves across visible triggers only (never into hidden menu items).
+    controls[0]?.focus();
     fireEvent.keyDown(toolbar, { key: "ArrowRight" });
-    expect(document.activeElement).toBe(buttons[1]);
-    expect(buttons[1]).toHaveAttribute("tabindex", "0");
-    expect(buttons[0]).toHaveAttribute("tabindex", "-1");
+    expect(document.activeElement).toBe(controls[1]);
+    expect(controls[1]).toHaveAttribute("tabindex", "0");
+    expect(controls[0]).toHaveAttribute("tabindex", "-1");
 
-    // IME composition must not move toolbar focus.
+    // IME composition (isComposing or keyCode 229) must not move toolbar focus.
     fireEvent.keyDown(toolbar, { key: "ArrowRight", isComposing: true });
-    expect(document.activeElement).toBe(buttons[1]);
+    expect(document.activeElement).toBe(controls[1]);
+    fireEvent.keyDown(toolbar, { key: "ArrowRight", keyCode: 229 });
+    expect(document.activeElement).toBe(controls[1]);
 
     fireEvent.keyDown(toolbar, { key: "End" });
-    expect(document.activeElement).toBe(buttons[buttons.length - 1]);
+    expect(document.activeElement).toBe(controls[controls.length - 1]);
 
     fireEvent.keyDown(toolbar, { key: "Home" });
-    expect(document.activeElement).toBe(buttons[0]);
+    expect(document.activeElement).toBe(controls[0]);
+    expect(toolbar.querySelector('[role^="menuitem"][tabindex="0"]')).toBeNull();
 
     // Formatting toggles update aria-pressed & emit normalized RichDoc.
     const boldBtn = screen.getByRole("button", { name: "Bold" });
@@ -224,10 +255,21 @@ describe("RichTextEditor component", () => {
     expect(screen.getByRole("button", { name: "Bullet list" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add link" })).toBeInTheDocument();
 
+    const toolbar = screen.getByRole("toolbar", { name: "Formatting toolbar" });
+    const compactControls = Array.from(
+      toolbar.querySelectorAll<HTMLButtonElement>("button.rte-tool-btn"),
+    );
     const moreTrigger = screen.getByRole("button", { name: "More formatting" });
+    expect(compactControls[compactControls.length - 1]).toBe(moreTrigger);
+    moreTrigger.focus();
+    fireEvent.keyDown(toolbar, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(compactControls[0]);
+    expect(compactControls[0]).toHaveAccessibleName("Bold");
+
     fireEvent.click(moreTrigger);
 
     // Every remaining action is available in the overflow menu.
+    expect(screen.getByRole("menuitemradio", { name: "Paragraph" })).toBeInTheDocument();
     expect(screen.getByRole("menuitemradio", { name: "Heading 2" })).toBeInTheDocument();
     expect(screen.getByRole("menuitemradio", { name: "Heading 3" })).toBeInTheDocument();
     expect(screen.getByRole("menuitemradio", { name: "Heading 4" })).toBeInTheDocument();
@@ -236,6 +278,11 @@ describe("RichTextEditor component", () => {
     expect(screen.getByRole("menuitemcheckbox", { name: "Code block" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Horizontal rule" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Insert table" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Add row" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Delete row" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Add column" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Delete column" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Delete table" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Undo" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Redo" })).toBeInTheDocument();
 
@@ -243,6 +290,17 @@ describe("RichTextEditor component", () => {
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Blockquote" }));
     expect(textbox.querySelector("blockquote")).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
+
+    // Exercise table insert -> add row -> delete table from compact overflow.
+    fireEvent.click(moreTrigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Insert table" }));
+    expect(textbox.querySelectorAll("table tr")).toHaveLength(2);
+    fireEvent.click(moreTrigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add row" }));
+    expect(textbox.querySelectorAll("table tr")).toHaveLength(3);
+    fireEvent.click(moreTrigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete table" }));
+    expect(textbox.querySelector("table")).toBeNull();
   });
 
   it("handles inline link bar validation, valid https/internal URLs, unlink, and Escape focus restore", async () => {
@@ -278,6 +336,8 @@ describe("RichTextEditor component", () => {
 
     const urlInput = screen.getByLabelText("Link URL");
     const applyBtn = screen.getByRole("button", { name: "Apply" });
+    expect(applyBtn).toHaveClass("btn-secondary");
+    expect(applyBtn).not.toHaveClass("btn-primary");
     expect(urlInput).toHaveValue("https://example.com/old");
 
     // Block javascript: URL.
@@ -286,16 +346,21 @@ describe("RichTextEditor component", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/valid http/i);
     expect(applyBtn).toBeDisabled();
 
-    // Accept internal / path.
+    // Accept internal / path; IME Enter must not submit.
     fireEvent.change(urlInput, { target: { value: "/lexicon/kanji/kanji-42" } });
     expect(urlInput).not.toHaveAttribute("aria-invalid");
     expect(applyBtn).toBeEnabled();
     expect(await axe(container)).toHaveNoViolations();
 
-    fireEvent.click(applyBtn);
+    fireEvent.keyDown(urlInput, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(urlInput, { key: "Enter", keyCode: 229 });
+    expect(screen.getByLabelText("Link URL")).toBeInTheDocument();
+
+    fireEvent.keyDown(urlInput, { key: "Enter" });
     await waitFor(() => {
       expect(screen.queryByLabelText("Link URL")).toBeNull();
     });
+    expect(textbox.querySelector("a")).toHaveAttribute("href", "/lexicon/kanji/kanji-42");
 
     // Reopen and remove link.
     fireEvent.click(screen.getByRole("button", { name: "Add link" }));
@@ -303,10 +368,11 @@ describe("RichTextEditor component", () => {
     fireEvent.click(unlinkBtn);
     expect(textbox.querySelector("a")).toBeNull();
 
-    // Reopen and close with Escape (must restore focus to editor).
+    // Reopen and close with Escape (must ignore IME isComposing & keyCode 229 and restore focus to editor).
     fireEvent.click(screen.getByRole("button", { name: "Add link" }));
     const reopenedInput = screen.getByLabelText("Link URL");
     fireEvent.keyDown(reopenedInput, { key: "Escape", isComposing: true });
+    fireEvent.keyDown(reopenedInput, { key: "Escape", keyCode: 229 });
     expect(screen.getByLabelText("Link URL")).toBeInTheDocument();
 
     fireEvent.keyDown(reopenedInput, { key: "Escape" });
@@ -373,6 +439,7 @@ describe("RichTextEditor component", () => {
     const clearBtn = screen.getByRole("button", { name: "Reset note" });
     fireEvent.click(clearBtn);
     expect(onClear).toHaveBeenCalledTimes(1);
+    expect(textbox.textContent?.trim()).toBe("");
 
     expect(await axe(container)).toHaveNoViolations();
   });

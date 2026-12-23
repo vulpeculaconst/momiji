@@ -44,6 +44,31 @@ function parseBoundedInt(value: unknown, min: number, max: number): number | und
   return value;
 }
 
+function renderExternalLinkContent(children: ReactNode): ReactNode {
+  const icon = <Icon name="external-link" className="icon-xs rich-text-external-icon" />;
+  if (typeof children === "string") {
+    const match = /^(.*?)(\S+)$/s.exec(children);
+    if (match) {
+      return (
+        <>
+          {match[1]}
+          <span className="rich-text-external-tail">
+            {match[2]}
+            {icon}
+          </span>
+        </>
+      );
+    }
+  }
+  return (
+    <>
+      {children}
+      {"\u2060"}
+      {icon}
+    </>
+  );
+}
+
 function renderLinkMark(
   children: ReactNode,
   mark: RichDocMark,
@@ -80,8 +105,7 @@ function renderLinkMark(
       rel="noopener noreferrer"
       className="rich-text-link rich-text-link--external"
     >
-      {children}
-      <Icon name="external-link" className="icon-xs rich-text-external-icon" />
+      {renderExternalLinkContent(children)}
       <span className="visually-hidden"> {ctx.newTabLabel}</span>
     </a>
   );

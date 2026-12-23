@@ -59,48 +59,50 @@ export function CreateChildDeckDialog({
       size="sm"
       title={t("collections:form.create_child_title")}
     >
-      <form
-        onSubmit={(event: FormEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          if (title.trim()) {
-            createChildMutation.mutate();
-          }
-        }}
-      >
-        <ModalDialog.Body className="collection-dialog-form">
-          <CollectionMetaFields
-            title={title}
-            onTitleChange={setTitle}
-            description={description}
-            onDescriptionChange={setDescription}
-            descriptionEditorVariant="compact"
-            error={createChildMutation.error}
-            disabled={createChildMutation.isPending}
-          />
-
-          {createChildMutation.isError && (
-            <ApiErrorBanner
+      {open && (
+        <form
+          onSubmit={(event: FormEvent<HTMLFormElement>) => {
+            event.preventDefault();
+            if (title.trim()) {
+              createChildMutation.mutate();
+            }
+          }}
+        >
+          <ModalDialog.Body className="collection-dialog-form">
+            <CollectionMetaFields
+              title={title}
+              onTitleChange={setTitle}
+              description={description}
+              onDescriptionChange={setDescription}
+              descriptionEditorVariant="compact"
               error={createChildMutation.error}
-              namespace="collections"
-              highlightedFields={["title", "description"]}
+              disabled={createChildMutation.isPending}
             />
-          )}
-        </ModalDialog.Body>
 
-        <ModalDialog.Footer>
-          <Button variant="ghost" disabled={createChildMutation.isPending} onClick={onClose}>
-            {t("collections:actions.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={createChildMutation.isPending || !title.trim()}
-            aria-busy={createChildMutation.isPending || undefined}
-          >
-            {t("collections:form.create_submit")}
-          </Button>
-        </ModalDialog.Footer>
-      </form>
+            {createChildMutation.isError && (
+              <ApiErrorBanner
+                error={createChildMutation.error}
+                namespace="collections"
+                highlightedFields={["title", "description"]}
+              />
+            )}
+          </ModalDialog.Body>
+
+          <ModalDialog.Footer>
+            <Button variant="ghost" disabled={createChildMutation.isPending} onClick={onClose}>
+              {t("collections:actions.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={createChildMutation.isPending || !title.trim()}
+              aria-busy={createChildMutation.isPending || undefined}
+            >
+              {t("collections:form.create_submit")}
+            </Button>
+          </ModalDialog.Footer>
+        </form>
+      )}
     </ModalDialog>
   );
 }
