@@ -13,7 +13,17 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/jobs"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
+
+func mustRichDoc(t *testing.T, plain string) string {
+	t.Helper()
+	doc, err := richtext.FromPlainText(plain, richtext.LimitsMnemonic)
+	if err != nil {
+		t.Fatalf("richtext.FromPlainText(%q): %v", plain, err)
+	}
+	return doc.MarshalCanonical()
+}
 
 type vocabMapLoader struct {
 	sources map[string]FetchedSource
@@ -105,8 +115,9 @@ func TestVocabSyncIntegrationScopeAndMergePreservation(t *testing.T) {
 		t.Fatalf("ListEntrySourcesByExternalIDs = (%+v, %v)", srcs, err)
 	}
 	vocabID := srcs[0].EntryID
+	wantMnemonic := mustRichDoc(t, "custom mnemonic")
 	if err := database.WriteQueries().UpsertVocabTranslation(ctx, sqlcgen.UpsertVocabTranslationParams{
-		VocabID: vocabID, Locale: "en", MeaningMnemonic: "custom mnemonic",
+		VocabID: vocabID, Locale: "en", MeaningMnemonic: wantMnemonic,
 	}); err != nil {
 		t.Fatalf("UpsertVocabTranslation: %v", err)
 	}
@@ -145,7 +156,7 @@ func TestVocabSyncIntegrationScopeAndMergePreservation(t *testing.T) {
 
 	// Verify curator mnemonic & JLPT survived merge re-sync.
 	trRows, err := rq.ListVocabTranslationsByVocabIDs(ctx, []int64{vocabID})
-	if err != nil || len(trRows) != 1 || trRows[0].MeaningMnemonic != "custom mnemonic" {
+	if err != nil || len(trRows) != 1 || trRows[0].MeaningMnemonic != wantMnemonic {
 		t.Fatalf("expected curator mnemonic preserved, got %+v (err=%v)", trRows, err)
 	}
 	vRow, err := rq.GetVocabByPublicID(ctx, srcs[0].PublicID)

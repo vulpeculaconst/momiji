@@ -22,6 +22,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/lexicon"
 	"github.com/vulpeculaconst/momiji/internal/search"
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 type apiErrorResp struct {
@@ -90,6 +91,15 @@ func doGet(t *testing.T, handler http.Handler, target, token string) *httptest.R
 	return rec
 }
 
+func mustRichDoc(t *testing.T, plain string) string {
+	t.Helper()
+	doc, err := richtext.FromPlainText(plain, richtext.LimitsMnemonic)
+	if err != nil {
+		t.Fatalf("richtext.FromPlainText(%q): %v", plain, err)
+	}
+	return doc.MarshalCanonical()
+}
+
 func seedLexiconFixtures(t *testing.T, database *db.DB) {
 	t.Helper()
 	ctx := t.Context()
@@ -107,7 +117,7 @@ func seedLexiconFixtures(t *testing.T, database *db.DB) {
 			return err
 		}
 		if _, err := q.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
-			RadicalID: eR1.ID, Locale: "en", Name: "One", Mnemonic: "Single horizontal line",
+			RadicalID: eR1.ID, Locale: "en", Name: "One", Mnemonic: mustRichDoc(t, "Single horizontal line"),
 		}); err != nil {
 			return err
 		}
@@ -130,12 +140,12 @@ func seedLexiconFixtures(t *testing.T, database *db.DB) {
 			return err
 		}
 		if _, err := q.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
-			RadicalID: eR2.ID, Locale: "en", Name: "Waterfall", Mnemonic: "Three droplets of water",
+			RadicalID: eR2.ID, Locale: "en", Name: "Waterfall", Mnemonic: mustRichDoc(t, "Three droplets of water"),
 		}); err != nil {
 			return err
 		}
 		if _, err := q.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
-			RadicalID: eR2.ID, Locale: "de", Name: "Wasserfall", Mnemonic: "Drei Wassertropfen",
+			RadicalID: eR2.ID, Locale: "de", Name: "Wasserfall", Mnemonic: mustRichDoc(t, "Drei Wassertropfen"),
 		}); err != nil {
 			return err
 		}
@@ -161,7 +171,7 @@ func seedLexiconFixtures(t *testing.T, database *db.DB) {
 			return err
 		}
 		if _, err := q.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
-			RadicalID: eR3.ID, Locale: "en", Name: "Water", Mnemonic: "Flowing river stream",
+			RadicalID: eR3.ID, Locale: "en", Name: "Water", Mnemonic: mustRichDoc(t, "Flowing river stream"),
 		}); err != nil {
 			return err
 		}
@@ -184,7 +194,7 @@ func seedLexiconFixtures(t *testing.T, database *db.DB) {
 			return err
 		}
 		if _, err := q.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
-			RadicalID: eR4.ID, Locale: "en", Name: "Water Stream", Mnemonic: "Stream beneath",
+			RadicalID: eR4.ID, Locale: "en", Name: "Water Stream", Mnemonic: mustRichDoc(t, "Stream beneath"),
 		}); err != nil {
 			return err
 		}
@@ -264,7 +274,7 @@ func seedLexiconFixtures(t *testing.T, database *db.DB) {
 			return err
 		}
 		if _, err := q.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{
-			KanjiID: eK3.ID, Locale: "en", MeaningMnemonic: "Opposite of a cold water stream",
+			KanjiID: eK3.ID, Locale: "en", MeaningMnemonic: mustRichDoc(t, "Opposite of a cold water stream"),
 		}); err != nil {
 			return err
 		}

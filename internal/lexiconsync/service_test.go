@@ -512,11 +512,12 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 	waterLeft := radBySlug["water-left"]
 	sunRad := radBySlug["sun"]
 
+	wantRadMnemonic := mustRichDoc(t, "Three drops along the side.")
 	if _, err := wq.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
 		RadicalID: waterLeft.ID,
 		Locale:    "en",
 		Name:      "Custom Water Name",
-		Mnemonic:  "Three drops along the side.",
+		Mnemonic:  wantRadMnemonic,
 	}); err != nil {
 		t.Fatalf("UpsertRadicalTranslation: %v", err)
 	}
@@ -550,12 +551,15 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpdateKanji(composition_type): %v", err)
 	}
+	wantKanjiMeaningMnemonic := mustRichDoc(t, "Person resting beside a tree.")
+	wantKanjiReadingMnemonic := mustRichDoc(t, "Q-休!")
+	wantKanjiEtymologyNote := mustRichDoc(t, "Ancient compound ideograph of person and tree.")
 	if _, err := wq.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{
 		KanjiID:         restKanji.ID,
 		Locale:          "en",
-		MeaningMnemonic: "Person resting beside a tree.",
-		ReadingMnemonic: "Q-休!",
-		EtymologyNote:   "Ancient compound ideograph of person and tree.",
+		MeaningMnemonic: wantKanjiMeaningMnemonic,
+		ReadingMnemonic: wantKanjiReadingMnemonic,
+		EtymologyNote:   wantKanjiEtymologyNote,
 	}); err != nil {
 		t.Fatalf("UpsertKanjiTranslation: %v", err)
 	}
@@ -595,7 +599,7 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 	}
 	radTrans, _ := rq.ListRadicalTranslations(ctx, waterLeft.ID)
 	for _, tr := range radTrans {
-		if tr.Locale == "en" && (tr.Name != "Custom Water Name" || tr.Mnemonic != "Three drops along the side.") {
+		if tr.Locale == "en" && (tr.Name != "Custom Water Name" || tr.Mnemonic != wantRadMnemonic) {
 			t.Fatalf("merge mode altered radical translation: %+v", tr)
 		}
 	}
@@ -620,7 +624,7 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 	}
 	radTrans, _ = rq.ListRadicalTranslations(ctx, waterLeft.ID)
 	for _, tr := range radTrans {
-		if tr.Locale == "en" && tr.Mnemonic != "Three drops along the side." {
+		if tr.Locale == "en" && tr.Mnemonic != wantRadMnemonic {
 			t.Fatalf("overwrite mode clobbered radical mnemonic: %+v", tr)
 		}
 	}
@@ -634,7 +638,7 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 		t.Fatalf("overwrite mode broke kanji public_id or composition_type: %+v", gotKanji)
 	}
 	kTrans, _ := rq.ListKanjiTranslations(ctx, restKanji.ID)
-	if len(kTrans) != 1 || kTrans[0].MeaningMnemonic != "Person resting beside a tree." || kTrans[0].EtymologyNote != "Ancient compound ideograph of person and tree." {
+	if len(kTrans) != 1 || kTrans[0].MeaningMnemonic != wantKanjiMeaningMnemonic || kTrans[0].EtymologyNote != wantKanjiEtymologyNote {
 		t.Fatalf("overwrite mode clobbered kanji_translations: %+v", kTrans)
 	}
 	compsAfterOverwrite, _ := rq.ListKanjiComponentsResolved(ctx, restKanji.ID)

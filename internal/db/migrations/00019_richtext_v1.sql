@@ -61,6 +61,37 @@ WHERE CASE
     ELSE 0
 END = 1;
 
+INSERT INTO _rt_up_map (raw, converted)
+SELECT raw, ''
+FROM _rt_up_src s
+WHERE NOT EXISTS (SELECT 1 FROM _rt_up_map m WHERE m.raw = s.raw)
+  AND trim(
+      replace(
+          replace(
+              replace(s.raw, char(13) || char(10), char(10)),
+              char(13), char(10)
+          ),
+          char(9), ' '
+      ),
+      ' ' || char(10)
+  ) = '';
+
+CREATE TEMP TABLE _rt_up_inlines (
+    id INTEGER NOT NULL,
+    para_id INTEGER NOT NULL,
+    line_idx INTEGER NOT NULL,
+    sub_idx INTEGER NOT NULL,
+    node_json TEXT NOT NULL,
+    PRIMARY KEY (id, para_id, line_idx, sub_idx)
+) WITHOUT ROWID;
+
+CREATE TEMP TABLE _rt_up_paragraphs (
+    id INTEGER NOT NULL,
+    para_id INTEGER NOT NULL,
+    para_json TEXT NOT NULL,
+    PRIMARY KEY (id, para_id)
+) WITHOUT ROWID;
+
 WITH RECURSIVE
     to_convert(id, raw, norm) AS (
         SELECT
@@ -79,9 +110,6 @@ WITH RECURSIVE
         FROM _rt_up_src s
         LEFT JOIN _rt_up_map m ON m.raw = s.raw
         WHERE m.raw IS NULL
-    ),
-    empty_norm(raw) AS (
-        SELECT raw FROM to_convert WHERE norm = ''
     ),
     lines(id, line_no, line, rest) AS (
         SELECT
@@ -134,43 +162,43 @@ WITH RECURSIVE
             line
         FROM marked
         WHERE is_blank = 0 AND line != ''
-    ),
-    inlines(id, para_id, line_idx, sub_idx, node_json) AS (
-        SELECT id, para_id, line_idx, 0, json_object('type', 'hardBreak')
-        FROM numbered
-        WHERE line_idx > 0
-        UNION ALL
-        SELECT id, para_id, line_idx, 1, json_object('type', 'text', 'text', line)
-        FROM numbered
-    ),
-    paragraphs(id, para_id, para_json) AS (
-        SELECT
-            id,
-            para_id,
-            json_object(
-                'type', 'paragraph',
-                'content', json_group_array(json(node_json) ORDER BY line_idx, sub_idx)
-            )
-        FROM inlines
-        GROUP BY id, para_id
-    ),
-    docs(id, doc_json) AS (
-        SELECT
-            id,
-            json_object(
-                'version', 1,
-                'type', 'doc',
-                'content', json_group_array(json(para_json) ORDER BY para_id)
-            )
-        FROM paragraphs
-        GROUP BY id
     )
-INSERT INTO _rt_up_map (raw, converted)
-SELECT raw, '' FROM empty_norm
+INSERT INTO _rt_up_inlines (id, para_id, line_idx, sub_idx, node_json)
+SELECT id, para_id, line_idx, 0, json_object('type', 'hardBreak')
+FROM numbered
+WHERE line_idx > 0
 UNION ALL
-SELECT tc.raw, d.doc_json
-FROM to_convert tc
-JOIN docs d ON d.id = tc.id;
+SELECT id, para_id, line_idx, 1, json_object('type', 'text', 'text', line)
+FROM numbered;
+
+-- _rt_up_inlines and _rt_up_paragraphs are WITHOUT ROWID tables keyed by their
+-- sort order so GROUP BY scans the PK B-tree directly without aggregate ORDER BY
+-- (which sqlc's SQLite parser rejects).
+INSERT INTO _rt_up_paragraphs (id, para_id, para_json)
+SELECT
+    id,
+    para_id,
+    json_object(
+        'type', 'paragraph',
+        'content', json_group_array(json(node_json))
+    )
+FROM _rt_up_inlines
+GROUP BY id, para_id;
+
+INSERT INTO _rt_up_map (raw, converted)
+SELECT s.raw, d.doc_json
+FROM _rt_up_src s
+JOIN (
+    SELECT
+        id,
+        json_object(
+            'version', 1,
+            'type', 'doc',
+            'content', json_group_array(json(para_json))
+        ) AS doc_json
+    FROM _rt_up_paragraphs
+    GROUP BY id
+) d ON d.id = s.id;
 
 -- =============================================================================
 -- 2. Rebuild all 7 prose-bearing tables with RichDoc v1 byte-size & json_valid
@@ -544,6 +572,8 @@ ALTER TABLE radical_translations_new RENAME TO radical_translations;
 CREATE INDEX IF NOT EXISTS idx_radical_translations_locale_name
     ON radical_translations (locale, name);
 
+DROP TABLE _rt_up_paragraphs;
+DROP TABLE _rt_up_inlines;
 DROP TABLE _rt_up_map;
 DROP TABLE _rt_up_src;
 
@@ -680,6 +710,19 @@ WHERE m.raw IS NULL
   AND jt.fullkey NOT LIKE '%.marks%'
   AND jt.fullkey NOT LIKE '%.attrs%';
 
+CREATE TEMP TABLE _rt_down_seq (
+    doc_id INTEGER NOT NULL,
+    leaf_id INTEGER NOT NULL,
+    tok TEXT NOT NULL,
+    block_id INTEGER,
+    cell_id INTEGER,
+    row_id INTEGER,
+    prev_block INTEGER,
+    prev_cell INTEGER,
+    prev_row INTEGER,
+    PRIMARY KEY (doc_id, leaf_id)
+) WITHOUT ROWID;
+
 WITH RECURSIVE
     anc(doc_id, leaf_id, anc_id, dist) AS (
         SELECT doc_id, node_id, parent_id, 1
@@ -717,42 +760,42 @@ WITH RECURSIVE
         FROM _rt_down_tree l
         WHERE l.node_type IN ('text', 'hardBreak')
           AND COALESCE(l.text_val, '') != ''
-    ),
-    sequenced(doc_id, leaf_id, tok, block_id, cell_id, row_id, prev_block, prev_cell, prev_row) AS (
-        SELECT
-            c.doc_id,
-            c.leaf_id,
-            l.text_val,
-            c.block_id,
-            c.cell_id,
-            c.row_id,
-            LAG(c.block_id) OVER (PARTITION BY c.doc_id ORDER BY c.leaf_id),
-            LAG(c.cell_id) OVER (PARTITION BY c.doc_id ORDER BY c.leaf_id),
-            LAG(c.row_id) OVER (PARTITION BY c.doc_id ORDER BY c.leaf_id)
-        FROM leaf_ctx c
-        JOIN _rt_down_tree l ON l.doc_id = c.doc_id AND l.node_id = c.leaf_id
-    ),
-    rendered(doc_id, plain) AS (
-        SELECT
-            doc_id,
-            group_concat(
-                CASE
-                    WHEN prev_block IS NULL THEN ''
-                    WHEN block_id IS NOT NULL AND block_id = prev_block THEN ''
-                    WHEN row_id IS NOT NULL AND row_id = prev_row AND cell_id != prev_cell THEN ' '
-                    ELSE char(10) || char(10)
-                END || tok,
-                ''
-                ORDER BY leaf_id
-            )
-        FROM sequenced
-        GROUP BY doc_id
     )
+INSERT INTO _rt_down_seq (doc_id, leaf_id, tok, block_id, cell_id, row_id, prev_block, prev_cell, prev_row)
+SELECT
+    c.doc_id,
+    c.leaf_id,
+    l.text_val,
+    c.block_id,
+    c.cell_id,
+    c.row_id,
+    LAG(c.block_id) OVER (PARTITION BY c.doc_id ORDER BY c.leaf_id),
+    LAG(c.cell_id) OVER (PARTITION BY c.doc_id ORDER BY c.leaf_id),
+    LAG(c.row_id) OVER (PARTITION BY c.doc_id ORDER BY c.leaf_id)
+FROM leaf_ctx c
+JOIN _rt_down_tree l ON l.doc_id = c.doc_id AND l.node_id = c.leaf_id;
+
+-- _rt_down_seq is a WITHOUT ROWID table keyed by (doc_id, leaf_id) so GROUP BY
+-- scans leaves in exact document order without aggregate ORDER BY.
 INSERT INTO _rt_down_map (raw, plain)
 SELECT s.raw, COALESCE(r.plain, '')
 FROM _rt_down_src s
 LEFT JOIN _rt_down_map m ON m.raw = s.raw
-LEFT JOIN rendered r ON r.doc_id = s.id
+LEFT JOIN (
+    SELECT
+        doc_id,
+        group_concat(
+            CASE
+                WHEN prev_block IS NULL THEN ''
+                WHEN block_id IS NOT NULL AND block_id = prev_block THEN ''
+                WHEN row_id IS NOT NULL AND row_id = prev_row AND cell_id != prev_cell THEN ' '
+                ELSE char(10) || char(10)
+            END || tok,
+            ''
+        ) AS plain
+    FROM _rt_down_seq
+    GROUP BY doc_id
+) r ON r.doc_id = s.id
 WHERE m.raw IS NULL;
 
 -- =============================================================================
@@ -1107,6 +1150,7 @@ CREATE INDEX IF NOT EXISTS idx_collections_parent_sort
     ON collections (parent_collection_id, sort_order, public_id)
     WHERE parent_collection_id IS NOT NULL;
 
+DROP TABLE _rt_down_seq;
 DROP TABLE _rt_down_tree;
 DROP TABLE _rt_down_map;
 DROP TABLE _rt_down_src;
