@@ -6,7 +6,9 @@ import type {
   EffectiveCollectionItemDTO,
   LexiconEntryListItem,
 } from "../api/client.js";
+import type { components } from "../api/schema.d.js";
 import { createI18nInstance } from "../i18n/index.js";
+import { plainTextToRichDoc } from "../richtext/index.js";
 import {
   buildCloneCandidateTitle,
   COLLECTION_LIMITS,
@@ -321,7 +323,7 @@ describe("@momiji/core/collections", () => {
       parentEntryId: null,
       parentRole: null,
       position: 0,
-      note: "Spring tree",
+      note: plainTextToRichDoc("Spring tree") as components["schemas"]["RichDoc"] | null,
       createdAt: "2026-12-13T08:00:00Z",
       updatedAt: "2026-12-13T09:00:00Z",
       entry: {
@@ -403,7 +405,7 @@ describe("@momiji/core/collections", () => {
 
     const radicalItem: CollectionItemDTO = {
       ...kanjiItem,
-      note: "",
+      note: null,
       entry: {
         id: "rad_sanzui",
         kind: "radical",
@@ -461,9 +463,15 @@ describe("@momiji/core/collections", () => {
       "1/2 readings · +はな.びら · Mnemonic",
     );
     // Keeps "Note" badge when hasNote is true and item.note is empty.
-    expect(formatCollectionOverlayMicroSummary({ ...kanjiItem, note: "   " }, t)).toBe(
-      "1/2 readings · +はな.びら · Mnemonic · Note",
-    );
+    expect(
+      formatCollectionOverlayMicroSummary(
+        {
+          ...kanjiItem,
+          note: plainTextToRichDoc("   ") as components["schemas"]["RichDoc"] | null,
+        },
+        t,
+      ),
+    ).toBe("1/2 readings · +はな.びら · Mnemonic · Note");
     expect(formatCollectionOverlayMicroSummary(radicalItem, t)).toBe("");
 
     expect(getEntryLexiconPath({ id: "k_sakura", kind: "kanji" })).toBe("/lexicon/kanji/k_sakura");
@@ -619,7 +627,7 @@ describe("@momiji/core/collections", () => {
     };
     const kanjiItem: CollectionItemDTO = {
       position: 0,
-      note: "",
+      note: null,
       parentEntryId: null,
       parentRole: null,
       createdAt: "2026-12-23T00:00:00Z",

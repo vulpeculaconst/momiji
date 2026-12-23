@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
 import {
+  apiRichDoc,
   expectNoInjectedMarkup,
   installCollectionsMatchMediaStub,
   jsonResponse,
@@ -249,7 +250,13 @@ describe("CollectionsHubPage accessibility & security", () => {
       http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
       http.get("*/api/v1/collections", () =>
         HttpResponse.json({
-          items: [makeSummary({ id: "col_xss", title: XSS.title, description: XSS.description })],
+          items: [
+            makeSummary({
+              id: "col_xss",
+              title: XSS.title,
+              description: apiRichDoc(XSS.description),
+            }),
+          ],
           total: 1,
         }),
       ),

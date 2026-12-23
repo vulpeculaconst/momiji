@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
 import {
+  apiRichDoc,
   expectNoInjectedMarkup,
   installCollectionsMatchMediaStub,
   jsonResponse,
@@ -104,7 +105,7 @@ describe("CollectionViewPage", () => {
         {
           id: "col_ch4_vocab",
           title: "Week 1 Kanji",
-          description: "Core trees",
+          description: apiRichDoc("Core trees"),
           position: 0,
           itemCount: 3,
           totalItemCount: 3,
@@ -301,7 +302,7 @@ describe("CollectionViewPage accessibility & security", () => {
           makeDetail({
             id: "col_ro",
             title: XSS.title,
-            description: XSS.description,
+            description: apiRichDoc(XSS.description),
             permissions: { ...READ_ONLY_PERMISSIONS },
           }),
         ),
@@ -310,7 +311,7 @@ describe("CollectionViewPage accessibility & security", () => {
         HttpResponse.json({
           items: [
             makeItem({
-              note: XSS.note,
+              note: apiRichDoc(XSS.note),
               entry: {
                 ...makeItem().entry,
                 displayName: XSS.note,

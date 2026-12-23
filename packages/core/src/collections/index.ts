@@ -17,6 +17,7 @@ import type {
 } from "../api/client.js";
 import { hasCapability, type MeProfile } from "../auth/index.js";
 import type { LocaleCode } from "../i18n/index.js";
+import { isEmptyRichDoc, type RichDoc } from "../richtext/index.js";
 
 export const COLLECTION_VISIBILITIES = ["private", "published"] as const;
 export const COLLECTION_SCOPES = [
@@ -422,7 +423,7 @@ export function formatCollectionOverlayMicroSummary(
     parts.push(t("collections:items.overlay_mnemonic_badge"));
   }
 
-  if (overlaySummary.hasNote && item.note.trim().length === 0) {
+  if (overlaySummary.hasNote && isEmptyRichDoc(item.note as RichDoc | null | undefined)) {
     parts.push(t("collections:items.overlay_note_badge"));
   }
 

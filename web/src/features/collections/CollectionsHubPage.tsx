@@ -14,6 +14,7 @@ import {
   parseCollectionFilters,
   serializeCollectionFilters,
 } from "@momiji/core/collections";
+import { type RichDoc, richDocExcerpt } from "@momiji/core/richtext";
 import CollectionPublishedEmptySvg from "@momiji/icons/collection-published-empty.svg?react";
 import CollectionSharedEmptySvg from "@momiji/icons/collection-shared-empty.svg?react";
 import CollectionSubscribedEmptySvg from "@momiji/icons/collection-subscribed-empty.svg?react";
@@ -57,7 +58,7 @@ import {
 import { useAuth } from "../auth";
 import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
 import { StudyLaunchDialog } from "../study/StudyLaunchDialog";
-import { CollectionMetaFields } from "./CollectionMetaFields";
+import { CollectionMetaFields, toApiRichDoc } from "./CollectionMetaFields";
 import { CollectionPolicyFields } from "./CollectionPolicyFields";
 
 const HUB_TAB_ICONS: Record<CollectionScope, IconName> = {
@@ -138,7 +139,7 @@ export function CollectionsHubPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [practiceTarget, setPracticeTarget] = useState<CollectionSummaryDTO | null>(null);
   const [newTitle, setNewTitle] = useState("");
-  const [newDescription, setNewDescription] = useState("");
+  const [newDescription, setNewDescription] = useState<RichDoc | null>(null);
   const [newVisibility, setNewVisibility] = useState<CollectionVisibility>("private");
   const [newIncludeComponents, setNewIncludeComponents] = useState<IncludeComponentsMode>("none");
   const [newSkipEarlier, setNewSkipEarlier] = useState(true);
@@ -151,7 +152,7 @@ export function CollectionsHubPage() {
     mutationFn: () =>
       apiClient.collections.create({
         title: newTitle.trim(),
-        description: newDescription.trim() || undefined,
+        description: newDescription ? toApiRichDoc(newDescription) : undefined,
         visibility: allowPublish ? newVisibility : "private",
         settings: {
           defaultIncludeComponents: newIncludeComponents,
@@ -171,7 +172,7 @@ export function CollectionsHubPage() {
   const handleOpenCreate = () => {
     createMutation.reset();
     setNewTitle("");
-    setNewDescription("");
+    setNewDescription(null);
     setNewVisibility("private");
     setNewIncludeComponents("none");
     setNewSkipEarlier(true);
@@ -332,6 +333,7 @@ export function CollectionsHubPage() {
             {items.map((col) => {
               // CollectionSummaryDTO.itemCount is already the recursive subtree total.
               const canPractice = col.itemCount > 0;
+              const descriptionExcerpt = richDocExcerpt(col.description as RichDoc | null, 180);
               return (
                 <li key={col.id} className="collection-card-row">
                   <Link
@@ -353,8 +355,8 @@ export function CollectionsHubPage() {
                       </span>
                     </div>
 
-                    {col.description.trim() && (
-                      <p className="collection-card-desc prose">{col.description}</p>
+                    {descriptionExcerpt && (
+                      <p className="collection-card-desc prose">{descriptionExcerpt}</p>
                     )}
 
                     <div className="collection-card-meta">
@@ -431,6 +433,7 @@ export function CollectionsHubPage() {
               onTitleChange={setNewTitle}
               description={newDescription}
               onDescriptionChange={setNewDescription}
+              descriptionEditorVariant="compact"
               error={createMutation.error}
               disabled={createMutation.isPending}
             />

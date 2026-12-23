@@ -9,6 +9,7 @@ import {
   parseOverlayFilters,
   serializeOverlayFilters,
 } from "@momiji/core/overlays";
+import { isEmptyRichDoc, type RichDoc, richDocExcerpt } from "@momiji/core/richtext";
 import {
   useDebouncedSearch,
   useOverlayListQuery,
@@ -328,8 +329,17 @@ export function BookmarksPage() {
                 item.entry.vocab.primaryReading !== item.entry.vocab.displayForm
                   ? item.entry.vocab.primaryReading
                   : "";
-              const excerpt =
-                item.meaningMnemonic.trim() || item.note.trim() || item.readingMnemonic.trim();
+              const meaningDoc = item.meaningMnemonic as RichDoc | null;
+              const noteDoc = item.note as RichDoc | null;
+              const readingDoc = item.readingMnemonic as RichDoc | null;
+              const excerptDoc = !isEmptyRichDoc(meaningDoc)
+                ? meaningDoc
+                : !isEmptyRichDoc(noteDoc)
+                  ? noteDoc
+                  : !isEmptyRichDoc(readingDoc)
+                    ? readingDoc
+                    : null;
+              const excerpt = richDocExcerpt(excerptDoc, 160);
               const radicalSlug =
                 item.entry.kind === "radical" && !item.entry.character?.trim()
                   ? item.entry.slug

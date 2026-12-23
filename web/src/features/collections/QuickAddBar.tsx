@@ -15,6 +15,7 @@ import {
   type QuickAddScope,
 } from "@momiji/core/collections";
 import { buildVocabPreviewCopy } from "@momiji/core/lexicon";
+import { type RichDoc, richDocExcerpt } from "@momiji/core/richtext";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useDebouncedSearch, useLocale } from "@momiji/react";
 import { quickAddDecksQueryOptions, quickAddEntriesQueryOptions } from "@momiji/react/collections";
@@ -802,7 +803,9 @@ export function QuickAddBar({
                               </span>
                             }
                             title={deck.title}
-                            subtitle={deck.description.trim() || undefined}
+                            subtitle={
+                              richDocExcerpt(deck.description as RichDoc | null, 160) || undefined
+                            }
                             summary={t("collections:counts.items", { count: deck.itemCount })}
                             trailingSlot={
                               <>

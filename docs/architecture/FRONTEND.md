@@ -11,7 +11,7 @@ Momiji separates logic, shared React glue, assets, and platform rendering across
 | Workspace | Package | Status | `tsconfig` `lib` | Owns |
 | :--- | :--- | :--- | :--- | :--- |
 | `packages/tsconfig` | `@momiji/tsconfig` | Active | — | Layered TypeScript presets (`base.json` → `core.json` / `react.json` / `react-native-safe.json`). |
-| `packages/core` | `@momiji/core` | Active | `["ES2023"]` (no DOM, no React) | `openapi-fetch` client + generated `schema.d.ts`, `ApiError` & error-lookup helpers, `i18next` `en`/`de` catalogs & parity tests, pure domain logic (`theme/`, `toast/`, `version/`), `KeyValueStorage` interface, query-key factories, future `ts-fsrs` / `wanakana` / sync queue. |
+| `packages/core` | `@momiji/core` | Active | `["ES2023"]` (no DOM, no React) | `openapi-fetch` client + generated `schema.d.ts`, `ApiError` & error-lookup helpers, `i18next` `en`/`de` catalogs & parity tests, pure domain logic (`richtext/`, `theme/`, `toast/`, `version/`), `KeyValueStorage` interface, query-key factories, future `ts-fsrs` / `wanakana` / sync queue. |
 | `packages/react` | `@momiji/react` | Active | `["ES2023"]` + JSX (no DOM) | Shared React hooks, context providers, `queryOptions` + TanStack Query hooks, and `i18next` hook glue—zero `react-dom`, router, or CSS imports. |
 | `packages/icons` | `@momiji/icons` | Active | `["ES2023"]` (no React) | Asset-only raw `.svg` sources and a typed `IconName` / `CUSTOM_GLYPH_REGISTRY` registry. Each platform renders them with its own adapter (`vite-plugin-svgr` on web; `react-native-svg` on Expo). |
 | `web` | `@momiji/web` | Active | `["ES2023", "DOM", "DOM.Iterable"]` | React 19, React Router (library mode), TanStack Query, `react-i18next`, `vite-plugin-pwa`, global cascade CSS (`src/styles/`), thin UI primitives (`src/ui/`), and feature slices (`src/features/`). |
@@ -40,6 +40,8 @@ Momiji targets **`Baseline 2024 / Newly available`** with progressive enhancemen
 ## 4. Strict CSP & Self-Hosted Assets
 
 All JS, CSS, SVGs, and the 6 `@fontsource` fonts are bundled locally with zero external CDNs. Strict static CSP (`script-src 'self'`, `style-src 'self'`, `worker-src 'self'`) forbids inline scripts, inline `style=` props, `'unsafe-inline'`, and `'unsafe-eval'`; pre-paint theme initialization loads from external `web/public/theme-init.js` immediately after `<meta name="color-scheme" content="light dark">`.
+
+User-authored rich prose (`RichDoc` v1 AST in `@momiji/core/richtext`) renders via the zero-TipTap, zero-`dangerouslySetInnerHTML` `<RichTextRenderer />` AST component (0 KB editor cost on read-only views) and edits via the lazy-loaded headless **TipTap v3 (MIT)** `<RichTextEditor />` (`full` / `compact` variants).
 
 ## 5. Internationalization Ownership
 

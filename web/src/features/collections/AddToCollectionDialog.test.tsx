@@ -72,7 +72,7 @@ describe("AddToCollectionDialog", () => {
                 {
                   id: "col_lesson1",
                   title: "Lesson 1",
-                  description: "",
+                  description: null,
                   position: 0,
                   itemCount: 0,
                   totalItemCount: 0,

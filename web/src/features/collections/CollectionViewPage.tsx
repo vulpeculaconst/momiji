@@ -8,6 +8,7 @@ import {
   flattenDeckRadicalsWithParent,
   flattenDeckVocabWithParent,
 } from "@momiji/core/collections";
+import { isEmptyRichDoc, type RichDoc, richDocExcerpt } from "@momiji/core/richtext";
 import { useDebouncedSearch, useLocale } from "@momiji/react";
 import {
   collectionDetailQueryOptions,
@@ -32,6 +33,7 @@ import {
   ListPagination,
   Menu,
   PageHeader,
+  RichTextRenderer,
   SegmentedControl,
   type SegmentedControlOption,
   UserIdentity,
@@ -171,6 +173,7 @@ export function CollectionViewPage() {
     return null;
   }
 
+  const descriptionDoc = collection.description as RichDoc | null;
   const hasChildren = collection.children.length > 0;
   const canPractice = collection.totalItemCount > 0 || collection.itemCount > 0;
   const showEntriesSection =
@@ -225,7 +228,6 @@ export function CollectionViewPage() {
         }
         title={collection.title}
         titleId={headingId}
-        lead={collection.description.trim() || undefined}
         divider
         actions={
           <div className="collections-head-actions">
@@ -289,6 +291,14 @@ export function CollectionViewPage() {
         }
       />
 
+      {!isEmptyRichDoc(descriptionDoc) && (
+        <RichTextRenderer
+          doc={descriptionDoc}
+          headingLevelOffset={0}
+          className="collection-view-description prose"
+        />
+      )}
+
       <div className="collection-card-meta">
         <span className="collection-card-badges">
           <span className="badge">{t(`collections:visibility.${collection.visibility}`)}</span>
@@ -348,7 +358,7 @@ export function CollectionViewPage() {
                     </span>
                   }
                   title={child.title}
-                  subtitle={child.description.trim() || undefined}
+                  subtitle={richDocExcerpt(child.description as RichDoc | null, 160) || undefined}
                   meta={
                     <span className="badge collection-tabular-meta">
                       {child.childCount > 0
@@ -601,7 +611,7 @@ export function CollectionViewPage() {
         onClose={() => setCloneOpen(false)}
         collectionId={collection.id}
         initialTitle={collection.title}
-        initialDescription={collection.description}
+        initialDescription={descriptionDoc}
       />
 
       <DeleteCollectionConfirm

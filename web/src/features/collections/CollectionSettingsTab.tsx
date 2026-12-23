@@ -5,12 +5,13 @@ import type {
 } from "@momiji/core/api";
 import { collectionKeys, isDefaultsInherited } from "@momiji/core/collections";
 import type { LocaleCode } from "@momiji/core/i18n";
+import { areRichDocsEqual, normalizeRichDoc, type RichDoc } from "@momiji/core/richtext";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import { ApiErrorBanner, Button, Divider, useToast } from "../../ui";
-import { CollectionMetaFields } from "./CollectionMetaFields";
+import { CollectionMetaFields, toApiRichDoc } from "./CollectionMetaFields";
 import { CollectionPolicyFields } from "./CollectionPolicyFields";
 import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
 import { ExternalKanjiWarningBanner } from "./ExternalKanjiWarningBanner";
@@ -33,8 +34,9 @@ export function CollectionSettingsTab({
 
   const isChildDeck = collection.depth > 0 || Boolean(collection.parentId);
 
+  const initialDescription = normalizeRichDoc(collection.description as RichDoc | null);
   const [title, setTitle] = useState(collection.title);
-  const [description, setDescription] = useState(collection.description);
+  const [description, setDescription] = useState<RichDoc | null>(initialDescription);
   const [visibility, setVisibility] = useState<CollectionVisibility>(collection.visibility);
 
   const [inheritDefaults, setInheritDefaults] = useState<boolean>(
@@ -56,7 +58,7 @@ export function CollectionSettingsTab({
 
   useEffect(() => {
     setTitle(collection.title);
-    setDescription(collection.description);
+    setDescription(normalizeRichDoc(collection.description as RichDoc | null));
     setVisibility(collection.visibility);
     setInheritDefaults(isChildDeck && isDefaultsInherited(collection));
     setDefaultIncludeComponents(collection.effectiveSettings.defaultIncludeComponents);
@@ -69,7 +71,9 @@ export function CollectionSettingsTab({
     mutationFn: () =>
       apiClient.collections.update(collection.id, {
         ...(title !== collection.title ? { title: title.trim() } : {}),
-        ...(description !== collection.description ? { description } : {}),
+        ...(!areRichDocsEqual(description, collection.description as RichDoc | null)
+          ? { description: toApiRichDoc(description) }
+          : {}),
         ...(!isChildDeck &&
         collection.permissions.canChangeVisibility &&
         visibility !== collection.visibility
@@ -109,6 +113,7 @@ export function CollectionSettingsTab({
           onTitleChange={setTitle}
           description={description}
           onDescriptionChange={setDescription}
+          descriptionEditorVariant="full"
           error={updateMutation.error}
           disabled={updateMutation.isPending}
           descriptionPlaceholder=""

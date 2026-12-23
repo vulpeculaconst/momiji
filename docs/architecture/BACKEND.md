@@ -22,6 +22,7 @@ pkg/apierr/           -> App-agnostic, stdlib-only JSON APIError envelope (zero 
 pkg/duration/         -> Human-readable duration parsing helper
 pkg/jobs/             -> App-agnostic, stdlib-only job runner, single-flight orchestration, and job_id context log propagation
 pkg/publicid/         -> Opaque URL-safe alphanumeric public ID generator and validator
+pkg/richtext/         -> Pure-Go RichDoc v1 JSON AST validator, anti-DoS limits, NFC/URL checks, & FTS5 plain-text extractor (Huma v2 adapter in pkg/richtext/humarichtext)
 pkg/search/           -> App-agnostic FTS5 query parsing and builder helpers
 web/                  -> Embedded Vite + PWA production bundle (web/dist via //go:embed all:dist)
 internal/
@@ -30,7 +31,7 @@ internal/
   buildinfo/          -> Compile-time (-ldflags) and VCS build metadata (Version, Commit, BuildDate, Dirty, GoVersion)
   collections/        -> Multi-language deck trees (`enabledLocales`/`primaryLocale`), deck-only item overlays (`Base -> Deck`), sharing, and cloning
   config/             -> Typed configuration from environment variables and CLI flags (server, auth cookies/TTL/proxies, CLI commands)
-  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00002`..`00018`), sqlc queries, `UserID`, & `isolation_test.go`
+  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00002`..`00019`), sqlc queries, `UserID`, & `isolation_test.go`
   entryoverlay/       -> Pure-Go normalization, validation, and strict `Base -> Deck` (multi-locale) overlay resolution engine
   furigana/           -> Furigana normalization, segmentation types, and heuristic DP reading-alignment fallback
   identity/           -> Pure-Go shared user normalization, field validation, bearer token prefix, and SHA-256 token hashing

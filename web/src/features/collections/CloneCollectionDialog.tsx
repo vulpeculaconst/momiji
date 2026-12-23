@@ -1,19 +1,20 @@
 import "./collections.css";
 import { buildCloneCandidateTitle, collectionKeys } from "@momiji/core/collections";
+import { normalizeRichDoc, type RichDoc } from "@momiji/core/richtext";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { apiClient } from "../../lib/api";
 import { ApiErrorBanner, Button, ModalDialog } from "../../ui";
-import { CollectionMetaFields } from "./CollectionMetaFields";
+import { CollectionMetaFields, toApiRichDoc } from "./CollectionMetaFields";
 
 export interface CloneCollectionDialogProps {
   open: boolean;
   onClose: () => void;
   collectionId: string;
   initialTitle: string;
-  initialDescription: string;
+  initialDescription: RichDoc | null;
 }
 
 export function CloneCollectionDialog({
@@ -28,14 +29,14 @@ export function CloneCollectionDialog({
   const navigate = useNavigate();
 
   const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState<RichDoc | null>(null);
   const [includeNotes, setIncludeNotes] = useState(true);
 
   const cloneMutation = useMutation({
     mutationFn: () =>
       apiClient.collections.clone(collectionId, {
         title: title.trim() || undefined,
-        description: description.trim() || undefined,
+        description: toApiRichDoc(description),
         includeNotes,
       }),
     onSuccess: async (cloned) => {
@@ -62,7 +63,7 @@ export function CloneCollectionDialog({
       resetClone();
     }
     setTitle(buildCloneCandidateTitle(initialTitle, t("collections:actions.clone")));
-    setDescription(initialDescription);
+    setDescription(normalizeRichDoc(initialDescription));
     setIncludeNotes(true);
   }, [initialDescription, initialTitle, open, resetClone, t]);
 
@@ -86,6 +87,7 @@ export function CloneCollectionDialog({
             onTitleChange={setTitle}
             description={description}
             onDescriptionChange={setDescription}
+            descriptionEditorVariant="compact"
             error={cloneMutation.error}
             disabled={cloneMutation.isPending}
             titleLabel={t("collections:clone_dialog.title_label")}

@@ -213,7 +213,7 @@ describe("@momiji/react/collections composition & smart vocab picker", () => {
           readingSelectionMode: "selected_only",
           readingRules: parsed.readingRules,
           customReadings: [],
-          note: "",
+          note: null,
           translations: {},
           updatedAt: "2026-12-21T00:00:00Z",
         });

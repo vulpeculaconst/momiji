@@ -20,6 +20,7 @@ import {
 } from "@momiji/core/collections";
 import type { LocaleCode } from "@momiji/core/i18n";
 import type { KanjiReadingPatchPayload } from "@momiji/core/overlays";
+import { type RichDoc, richDocExcerpt } from "@momiji/core/richtext";
 import { useLocale } from "@momiji/react";
 import {
   collectionDetailQueryOptions,
@@ -703,7 +704,9 @@ function CollectionEditWorkbench({
                               </span>
                             }
                             title={child.title}
-                            subtitle={child.description.trim() || undefined}
+                            subtitle={
+                              richDocExcerpt(child.description as RichDoc | null, 160) || undefined
+                            }
                             summary={countText}
                             trailingSlot={
                               <div className="collection-row-actions">

@@ -1,10 +1,11 @@
 import { collectionKeys } from "@momiji/core/collections";
+import type { RichDoc } from "@momiji/core/richtext";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiClient } from "../../lib/api";
 import { ApiErrorBanner, Button, ModalDialog, useToast } from "../../ui";
-import { CollectionMetaFields } from "./CollectionMetaFields";
+import { CollectionMetaFields, toApiRichDoc } from "./CollectionMetaFields";
 
 export function CreateChildDeckDialog({
   open,
@@ -19,13 +20,13 @@ export function CreateChildDeckDialog({
   const queryClient = useQueryClient();
   const toast = useToast();
   const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState<RichDoc | null>(null);
 
   const createChildMutation = useMutation({
     mutationFn: () =>
       apiClient.collections.createChild(parentId, {
         title: title.trim(),
-        description: description.trim() || undefined,
+        description: description ? toApiRichDoc(description) : undefined,
       }),
     onSuccess: async (created) => {
       toast.show(
@@ -46,7 +47,7 @@ export function CreateChildDeckDialog({
     if (wasOpen && !open) {
       resetMutation();
       setTitle("");
-      setDescription("");
+      setDescription(null);
     }
   }, [open, resetMutation]);
 
@@ -72,6 +73,7 @@ export function CreateChildDeckDialog({
             onTitleChange={setTitle}
             description={description}
             onDescriptionChange={setDescription}
+            descriptionEditorVariant="compact"
             error={createChildMutation.error}
             disabled={createChildMutation.isPending}
           />

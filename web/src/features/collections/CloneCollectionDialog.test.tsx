@@ -1,4 +1,5 @@
 import { ApiError } from "@momiji/core/api";
+import { plainTextToRichDoc } from "@momiji/core/richtext";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
@@ -62,7 +63,7 @@ describe("CloneCollectionDialog", () => {
           onClose={vi.fn()}
           collectionId="col_1"
           initialTitle="Source Deck"
-          initialDescription=""
+          initialDescription={null}
         />
       </>,
       { withRouter: true },
@@ -100,14 +101,16 @@ describe("CloneCollectionDialog accessibility & security", () => {
         onClose={vi.fn()}
         collectionId="col_1"
         initialTitle={XSS.title}
-        initialDescription={XSS.description}
+        initialDescription={plainTextToRichDoc(XSS.description)}
       />,
       { withRouter: true },
     );
 
     const dialog = await screen.findByRole("dialog", { name: "Clone deck" });
     expect(within(dialog).getByLabelText("New title")).toHaveValue(`${XSS.title} (Clone)`);
-    expect(within(dialog).getByLabelText("Description (optional)")).toHaveValue(XSS.description);
+    expect(
+      await within(dialog).findByRole("textbox", { name: "Description (optional)" }),
+    ).toHaveTextContent(XSS.description);
     expectNoInjectedMarkup(container);
     expect(await axe(container)).toHaveNoViolations();
 

@@ -5,6 +5,7 @@ import type {
   CollectionSummaryDTO,
 } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import { plainTextToRichDoc } from "@momiji/core/richtext";
 import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
@@ -17,8 +18,14 @@ import { apiClient, subscribeAuthError } from "../../lib/api";
 import { ToastProvider } from "../../ui";
 import { AuthProvider, RequireAuth } from "../auth";
 import { CollectionEditPage } from "./CollectionEditPage";
+import { type ApiRichDoc, toApiRichDoc } from "./CollectionMetaFields";
 import { CollectionsHubPage } from "./CollectionsHubPage";
 import { CollectionViewPage } from "./CollectionViewPage";
+
+/** Converts plain text into a mutable OpenAPI RichDoc fixture for collection tests. */
+export function apiRichDoc(text: string): ApiRichDoc | null {
+  return toApiRichDoc(plainTextToRichDoc(text));
+}
 
 export function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -103,7 +110,7 @@ export function makeSummary(overrides: Partial<CollectionSummaryDTO> = {}): Coll
   return {
     id: "col_root",
     title: "JLPT N5 Foundation",
-    description: "Core beginner path",
+    description: apiRichDoc("Core beginner path"),
     visibility: "published",
     publishedAt: "2026-12-13T00:00:00Z",
     owner: { id: "usr_1", username: "hana", displayName: "Hana Sato" },
@@ -142,7 +149,7 @@ export function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): Collec
   return {
     id: "col_root",
     title: "JLPT N5 Foundation",
-    description: "Core beginner path",
+    description: apiRichDoc("Core beginner path"),
     visibility: "private",
     publishedAt: null,
     owner: { id: "usr_1", username: "hana", displayName: "Hana Sato" },
@@ -162,7 +169,7 @@ export function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): Collec
       {
         id: "col_child_1",
         title: "Nature Radicals",
-        description: "Elements",
+        description: apiRichDoc("Elements"),
         position: 0,
         itemCount: 1,
         totalItemCount: 1,
@@ -182,7 +189,7 @@ export function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): Collec
       {
         id: "col_child_2",
         title: "Motion Kanji",
-        description: "",
+        description: null,
         position: 1,
         itemCount: 1,
         totalItemCount: 1,
@@ -229,7 +236,7 @@ export function makeDetail(overrides: Partial<CollectionDetailDTO> = {}): Collec
 export function makeItem(overrides: Partial<CollectionItemDTO> = {}): CollectionItemDTO {
   return {
     position: 0,
-    note: "Spring tree",
+    note: apiRichDoc("Spring tree"),
     createdAt: "2026-12-13T08:00:00Z",
     updatedAt: "2026-12-13T09:00:00Z",
     entry: {

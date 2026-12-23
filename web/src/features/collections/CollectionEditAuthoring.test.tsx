@@ -205,7 +205,7 @@ describe("CollectionEditPage deck authoring flows", () => {
           canonicalReadingMnemonic: "",
           deckNote: "",
           deckOverlay: {
-            note: "",
+            note: null,
             readingSelectionMode: currentSei.overlaySummary.readingSelectionMode,
             readingRules: currentDeckRules,
             customReadings: [],
@@ -350,7 +350,7 @@ describe("CollectionEditPage deck authoring flows", () => {
           canonicalReadingMnemonic: "",
           deckNote: "",
           deckOverlay: {
-            note: "",
+            note: null,
             readingSelectionMode: "all_except_hidden",
             readingRules: [],
             customReadings: [],

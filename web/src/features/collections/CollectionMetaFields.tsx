@@ -1,13 +1,23 @@
+import type { CollectionDetailDTO } from "@momiji/core/api";
 import { COLLECTION_LIMITS } from "@momiji/core/collections";
+import type { RichDoc } from "@momiji/core/richtext";
 import { useApiFieldError } from "@momiji/react";
 import { useTranslation } from "react-i18next";
-import { FormField } from "../../ui";
+import { FormField, RichTextEditor, type RichTextEditorVariant } from "../../ui";
+
+export type ApiRichDoc = NonNullable<CollectionDetailDTO["description"]>;
+
+/** Narrowly bridges `@momiji/core/richtext`'s readonly `RichDoc` to OpenAPI's mutable DTO shape. */
+export function toApiRichDoc(doc: RichDoc | null): ApiRichDoc | null {
+  return doc as ApiRichDoc | null;
+}
 
 export interface CollectionMetaFieldsProps {
   title: string;
   onTitleChange: (next: string) => void;
-  description: string;
-  onDescriptionChange: (next: string) => void;
+  description: RichDoc | null;
+  onDescriptionChange: (next: RichDoc | null) => void;
+  descriptionEditorVariant?: RichTextEditorVariant;
   error?: unknown;
   disabled?: boolean;
   requiredTitle?: boolean;
@@ -23,6 +33,7 @@ export function CollectionMetaFields({
   onTitleChange,
   description,
   onDescriptionChange,
+  descriptionEditorVariant = "compact",
   error,
   disabled = false,
   requiredTitle = true,
@@ -61,13 +72,13 @@ export function CollectionMetaFields({
         <FormField.Label>
           {descriptionLabel ?? t("collections:form.description_label")}
         </FormField.Label>
-        <FormField.Textarea
-          className="collection-textarea"
-          maxLength={COLLECTION_LIMITS.maxDescription}
+        <RichTextEditor
+          variant={descriptionEditorVariant}
+          maxRunes={COLLECTION_LIMITS.maxDescription}
           placeholder={resolvedDescPlaceholder || undefined}
           value={description}
-          onChange={(event) => onDescriptionChange(event.target.value)}
-          onClear={() => onDescriptionChange("")}
+          onChange={onDescriptionChange}
+          onClear={() => onDescriptionChange(null)}
         />
         <FormField.Error />
       </FormField>

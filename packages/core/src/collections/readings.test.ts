@@ -7,7 +7,7 @@ function makeKanjiItem(
 ): CollectionItemDTO {
   return {
     position: 0,
-    note: "",
+    note: null,
     parentEntryId: null,
     parentRole: null,
     createdAt: "2026-12-21T00:00:00Z",
@@ -78,7 +78,7 @@ function makeVocabItem(
 ): CollectionItemDTO {
   return {
     position: 0,
-    note: "",
+    note: null,
     parentEntryId: null,
     parentRole: null,
     createdAt: "2026-12-21T00:00:00Z",

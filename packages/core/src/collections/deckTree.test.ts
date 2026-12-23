@@ -36,7 +36,7 @@ function makeItem(
         : null;
   return {
     position: opts.position ?? 0,
-    note: "",
+    note: null,
     parentEntryId,
     parentRole,
     createdAt: "2026-12-21T00:00:00Z",

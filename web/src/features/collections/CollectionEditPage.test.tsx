@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
 import {
+  apiRichDoc,
   installCollectionsMatchMediaStub,
   jsonResponse,
   makeDetail,
@@ -228,11 +229,11 @@ describe("CollectionEditPage", () => {
             applyPersonalOverlays: true,
             courseMeaningMnemonic: "",
             courseReadingMnemonic: "",
-            deckNote: "Spring tree",
+            deckNote: apiRichDoc("Spring tree"),
             deckOverlay: {
-              meaningMnemonic: "",
-              readingMnemonic: "",
-              note: "Spring tree",
+              meaningMnemonic: null,
+              readingMnemonic: null,
+              note: apiRichDoc("Spring tree"),
               synonyms: [],
               readingSelectionMode: "all_except_hidden",
               readingRules: [],
@@ -342,7 +343,7 @@ describe("CollectionEditPage", () => {
                 {
                   id: "col_ch4",
                   title: "Chapter 4",
-                  description: "",
+                  description: null,
                   position: 0,
                   itemCount: 1,
                   totalItemCount: 1,
@@ -954,7 +955,7 @@ describe("CollectionEditPage accessibility & security", () => {
           makeDetail({
             id: "col_xss_edit",
             title: XSS.title,
-            description: XSS.description,
+            description: apiRichDoc(XSS.description),
           }),
         ),
       ),
@@ -962,7 +963,7 @@ describe("CollectionEditPage accessibility & security", () => {
         HttpResponse.json({
           items: [
             makeItem({
-              note: XSS.note,
+              note: apiRichDoc(XSS.note),
               entry: {
                 ...makeItem().entry,
                 displayName: XSS.note,
@@ -985,9 +986,9 @@ describe("CollectionEditPage accessibility & security", () => {
     await user.click(screen.getByRole("tab", { name: "Settings" }));
     const settingsPanel = await screen.findByRole("tabpanel");
     expect(within(settingsPanel).getByLabelText("Title")).toHaveValue(XSS.title);
-    expect(within(settingsPanel).getByLabelText("Description (optional)")).toHaveValue(
-      XSS.description,
-    );
+    expect(
+      await within(settingsPanel).findByRole("textbox", { name: "Description (optional)" }),
+    ).toHaveTextContent(XSS.description);
     expect(container.querySelector('img[src="x"]')).toBeNull();
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("[onerror]")).toBeNull();
@@ -1029,7 +1030,7 @@ describe("CollectionEditPage accessibility & security", () => {
     let items: ReturnType<typeof makeItem>[] = [makeItem()];
     const hiItem = makeItem({
       position: 1,
-      note: "",
+      note: null,
       entry: {
         id: "k_hi",
         kind: "kanji",
@@ -1195,7 +1196,7 @@ describe("CollectionEditPage accessibility & security", () => {
     const putOverlayPayloads: Array<Record<string, unknown>> = [];
     const radicalItem = makeItem({
       position: 0,
-      note: "",
+      note: null,
       entry: {
         id: "rad_hand",
         kind: "radical",
