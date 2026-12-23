@@ -1,0 +1,165 @@
+{
+  "cases": [
+    {
+      "name": "single_paragraph",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Hello Momiji"
+              }
+            ]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "Hello Momiji",
+      "visibleRunes": 12,
+      "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Hello Momiji\"}]}]}"
+    },
+    {
+      "name": "multiple_paragraphs_with_hard_break",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Line 1"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "Line 2"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Second & <third>"
+              }
+            ]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "Line 1\nLine 2\n\nSecond & <third>",
+      "visibleRunes": 31,
+      "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Line 1\"},{\"type\":\"hardBreak\"},{\"type\":\"text\",\"text\":\"Line 2\"}]},{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Second & <third>\"}]}]}"
+    },
+    {
+      "name": "all_inline_marks_and_links",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "bold",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "italic",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "strike",
+                "marks": [
+                  {
+                    "type": "strike"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "code",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "docs",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://example.com/a?b=1&c=2"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "mail",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "mailto:hello@example.com"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "bold italic strike code docs mail",
+      "visibleRunes": 33,
+      "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"bold\",\"marks\":[{\"type\":\"bold\"}]},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"text\",\"text\":\"italic\",\"marks\":[{\"type\":\"italic\"}]},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"text\",\"text\":\"strike\",\"marks\":[{\"type\":\"strike\"}]},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"text\",\"text\":\"code\",\"marks\":[{\"type\":\"code\"}]},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"text\",\"text\":\"docs\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/a?b=1&c=2\"}}]},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"text\",\"text\":\"mail\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"mailto:hello@example.com\"}}]}]}]}"
+    }
+  ]
+}

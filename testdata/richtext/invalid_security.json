@@ -1,0 +1,285 @@
+{
+  "cases": [
+    {
+      "name": "url_javascript_scheme",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "marks": [{ "type": "link", "attrs": { "href": "javascript:alert(1)" } }]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_url"
+    },
+    {
+      "name": "url_data_scheme",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": { "href": "data:text/html,<script>alert(1)</script>" }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_url"
+    },
+    {
+      "name": "url_vbscript_scheme",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "marks": [{ "type": "link", "attrs": { "href": "vbscript:msgbox(1)" } }]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_url"
+    },
+    {
+      "name": "url_protocol_relative",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "marks": [{ "type": "link", "attrs": { "href": "//evil.com" } }]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_url"
+    },
+    {
+      "name": "url_backslash_relative",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "marks": [{ "type": "link", "attrs": { "href": "/\\evil.com" } }]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_url"
+    },
+    {
+      "name": "bidi_override_u202e",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [{ "type": "text", "text": "safe\u202eoverride" }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.control_char_disallowed"
+    },
+    {
+      "name": "c0_control_bel",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [{ "type": "text", "text": "bell\u0007char" }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.control_char_disallowed"
+    },
+    {
+      "name": "unknown_node_script",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "script",
+            "content": [{ "type": "text", "text": "alert(1)" }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.unsupported_node"
+    },
+    {
+      "name": "unknown_mark_text_style",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "marks": [{ "type": "textStyle", "attrs": { "color": "red" } }]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.unsupported_mark"
+    },
+    {
+      "name": "unknown_attr_style_on_paragraph",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "attrs": { "style": "color:red" },
+            "content": [{ "type": "text", "text": "x" }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_attrs"
+    },
+    {
+      "name": "unknown_attr_colwidth_on_table_cell",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "attrs": { "colwidth": [100] },
+                    "content": [
+                      { "type": "paragraph", "content": [{ "type": "text", "text": "x" }] }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_attrs"
+    },
+    {
+      "name": "heading_level_1_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": { "level": 1 },
+            "content": [{ "type": "text", "text": "h1" }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_attrs"
+    },
+    {
+      "name": "heading_level_5_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "heading",
+            "attrs": { "level": 5 },
+            "content": [{ "type": "text", "text": "h5" }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_attrs"
+    },
+    {
+      "name": "marks_inside_code_block_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "codeBlock",
+            "content": [{ "type": "text", "text": "x", "marks": [{ "type": "bold" }] }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.unsupported_mark"
+    }
+  ]
+}

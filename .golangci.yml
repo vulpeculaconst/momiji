@@ -42,6 +42,15 @@ linters:
           deny:
             - pkg: github.com/danielgtaylor/huma
               desc: "pkg/apierr must remain stdlib-only; Huma v2 integration belongs in pkg/apierr/humaerr."
+        pkg-richtext-pure:
+          files:
+            - "**/pkg/richtext/*.go"
+            - "!**/pkg/richtext/humarichtext/**"
+          deny:
+            - pkg: github.com/danielgtaylor/huma
+              desc: "pkg/richtext must remain free of Huma dependencies; Huma v2 integration belongs in pkg/richtext/humarichtext."
+            - pkg: github.com/vulpeculaconst/momiji/internal
+              desc: "pkg/richtext is application-agnostic and must never import internal/*."
         domain-layer-purity:
           files:
             - "**/internal/**/model.go"

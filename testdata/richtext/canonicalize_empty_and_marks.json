@@ -1,0 +1,97 @@
+{
+  "cases": [
+    {
+      "name": "empty_doc_content_omitted",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc"
+      },
+      "valid": true,
+      "plainText": "",
+      "visibleRunes": 0,
+      "canonical": ""
+    },
+    {
+      "name": "whitespace_only_paragraph_canonicalizes_to_empty",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [{ "type": "text", "text": "   " }]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "",
+      "visibleRunes": 0,
+      "canonical": ""
+    },
+    {
+      "name": "marks_sorted_and_default_attrs_omitted",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "orderedList",
+            "attrs": { "start": 1 },
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Styled",
+                        "marks": [
+                          { "type": "link", "attrs": { "href": "/deck/1" } },
+                          { "type": "code" },
+                          { "type": "strike" },
+                          { "type": "italic" },
+                          { "type": "bold" }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "codeBlock",
+            "attrs": { "language": "" },
+            "content": [{ "type": "text", "text": "x" }]
+          },
+          {
+            "type": "table",
+            "content": [
+              {
+                "type": "tableRow",
+                "content": [
+                  {
+                    "type": "tableCell",
+                    "attrs": { "colspan": 1, "rowspan": 1 },
+                    "content": [
+                      { "type": "paragraph", "content": [{ "type": "text", "text": "c" }] }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "Styled\n\nx\n\nc",
+      "visibleRunes": 12,
+      "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"orderedList\",\"content\":[{\"type\":\"listItem\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Styled\",\"marks\":[{\"type\":\"bold\"},{\"type\":\"italic\"},{\"type\":\"strike\"},{\"type\":\"code\"},{\"type\":\"link\",\"attrs\":{\"href\":\"/deck/1\"}}]}]}]}]},{\"type\":\"codeBlock\",\"content\":[{\"type\":\"text\",\"text\":\"x\"}]},{\"type\":\"table\",\"content\":[{\"type\":\"tableRow\",\"content\":[{\"type\":\"tableCell\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"c\"}]}]}]}]}]}"
+    }
+  ]
+}

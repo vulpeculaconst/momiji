@@ -1,0 +1,34 @@
+{
+  "cases": [
+    {
+      "name": "nfd_dakuten_and_handakuten_with_internal_link",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "か\u3099き\u3099は\u309aひ\u309a",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": { "href": "/lexicon/kanji/か\u3099" }
+                  }
+                ]
+              },
+              { "type": "text", "text": " 漢" }
+            ]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "がぎぱぴ 漢",
+      "visibleRunes": 6,
+      "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"がぎぱぴ\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"/lexicon/kanji/が\"}}]},{\"type\":\"text\",\"text\":\" 漢\"}]}]}"
+    }
+  ]
+}
