@@ -1,6 +1,25 @@
 import type { KanjiDetail, KanjiList, RadicalDetail } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import type { ApiRichDoc } from "@momiji/core/overlays";
+import { plainTextToRichDoc, type RichDoc } from "@momiji/core/richtext";
 import { ApiClientProvider } from "@momiji/react";
+
+export function rt(text: string): ApiRichDoc {
+  const doc = plainTextToRichDoc(text);
+  if (!doc) {
+    throw new Error(`Expected non-empty RichDoc for "${text}"`);
+  }
+  return doc as unknown as ApiRichDoc;
+}
+
+export function rtDoc(text: string): RichDoc {
+  const doc = plainTextToRichDoc(text);
+  if (!doc) {
+    throw new Error(`Expected non-empty RichDoc for "${text}"`);
+  }
+  return doc;
+}
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
@@ -130,9 +149,9 @@ export const SAMPLE_KANJI_SAKURA: KanjiDetail = {
   frequencyRank: 900,
   compositionType: "phono_semantic",
   resolvedLocale: "en",
-  meaningMnemonic: "Canonical meaning mnemonic.",
-  readingMnemonic: "Canonical reading mnemonic.",
-  etymologyNote: "",
+  meaningMnemonic: rt("Canonical meaning mnemonic."),
+  readingMnemonic: rt("Canonical reading mnemonic."),
+  etymologyNote: null,
   usedInKanjiCount: 0,
   usedInVocabCount: 0,
   createdAt: "2026-12-13T00:00:00Z",
@@ -161,7 +180,7 @@ export const SAMPLE_RADICAL_KI: RadicalDetail = {
   positions: ["hen"],
   resolvedLocale: "en",
   name: "Tree",
-  mnemonic: "Four branches of a tree.",
+  mnemonic: rt("Four branches of a tree."),
   tags: [],
   variants: [],
   usedInKanjiCount: 0,

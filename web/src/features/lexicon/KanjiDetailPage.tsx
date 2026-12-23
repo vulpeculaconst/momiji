@@ -21,6 +21,8 @@ import {
   isLocaleFallback,
   JOYO_GRADES,
 } from "@momiji/core/lexicon";
+import { fromApiRichDoc } from "@momiji/core/overlays";
+import { isEmptyRichDoc } from "@momiji/core/richtext";
 import {
   useEntryOverlay,
   useKanjiDetailQuery,
@@ -102,8 +104,10 @@ export function KanjiDetailPage() {
         activeReadings: effective.readings,
         customReadings: effective.deckOverlay.customReadings,
         effectiveMeanings: [],
-        hasMnemonic: Boolean(effective.meaningMnemonic || effective.readingMnemonic),
-        hasNote: Boolean(effective.deckNote),
+        hasMnemonic:
+          !isEmptyRichDoc(fromApiRichDoc(effective.meaningMnemonic)) ||
+          !isEmptyRichDoc(fromApiRichDoc(effective.readingMnemonic)),
+        hasNote: !isEmptyRichDoc(fromApiRichDoc(effective.deckNote)),
       },
       createdAt: "",
       updatedAt: "",

@@ -1,14 +1,24 @@
 import "@testing-library/jest-dom/vitest";
 import type { RadicalNamingCardDTO, StudySessionSettingsDTO } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import type { ApiRichDoc } from "@momiji/core/overlays";
+import { plainTextToRichDoc, type RichDoc } from "@momiji/core/richtext";
 import { useStudyCardController } from "@momiji/react/study";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { StudyRadicalCard } from "./StudyRadicalCard";
+
+function rt(text: string): ApiRichDoc {
+  const doc = plainTextToRichDoc(text);
+  if (!doc) {
+    throw new Error(`Expected non-empty RichDoc for "${text}"`);
+  }
+  return doc as unknown as ApiRichDoc;
+}
 
 const DEFAULT_SETTINGS: StudySessionSettingsDTO = {
   modality: "typed",
@@ -50,11 +60,11 @@ function makeRadicalCard(overrides: Partial<RadicalNamingCardDTO> = {}): Radical
         { text: "water", isPrimary: false, source: "collection" },
       ],
       userSynonyms: ["splash"],
-      meaningMnemonic: "Three droplets splashing along the left side.",
+      meaningMnemonic: rt("Three droplets splashing along the left side."),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
-      userMeaningMnemonic: "",
-      deckNote: "Common in weather and drink kanji.",
+      userMeaningMnemonic: null,
+      deckNote: rt("Common in weather and drink kanji."),
       sourceCollectionId: "col_1",
       sourceCollectionTitle: "Radicals 101",
     },
@@ -76,7 +86,7 @@ function Harness({
   onAddSynonym?: (candidate: string) => void;
   onAddUserSynonym?: (synonym: string) => Promise<void>;
   onRemoveUserSynonym?: (synonym: string, index: number) => Promise<void>;
-  onSaveUserMnemonic?: (nextValue: string) => Promise<void>;
+  onSaveUserMnemonic?: (nextValue: RichDoc | null) => Promise<void>;
   onNextCard?: () => void;
 }) {
   const [card, setCard] = useState(initialCard);
@@ -157,7 +167,7 @@ function Harness({
         await onSaveUserMnemonic(next);
         setCard((prev) => ({
           ...prev,
-          payload: { ...prev.payload, userMeaningMnemonic: next },
+          payload: { ...prev.payload, userMeaningMnemonic: next as unknown as ApiRichDoc | null },
         }));
       }}
     />
@@ -174,6 +184,52 @@ async function renderHarness(props: Parameters<typeof Harness>[0]) {
 }
 
 describe("StudyRadicalCard", () => {
+  beforeAll(() => {
+    const emptyRect = {
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+      toJSON: () => ({}),
+    } as DOMRect;
+    if (typeof Range !== "undefined") {
+      if (!Range.prototype.getClientRects) {
+        Range.prototype.getClientRects = () =>
+          ({
+            length: 0,
+            item: () => null,
+            [Symbol.iterator]: function* () {},
+          }) as DOMRectList;
+      }
+      if (!Range.prototype.getBoundingClientRect) {
+        Range.prototype.getBoundingClientRect = () => emptyRect;
+      }
+    }
+    if (typeof Text !== "undefined" && !("getClientRects" in Text.prototype)) {
+      Object.defineProperty(Text.prototype, "getClientRects", {
+        value: () =>
+          ({
+            length: 0,
+            item: () => null,
+            [Symbol.iterator]: function* () {},
+          }) as DOMRectList,
+      });
+    }
+    if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = () => {};
+    }
+    if (typeof document !== "undefined" && !("elementFromPoint" in document)) {
+      Object.defineProperty(document, "elementFromPoint", {
+        configurable: true,
+        value: () => null,
+      });
+    }
+  });
+
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -247,7 +303,7 @@ describe("StudyRadicalCard", () => {
         japaneseName: "",
         positions: [],
         originKanji: undefined,
-        deckNote: "",
+        deckNote: null,
       },
     });
 
@@ -288,11 +344,12 @@ describe("StudyRadicalCard", () => {
 
     // Edit personal meaning mnemonic
     await user.click(screen.getByRole("button", { name: "Add yours" }));
-    const textarea = screen.getByRole("textbox", { name: "Meaning mnemonic" });
-    await user.type(textarea, "My water story.");
+    const editor = await screen.findByRole("textbox", { name: "Meaning mnemonic" });
+    await user.click(editor);
+    await user.type(editor, "My water story.");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(onSaveUserMnemonic).toHaveBeenCalledWith("My water story.");
+      expect(onSaveUserMnemonic).toHaveBeenCalledWith(rt("My water story."));
     });
     expect(screen.getByText("My water story.")).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();

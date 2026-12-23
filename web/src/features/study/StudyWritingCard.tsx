@@ -5,13 +5,15 @@ import type {
   WritingReadingCueDTO,
 } from "@momiji/core/api";
 import { formatReadingDisplay } from "@momiji/core/lexicon";
+import { fromApiRichDoc } from "@momiji/core/overlays";
+import { isEmptyRichDoc, type RichDoc } from "@momiji/core/richtext";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import type { StudyGradedResult } from "@momiji/core/study";
 import type { StrokeEvaluator, WritingHandedness } from "@momiji/core/writing";
 import { useStudyWritingCard } from "@momiji/react/study";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Divider, EntityStamp, Icon, StrokeCanvas } from "../../ui";
+import { Button, Divider, EntityStamp, Icon, RichTextRenderer, StrokeCanvas } from "../../ui";
 import { KanjiWriteSection } from "../lexicon/KanjiWriteSection";
 import { StudyMnemonicSection } from "./StudyMnemonicSection";
 import { StudyEscapeControls, StudyVerdictBand } from "./StudyVerdictBand";
@@ -45,7 +47,7 @@ export interface StudyWritingCardProps {
   onGradeFlip: (outcome: StudyCardOutcome) => void;
   onToggleOverride: () => void;
   onNextCard: () => void;
-  onSaveUserMnemonic: (nextValue: string) => Promise<void>;
+  onSaveUserMnemonic: (nextValue: RichDoc | null) => Promise<void>;
 }
 
 interface WritingCompletionMeta {
@@ -69,7 +71,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
     return false;
   }
   const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable ||
+    Boolean(target.closest("[contenteditable='true'], [contenteditable='']"))
+  );
 }
 
 function hasOpenOverlay(): boolean {
@@ -583,7 +591,8 @@ export function StudyWritingCard({
 
   const showWrongEscape =
     modality === "typed" && settledOutcome !== null && settledOutcome !== "correct";
-  const hasDeckNote = Boolean(payload.deckNote?.trim());
+  const deckNoteDoc = fromApiRichDoc(payload.deckNote);
+  const hasDeckNote = !isEmptyRichDoc(deckNoteDoc);
 
   return (
     <article className="study-card" data-entity="kanji" data-phase="revealed">
@@ -709,8 +718,8 @@ export function StudyWritingCard({
             <StudyMnemonicSection
               cardId={card.id}
               kind="meaning"
-              userMnemonic={payload.userMeaningMnemonic}
-              referenceMnemonic={payload.meaningMnemonic}
+              userMnemonic={fromApiRichDoc(payload.userMeaningMnemonic)}
+              referenceMnemonic={fromApiRichDoc(payload.meaningMnemonic)}
               referenceSource={payload.meaningMnemonicSource}
               referenceLocale={payload.meaningMnemonicLocale}
               activeLocale={payload.activeLocale}
@@ -722,7 +731,12 @@ export function StudyWritingCard({
               <section className="study-ref-section">
                 <h2 className="study-ref-label">{t("cards.deck_note", { ns: "study" })}</h2>
                 <div className="study-notes-well">
-                  <p className="study-deck-note-text">{payload.deckNote}</p>
+                  <RichTextRenderer
+                    doc={deckNoteDoc}
+                    compact
+                    headingLevelOffset={1}
+                    className="study-deck-note-text"
+                  />
                 </div>
               </section>
             )}

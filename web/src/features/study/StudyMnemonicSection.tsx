@@ -1,26 +1,19 @@
 import { OVERLAY_LIMITS } from "@momiji/core/overlays";
-import { isImeComposingEvent } from "@momiji/core/shortcuts";
-import {
-  type FormEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { areRichDocsEqual, isEmptyRichDoc, type RichDoc } from "@momiji/core/richtext";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiErrorBanner, Button, FormField } from "../../ui";
+import { ApiErrorBanner, Button, FormField, RichTextEditor, RichTextRenderer } from "../../ui";
 
 export interface StudyMnemonicSectionProps {
   cardId: string;
   kind: "meaning" | "reading";
-  userMnemonic: string;
-  referenceMnemonic: string;
+  userMnemonic: RichDoc | null;
+  referenceMnemonic: RichDoc | null;
   referenceSource: "base" | "collection";
   referenceLocale: string;
   activeLocale: string;
   saving: boolean;
-  onSaveMnemonic: (nextValue: string) => Promise<void>;
+  onSaveMnemonic: (nextValue: RichDoc | null) => Promise<void>;
 }
 
 type MnemonicViewSource = "personal" | "reference";
@@ -45,45 +38,34 @@ export function StudyMnemonicSection({
   const { t } = useTranslation(["study", "overlays"]);
   const headingId = useId();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const shouldRestoreFocusRef = useRef(false);
   const activeCardIdRef = useRef(cardId);
   activeCardIdRef.current = cardId;
 
   const [trackedCardId, setTrackedCardId] = useState(cardId);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState<RichDoc | null>(null);
   const [viewSource, setViewSource] = useState<MnemonicViewSource>("personal");
   const [saveError, setSaveError] = useState<unknown>(null);
 
   if (trackedCardId !== cardId) {
     setTrackedCardId(cardId);
     setEditing(false);
-    setDraft("");
+    setDraft(null);
     setViewSource("personal");
     setSaveError(null);
     shouldRestoreFocusRef.current = false;
   }
 
   useEffect(() => {
-    if (editing) {
-      const el = textareaRef.current;
-      if (el) {
-        el.focus();
-        const end = el.value.length;
-        el.setSelectionRange(end, end);
-        el.scrollIntoView?.({ block: "nearest" });
-      }
-    } else if (shouldRestoreFocusRef.current) {
+    if (!editing && shouldRestoreFocusRef.current) {
       shouldRestoreFocusRef.current = false;
       triggerRef.current?.focus();
     }
   }, [editing]);
 
-  const trimmedUser = userMnemonic.trim();
-  const trimmedRef = referenceMnemonic.trim();
-  const hasUser = trimmedUser.length > 0;
-  const hasRef = trimmedRef.length > 0;
+  const hasUser = !isEmptyRichDoc(userMnemonic);
+  const hasRef = !isEmptyRichDoc(referenceMnemonic);
   const refIsFallback =
     hasRef &&
     Boolean(referenceLocale) &&
@@ -99,10 +81,10 @@ export function StudyMnemonicSection({
     kind === "meaning"
       ? t("overlays:notes.clear_meaning_mnemonic")
       : t("overlays:notes.clear_reading_mnemonic");
-  const maxLength =
+  const maxRunes =
     kind === "meaning" ? OVERLAY_LIMITS.meaningMnemonic : OVERLAY_LIMITS.readingMnemonic;
 
-  const isDirty = draft.trim() !== trimmedUser;
+  const isDirty = !areRichDocsEqual(draft, userMnemonic);
   const showingPersonal = hasUser && viewSource === "personal";
 
   const startEdit = () => {
@@ -119,7 +101,7 @@ export function StudyMnemonicSection({
       return;
     }
     setSaveError(null);
-    setDraft("");
+    setDraft(null);
     shouldRestoreFocusRef.current = true;
     setEditing(false);
   };
@@ -131,12 +113,12 @@ export function StudyMnemonicSection({
     const originCardId = cardId;
     setSaveError(null);
     try {
-      await onSaveMnemonic(draft.trim());
+      await onSaveMnemonic(isEmptyRichDoc(draft) ? null : draft);
       if (activeCardIdRef.current !== originCardId) {
         return;
       }
       setViewSource("personal");
-      setDraft("");
+      setDraft(null);
       shouldRestoreFocusRef.current = true;
       setEditing(false);
     } catch (err) {
@@ -149,21 +131,6 @@ export function StudyMnemonicSection({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void commitSave();
-  };
-
-  const handleTextareaKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (saving || isImeComposingEvent(event.nativeEvent)) {
-      return;
-    }
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-      event.preventDefault();
-      void commitSave();
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      cancelEdit();
-    }
   };
 
   const refSourceLabel =
@@ -236,34 +203,35 @@ export function StudyMnemonicSection({
                     </span>
                   )}
                 </div>
-                <p
-                  className="study-mnemonic-reference-text"
+                <RichTextRenderer
+                  doc={referenceMnemonic}
+                  compact
+                  headingLevelOffset={1}
                   lang={refIsFallback ? referenceLocale : undefined}
-                >
-                  {referenceMnemonic}
-                </p>
+                  className="study-mnemonic-reference-text"
+                />
               </div>
             )}
             <form className="study-mnemonic-form" onSubmit={handleSubmit}>
               <FormField disabled={saving}>
                 <FormField.Label className="visually-hidden">{heading}</FormField.Label>
-                <FormField.Textarea
-                  ref={textareaRef}
-                  rows={3}
-                  className="study-mnemonic-textarea"
-                  maxLength={maxLength}
+                <RichTextEditor
+                  variant="compact"
+                  autoFocus
+                  maxRunes={maxRunes}
                   placeholder={placeholder}
                   value={draft}
-                  onChange={(event) => {
+                  onChange={(next) => {
                     setSaveError(null);
-                    setDraft(event.target.value);
+                    setDraft(next);
                   }}
                   onClear={() => {
                     setSaveError(null);
-                    setDraft("");
+                    setDraft(null);
                   }}
                   clearLabel={clearLabel}
-                  onKeyDown={handleTextareaKeyDown}
+                  onCommitShortcut={() => void commitSave()}
+                  onCancelShortcut={cancelEdit}
                 />
                 <FormField.Hint className="study-mnemonic-hint">
                   {t("study:actions.mnemonic_shortcut_hint")}
@@ -290,12 +258,13 @@ export function StudyMnemonicSection({
           </>
         ) : (
           <>
-            <p
-              className="study-notes-text"
+            <RichTextRenderer
+              doc={showingPersonal ? userMnemonic : referenceMnemonic}
+              compact
+              headingLevelOffset={1}
               lang={!showingPersonal && refIsFallback ? referenceLocale : undefined}
-            >
-              {showingPersonal ? userMnemonic : referenceMnemonic}
-            </p>
+              className="study-notes-text"
+            />
 
             {!hasUser && refIsFallback && (
               <div className="study-notes-meta">

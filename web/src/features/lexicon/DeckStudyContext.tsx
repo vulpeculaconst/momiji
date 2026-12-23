@@ -1,9 +1,11 @@
 import "./DeckStudyContext.css";
 import { formatDeckLocalesBadge } from "@momiji/core/collections";
+import { fromApiRichDoc } from "@momiji/core/overlays";
+import { areRichDocsEqual, isEmptyRichDoc, type RichDoc } from "@momiji/core/richtext";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { Button, Icon, Surface } from "../../ui";
+import { Button, Icon, RichTextRenderer, Surface } from "../../ui";
 
 export function DeckContextBanner({
   deckId,
@@ -65,25 +67,28 @@ export function DeckContextBanner({
 
 export function MnemonicWithPeek({
   label,
-  text,
+  doc,
   source,
   locale,
   activeLocale,
   baseMnemonic,
 }: {
   label: string;
-  text: string;
+  doc: RichDoc | Parameters<typeof fromApiRichDoc>[0];
   source?: "base" | "collection";
   locale?: string;
   activeLocale?: string;
-  baseMnemonic?: string;
+  baseMnemonic?: RichDoc | Parameters<typeof fromApiRichDoc>[0];
 }) {
   const { t } = useTranslation(["collections"]);
   const [showBase, setShowBase] = useState(false);
 
-  const trimmedBase = baseMnemonic?.trim() ?? "";
+  const resolvedDoc = fromApiRichDoc(doc);
+  const resolvedBase = fromApiRichDoc(baseMnemonic);
   const canPeekBase =
-    source === "collection" && trimmedBase.length > 0 && trimmedBase !== text.trim();
+    source === "collection" &&
+    !isEmptyRichDoc(resolvedBase) &&
+    !areRichDocsEqual(resolvedBase, resolvedDoc);
   const isFallbackLocale = Boolean(locale && activeLocale && locale !== activeLocale);
 
   return (
@@ -100,7 +105,7 @@ export function MnemonicWithPeek({
         )}
       </dt>
       <dd className="prose" lang={locale || undefined}>
-        {text}
+        <RichTextRenderer doc={resolvedDoc} headingLevelOffset={1} lang={locale || undefined} />
         {canPeekBase && (
           <div className="deck-mnemonic-peeks">
             <Button
@@ -122,7 +127,7 @@ export function MnemonicWithPeek({
             className="deck-mnemonic-peek-box"
           >
             <span className="field-kicker">{t("collections:study_context.source_base")}</span>
-            <p className="prose">{trimmedBase}</p>
+            <RichTextRenderer doc={resolvedBase} headingLevelOffset={1} />
           </Surface>
         )}
       </dd>

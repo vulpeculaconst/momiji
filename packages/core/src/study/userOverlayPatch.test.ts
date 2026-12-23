@@ -8,7 +8,17 @@ import type {
   VocabMeaningCardDTO,
   VocabReadingCardDTO,
 } from "../api/client.js";
+import type { ApiRichDoc } from "../overlays/index.js";
+import { plainTextToRichDoc } from "../richtext/index.js";
 import { applyUserOverlayToStudyCard, applyUserOverlayToStudySession } from "./userOverlayPatch.js";
+
+function rt(text: string): ApiRichDoc {
+  const doc = plainTextToRichDoc(text);
+  if (!doc) {
+    throw new Error(`Expected non-empty RichDoc for "${text}"`);
+  }
+  return doc as unknown as ApiRichDoc;
+}
 
 function makeKanjiMeaning(entryId: string, id: string): KanjiMeaningCardDTO {
   return {
@@ -28,11 +38,11 @@ function makeKanjiMeaning(entryId: string, id: string): KanjiMeaningCardDTO {
       resolvedMeaningLocale: "en",
       meanings: [{ text: "sea", isPrimary: true, source: "base" }],
       userSynonyms: ["old"],
-      meaningMnemonic: "deck meaning mnemonic",
+      meaningMnemonic: rt("deck meaning mnemonic"),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "collection",
-      userMeaningMnemonic: "",
-      deckNote: "keep note",
+      userMeaningMnemonic: null,
+      deckNote: rt("keep note"),
       components: [],
       strokeCount: 9,
     },
@@ -56,10 +66,11 @@ function makeKanjiReading(entryId: string, id: string): KanjiReadingCardDTO {
       readingType: "on",
       activeLocale: "en",
       readings: [{ reading: "カイ", okurigana: "", isPrimary: true, isJoyo: true, source: "base" }],
-      readingMnemonic: "deck reading mnemonic",
+      readingMnemonic: rt("deck reading mnemonic"),
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
-      userReadingMnemonic: "",
+      userReadingMnemonic: null,
+      deckNote: null,
       meanings: ["sea"],
       components: [],
     },
@@ -88,10 +99,11 @@ function makeVocabMeaning(entryId: string, id: string): VocabMeaningCardDTO {
       meanings: [{ text: "volcano", isPrimary: true, source: "base" }],
       userSynonyms: [],
       senses: [],
-      meaningMnemonic: "base volcano meaning",
+      meaningMnemonic: rt("base volcano meaning"),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
-      userMeaningMnemonic: "",
+      userMeaningMnemonic: null,
+      deckNote: null,
       kanji: [],
     },
   };
@@ -117,10 +129,11 @@ function makeVocabReading(entryId: string, id: string): VocabReadingCardDTO {
       readings: [
         { reading: "かざん", okurigana: "", isPrimary: true, isJoyo: true, source: "base" },
       ],
-      readingMnemonic: "base volcano reading",
+      readingMnemonic: rt("base volcano reading"),
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
-      userReadingMnemonic: "",
+      userReadingMnemonic: null,
+      deckNote: null,
       meanings: ["volcano"],
       senses: [],
       kanji: [],
@@ -147,11 +160,11 @@ function makeRadicalNaming(entryId: string, id: string): RadicalNamingCardDTO {
       resolvedMeaningLocale: "en",
       meanings: [{ text: "water", isPrimary: true, source: "base" }],
       userSynonyms: ["old"],
-      meaningMnemonic: "deck radical mnemonic",
+      meaningMnemonic: rt("deck radical mnemonic"),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "collection",
-      userMeaningMnemonic: "",
-      deckNote: "keep radical note",
+      userMeaningMnemonic: null,
+      deckNote: rt("keep radical note"),
       positions: ["hen"],
       strokeCount: 3,
     },
@@ -176,11 +189,11 @@ function makeKanjiWriting(entryId: string, id: string): KanjiWritingCardDTO {
       resolvedMeaningLocale: "en",
       meanings: ["sea"],
       readings: [{ reading: "カイ", okurigana: "", readingType: "on" }],
-      meaningMnemonic: "deck writing meaning mnemonic",
+      meaningMnemonic: rt("deck writing meaning mnemonic"),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
-      userMeaningMnemonic: "",
-      deckNote: "keep writing note",
+      userMeaningMnemonic: null,
+      deckNote: rt("keep writing note"),
       components: [],
       strokeCount: 9,
       strokePaths: ["M10,10L90,10"],
@@ -234,8 +247,8 @@ function makeSession(
 describe("userOverlayPatch", () => {
   const overlay = {
     synonyms: ["ocean", "brine"],
-    meaningMnemonic: "my meaning story",
-    readingMnemonic: "my reading story",
+    meaningMnemonic: rt("my meaning story"),
+    readingMnemonic: rt("my reading story"),
   };
 
   it("updates only user overlay fields across all 6 card types without touching deck data", () => {
@@ -243,49 +256,49 @@ describe("userOverlayPatch", () => {
     expect(rn.cardType).toBe("radical_naming");
     if (rn.cardType === "radical_naming") {
       expect(rn.payload.userSynonyms).toEqual(["ocean", "brine"]);
-      expect(rn.payload.userMeaningMnemonic).toBe("my meaning story");
-      expect(rn.payload.meaningMnemonic).toBe("deck radical mnemonic");
-      expect(rn.payload.deckNote).toBe("keep radical note");
+      expect(rn.payload.userMeaningMnemonic).toEqual(rt("my meaning story"));
+      expect(rn.payload.meaningMnemonic).toEqual(rt("deck radical mnemonic"));
+      expect(rn.payload.deckNote).toEqual(rt("keep radical note"));
     }
 
     const kw = applyUserOverlayToStudyCard(makeKanjiWriting("k_1", "c_w"), overlay);
     expect(kw.cardType).toBe("kanji_writing");
     if (kw.cardType === "kanji_writing") {
-      expect(kw.payload.userMeaningMnemonic).toBe("my meaning story");
-      expect(kw.payload.meaningMnemonic).toBe("deck writing meaning mnemonic");
-      expect(kw.payload.deckNote).toBe("keep writing note");
+      expect(kw.payload.userMeaningMnemonic).toEqual(rt("my meaning story"));
+      expect(kw.payload.meaningMnemonic).toEqual(rt("deck writing meaning mnemonic"));
+      expect(kw.payload.deckNote).toEqual(rt("keep writing note"));
     }
 
     const km = applyUserOverlayToStudyCard(makeKanjiMeaning("k_1", "c_1"), overlay);
     expect(km.cardType).toBe("kanji_meaning");
     if (km.cardType === "kanji_meaning") {
       expect(km.payload.userSynonyms).toEqual(["ocean", "brine"]);
-      expect(km.payload.userMeaningMnemonic).toBe("my meaning story");
-      expect(km.payload.meaningMnemonic).toBe("deck meaning mnemonic");
-      expect(km.payload.deckNote).toBe("keep note");
+      expect(km.payload.userMeaningMnemonic).toEqual(rt("my meaning story"));
+      expect(km.payload.meaningMnemonic).toEqual(rt("deck meaning mnemonic"));
+      expect(km.payload.deckNote).toEqual(rt("keep note"));
       expect(km.payload.meanings).toEqual([{ text: "sea", isPrimary: true, source: "base" }]);
     }
 
     const kr = applyUserOverlayToStudyCard(makeKanjiReading("k_1", "c_2"), overlay);
     expect(kr.cardType).toBe("kanji_reading");
     if (kr.cardType === "kanji_reading") {
-      expect(kr.payload.userReadingMnemonic).toBe("my reading story");
-      expect(kr.payload.readingMnemonic).toBe("deck reading mnemonic");
+      expect(kr.payload.userReadingMnemonic).toEqual(rt("my reading story"));
+      expect(kr.payload.readingMnemonic).toEqual(rt("deck reading mnemonic"));
     }
 
     const vm = applyUserOverlayToStudyCard(makeVocabMeaning("v_1", "c_3"), overlay);
     expect(vm.cardType).toBe("vocab_meaning");
     if (vm.cardType === "vocab_meaning") {
       expect(vm.payload.userSynonyms).toEqual(["ocean", "brine"]);
-      expect(vm.payload.userMeaningMnemonic).toBe("my meaning story");
-      expect(vm.payload.meaningMnemonic).toBe("base volcano meaning");
+      expect(vm.payload.userMeaningMnemonic).toEqual(rt("my meaning story"));
+      expect(vm.payload.meaningMnemonic).toEqual(rt("base volcano meaning"));
     }
 
     const vr = applyUserOverlayToStudyCard(makeVocabReading("v_1", "c_4"), overlay);
     expect(vr.cardType).toBe("vocab_reading");
     if (vr.cardType === "vocab_reading") {
-      expect(vr.payload.userReadingMnemonic).toBe("my reading story");
-      expect(vr.payload.readingMnemonic).toBe("base volcano reading");
+      expect(vr.payload.userReadingMnemonic).toEqual(rt("my reading story"));
+      expect(vr.payload.readingMnemonic).toEqual(rt("base volcano reading"));
     }
 
     // Mutating the source overlay array must not leak into the patched card payload.
@@ -311,7 +324,7 @@ describe("userOverlayPatch", () => {
     expect(
       updated.upcomingCards[0]?.cardType === "kanji_reading" &&
         updated.upcomingCards[0].payload.userReadingMnemonic,
-    ).toBe("my reading story");
+    ).toEqual(rt("my reading story"));
     expect(updated.upcomingCards[1]).toBe(unrelatedUpcoming);
 
     // No-op when entryId is not present in the session window.

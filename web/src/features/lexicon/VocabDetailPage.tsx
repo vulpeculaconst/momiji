@@ -10,10 +10,12 @@ import {
 import { getEntryLexiconPath } from "@momiji/core/collections";
 import { buildLexiconPath, getVocabPOSCodeI18nKey, isLocaleFallback } from "@momiji/core/lexicon";
 import {
+  fromApiRichDoc,
   isReadingSelected,
   type OverlayCanonicalReading,
   readingNaturalKey,
 } from "@momiji/core/overlays";
+import { isEmptyRichDoc } from "@momiji/core/richtext";
 import {
   useEntryOverlay,
   useLexiconErrorMessage,
@@ -35,6 +37,7 @@ import {
   EntitySpecimen,
   Icon,
   IconButton,
+  RichTextRenderer,
   Surface,
 } from "../../ui";
 import { useOptionalAuth } from "../auth";
@@ -147,8 +150,10 @@ export function VocabDetailPage() {
         activeReadings: effective.readings,
         customReadings: effective.deckOverlay.customReadings,
         effectiveMeanings: [],
-        hasMnemonic: Boolean(effective.meaningMnemonic || effective.readingMnemonic),
-        hasNote: Boolean(effective.deckNote),
+        hasMnemonic:
+          !isEmptyRichDoc(fromApiRichDoc(effective.meaningMnemonic)) ||
+          !isEmptyRichDoc(fromApiRichDoc(effective.readingMnemonic)),
+        hasNote: !isEmptyRichDoc(fromApiRichDoc(effective.deckNote)),
       },
       createdAt: "",
       updatedAt: "",
@@ -324,13 +329,23 @@ export function VocabDetailPage() {
   const otherForms = vocab.forms.filter(
     (f) => !f.isSearchOnly && f.text.trim().length > 0 && f.text.trim() !== vocab.displayForm,
   );
+  const baseMeaningDoc = fromApiRichDoc(vocab.meaningMnemonic);
+  const baseReadingDoc = fromApiRichDoc(vocab.readingMnemonic);
+  const usageNoteDoc = fromApiRichDoc(vocab.usageNote);
+  const effMeaningDoc = fromApiRichDoc(effective?.meaningMnemonic);
+  const effReadingDoc = fromApiRichDoc(effective?.readingMnemonic);
+  const effCanonicalMeaningDoc = fromApiRichDoc(effective?.canonicalMeaningMnemonic);
+  const effCanonicalReadingDoc = fromApiRichDoc(effective?.canonicalReadingMnemonic);
+  const effDeckNoteDoc = fromApiRichDoc(effective?.deckNote);
   const hasNotesContent = Boolean(
     effective
-      ? effective.meaningMnemonic.trim() ||
-          effective.readingMnemonic.trim() ||
-          effective.deckNote.trim() ||
-          vocab.usageNote.trim()
-      : vocab.meaningMnemonic.trim() || vocab.readingMnemonic.trim() || vocab.usageNote.trim(),
+      ? !isEmptyRichDoc(effMeaningDoc) ||
+          !isEmptyRichDoc(effReadingDoc) ||
+          !isEmptyRichDoc(effDeckNoteDoc) ||
+          !isEmptyRichDoc(usageNoteDoc)
+      : !isEmptyRichDoc(baseMeaningDoc) ||
+          !isEmptyRichDoc(baseReadingDoc) ||
+          !isEmptyRichDoc(usageNoteDoc),
   );
   const fallback = isLocaleFallback(locale, firstSense?.resolvedLocale ?? vocab.resolvedLocale);
 
@@ -718,55 +733,71 @@ export function VocabDetailPage() {
             <dl className="kanji-notes-list">
               {effective ? (
                 <>
-                  {effective.meaningMnemonic.trim() && (
+                  {!isEmptyRichDoc(effMeaningDoc) && (
                     <MnemonicWithPeek
                       label={t("kanji_detail.meaning_mnemonic")}
-                      text={effective.meaningMnemonic}
+                      doc={effMeaningDoc}
                       source={effective.meaningMnemonicSource}
                       locale={effective.meaningMnemonicLocale}
                       activeLocale={effective.activeLocale}
-                      baseMnemonic={effective.canonicalMeaningMnemonic || vocab.meaningMnemonic}
+                      baseMnemonic={
+                        !isEmptyRichDoc(effCanonicalMeaningDoc)
+                          ? effCanonicalMeaningDoc
+                          : baseMeaningDoc
+                      }
                     />
                   )}
-                  {effective.readingMnemonic.trim() && (
+                  {!isEmptyRichDoc(effReadingDoc) && (
                     <MnemonicWithPeek
                       label={t("kanji_detail.reading_mnemonic")}
-                      text={effective.readingMnemonic}
+                      doc={effReadingDoc}
                       source={effective.readingMnemonicSource}
                       locale={effective.readingMnemonicLocale}
                       activeLocale={effective.activeLocale}
-                      baseMnemonic={effective.canonicalReadingMnemonic || vocab.readingMnemonic}
+                      baseMnemonic={
+                        !isEmptyRichDoc(effCanonicalReadingDoc)
+                          ? effCanonicalReadingDoc
+                          : baseReadingDoc
+                      }
                     />
                   )}
-                  {effective.deckNote.trim() && (
+                  {!isEmptyRichDoc(effDeckNoteDoc) && (
                     <div className="kanji-note-entry">
                       <dt className="field-kicker">
                         {t("collections:study_context.deck_note_heading")}
                       </dt>
-                      <dd className="prose">{effective.deckNote}</dd>
+                      <dd className="prose">
+                        <RichTextRenderer doc={effDeckNoteDoc} headingLevelOffset={1} />
+                      </dd>
                     </div>
                   )}
                 </>
               ) : (
                 <>
-                  {vocab.meaningMnemonic.trim() && (
+                  {!isEmptyRichDoc(baseMeaningDoc) && (
                     <div className="kanji-note-entry">
                       <dt className="field-kicker">{t("kanji_detail.meaning_mnemonic")}</dt>
-                      <dd className="prose">{vocab.meaningMnemonic}</dd>
+                      <dd className="prose">
+                        <RichTextRenderer doc={baseMeaningDoc} headingLevelOffset={1} />
+                      </dd>
                     </div>
                   )}
-                  {vocab.readingMnemonic.trim() && (
+                  {!isEmptyRichDoc(baseReadingDoc) && (
                     <div className="kanji-note-entry">
                       <dt className="field-kicker">{t("kanji_detail.reading_mnemonic")}</dt>
-                      <dd className="prose">{vocab.readingMnemonic}</dd>
+                      <dd className="prose">
+                        <RichTextRenderer doc={baseReadingDoc} headingLevelOffset={1} />
+                      </dd>
                     </div>
                   )}
                 </>
               )}
-              {vocab.usageNote.trim() && (
+              {!isEmptyRichDoc(usageNoteDoc) && (
                 <div className="kanji-note-entry">
                   <dt className="field-kicker">{t("vocab.usage_note_label")}</dt>
-                  <dd className="prose">{vocab.usageNote}</dd>
+                  <dd className="prose">
+                    <RichTextRenderer doc={usageNoteDoc} headingLevelOffset={1} />
+                  </dd>
                 </div>
               )}
             </dl>

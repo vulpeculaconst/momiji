@@ -6,14 +6,60 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import {
   EntryOverlayEditor,
   type EntryOverlayEditorHandle,
   type EntryOverlayEditorProps,
 } from "./EntryOverlayEditor";
-import { expectNoInjectedMarkup, OVERLAY_XSS } from "./overlaysTestHarness";
+import { expectNoInjectedMarkup, OVERLAY_XSS, rtDoc as rt } from "./overlaysTestHarness";
+
+function installTipTapDomPolyfills() {
+  const emptyRect = {
+    x: 0,
+    y: 0,
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: 0,
+    height: 0,
+    toJSON: () => ({}),
+  } as DOMRect;
+  if (typeof Range !== "undefined") {
+    if (!Range.prototype.getClientRects) {
+      Range.prototype.getClientRects = () =>
+        ({
+          length: 0,
+          item: () => null,
+          [Symbol.iterator]: function* () {},
+        }) as DOMRectList;
+    }
+    if (!Range.prototype.getBoundingClientRect) {
+      Range.prototype.getBoundingClientRect = () => emptyRect;
+    }
+  }
+  if (typeof Text !== "undefined" && !("getClientRects" in Text.prototype)) {
+    Object.defineProperty(Text.prototype, "getClientRects", {
+      value: () =>
+        ({
+          length: 0,
+          item: () => null,
+          [Symbol.iterator]: function* () {},
+        }) as DOMRectList,
+    });
+  }
+  if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
+    Element.prototype.scrollIntoView = () => {};
+  }
+  if (typeof document !== "undefined" && !("elementFromPoint" in document)) {
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: () => null,
+    });
+  }
+}
 
 const SAMPLE_READINGS: readonly KanjiReading[] = [
   { type: "on", reading: "ショク", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
@@ -54,12 +100,17 @@ async function renderEditor(overrides: Partial<EntryOverlayEditorProps> = {}) {
 }
 
 describe("EntryOverlayEditor", () => {
+  beforeAll(() => {
+    installTipTapDomPolyfills();
+  });
+
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
   });
 
   it("toggles canonical readings as frozen selected_only, adds dot-notation custom reading and custom meaning, expands mnemonics, and saves", async () => {
+    const user = userEvent.setup();
     const { onSave } = await renderEditor();
 
     // Only ONE .btn-primary in the editor footer.
@@ -111,15 +162,15 @@ describe("EntryOverlayEditor", () => {
     fireEvent.click(within(mnemonicsRegion).getByText("Mnemonics & study note"));
     expect(mnemonicsDetails.open).toBe(true);
 
-    fireEvent.change(screen.getByLabelText("Meaning mnemonic"), {
-      target: { value: "Good food under a roof" },
-    });
-    fireEvent.change(screen.getByLabelText("Reading mnemonic"), {
-      target: { value: "Shoku like shock" },
-    });
-    fireEvent.change(screen.getByLabelText("Study note"), {
-      target: { value: "Lesson 4 polite verb" },
-    });
+    const meaningEditor = await screen.findByRole("textbox", { name: "Meaning mnemonic" });
+    await user.click(meaningEditor);
+    await user.type(meaningEditor, "Good food under a roof");
+    const readingEditor = await screen.findByRole("textbox", { name: "Reading mnemonic" });
+    await user.click(readingEditor);
+    await user.type(readingEditor, "Shoku like shock");
+    const noteEditor = await screen.findByRole("textbox", { name: "Study note" });
+    await user.click(noteEditor);
+    await user.type(noteEditor, "Lesson 4 polite verb");
 
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -138,9 +189,9 @@ describe("EntryOverlayEditor", () => {
         { locale: "en", meaningNorm: "food" },
       ],
       synonyms: ["dine"],
-      meaningMnemonic: "Good food under a roof",
-      readingMnemonic: "Shoku like shock",
-      note: "Lesson 4 polite verb",
+      meaningMnemonic: rt("Good food under a roof"),
+      readingMnemonic: rt("Shoku like shock"),
+      note: rt("Lesson 4 polite verb"),
     });
   });
 
@@ -315,12 +366,12 @@ describe("EntryOverlayEditor", () => {
       mode: "personal",
       value: {
         ...EMPTY_VALUE,
-        meaningMnemonic: "My personal mnemonic",
+        meaningMnemonic: rt("My personal mnemonic"),
       },
       deckReference: {
         lockedCategories: ["readings"],
         lockedByDeckTitle: "Genki I — Ch. 4",
-        meaningMnemonic: "Deck meaning cue",
+        meaningMnemonic: rt("Deck meaning cue"),
         effectiveReadings: [
           { type: "kun", reading: "た", okurigana: "べます", isPrimary: true, sortOrder: 0 },
         ],
@@ -343,24 +394,26 @@ describe("EntryOverlayEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
-        meaningMnemonic: "",
+        meaningMnemonic: null,
       }),
     );
   });
 
   it("supports hideFooter imperative submit/resetPersonal and resetKey draft syncing", async () => {
+    const user = userEvent.setup();
     const editorRef = createRef<EntryOverlayEditorHandle>();
     const { i18n, onSave, rerender } = await renderEditor({
       ref: editorRef,
       mode: "personal",
       hideFooter: true,
       resetKey: "entry-1",
-      value: { ...EMPTY_VALUE, note: "Initial note" },
+      value: { ...EMPTY_VALUE, note: rt("Initial note") },
     });
 
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
-    const noteField = screen.getByLabelText("Study note");
-    fireEvent.change(noteField, { target: { value: "Dirty edit" } });
+    const noteField = await screen.findByRole("textbox", { name: "Study note" });
+    await user.click(noteField);
+    await user.type(noteField, "Dirty ");
 
     // Changing value prop without changing resetKey preserves dirty edits.
     rerender(
@@ -373,12 +426,14 @@ describe("EntryOverlayEditor", () => {
           canonicalMeanings={SAMPLE_MEANINGS}
           hideFooter
           resetKey="entry-1"
-          value={{ ...EMPTY_VALUE, note: "Updated prop value" }}
+          value={{ ...EMPTY_VALUE, note: rt("Updated prop value") }}
           onSave={onSave}
         />
       </I18nextProvider>,
     );
-    expect(screen.getByLabelText("Study note")).toHaveValue("Dirty edit");
+    expect(await screen.findByRole("textbox", { name: "Study note" })).toHaveTextContent(
+      "Dirty Initial note",
+    );
 
     // Changing resetKey resets draft to the new prop value.
     rerender(
@@ -391,12 +446,14 @@ describe("EntryOverlayEditor", () => {
           canonicalMeanings={SAMPLE_MEANINGS}
           hideFooter
           resetKey="entry-2"
-          value={{ ...EMPTY_VALUE, note: "Fresh entry" }}
+          value={{ ...EMPTY_VALUE, note: rt("Fresh entry") }}
           onSave={onSave}
         />
       </I18nextProvider>,
     );
-    expect(screen.getByLabelText("Study note")).toHaveValue("Fresh entry");
+    expect(await screen.findByRole("textbox", { name: "Study note" })).toHaveTextContent(
+      "Fresh entry",
+    );
 
     act(() => {
       editorRef.current?.resetPersonal();
@@ -404,7 +461,7 @@ describe("EntryOverlayEditor", () => {
     act(() => {
       editorRef.current?.submit();
     });
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ note: "" }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ note: null }));
   });
 
   it("discloses nanori readings progressively, supports Select all / Clear, auto-opens when selected, and passes axe", async () => {
@@ -515,9 +572,9 @@ describe("EntryOverlayEditor", () => {
     });
 
     expect(screen.queryByRole("region", { name: "Readings" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Reading mnemonic")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Meaning mnemonic")).toBeInTheDocument();
-    expect(screen.getByLabelText("Study note")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Reading mnemonic" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Meaning mnemonic" })).toBeInTheDocument();
+    expect(await screen.findByRole("textbox", { name: "Study note" })).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Custom save error");
   });
 
@@ -574,15 +631,19 @@ describe("EntryOverlayEditor", () => {
 });
 
 describe("EntryOverlayEditor accessibility & security", () => {
+  beforeAll(() => {
+    installTipTapDomPolyfills();
+  });
+
   afterEach(() => {
     cleanup();
   });
 
   const xssValue: EntryOverlayValue = {
     ...EMPTY_VALUE,
-    note: OVERLAY_XSS.note,
-    meaningMnemonic: OVERLAY_XSS.meaningMnemonic,
-    readingMnemonic: OVERLAY_XSS.readingMnemonic,
+    note: rt(OVERLAY_XSS.note),
+    meaningMnemonic: rt(OVERLAY_XSS.meaningMnemonic),
+    readingMnemonic: rt(OVERLAY_XSS.readingMnemonic),
     synonyms: [OVERLAY_XSS.synonym, OVERLAY_XSS.styled],
   };
 
@@ -592,9 +653,15 @@ describe("EntryOverlayEditor accessibility & security", () => {
       value: xssValue,
     });
 
-    expect(screen.getByLabelText("Study note")).toHaveValue(OVERLAY_XSS.note);
-    expect(screen.getByLabelText("Meaning mnemonic")).toHaveValue(OVERLAY_XSS.meaningMnemonic);
-    expect(screen.getByLabelText("Reading mnemonic")).toHaveValue(OVERLAY_XSS.readingMnemonic);
+    expect(await screen.findByRole("textbox", { name: "Study note" })).toHaveTextContent(
+      OVERLAY_XSS.note,
+    );
+    expect(await screen.findByRole("textbox", { name: "Meaning mnemonic" })).toHaveTextContent(
+      OVERLAY_XSS.meaningMnemonic,
+    );
+    expect(await screen.findByRole("textbox", { name: "Reading mnemonic" })).toHaveTextContent(
+      OVERLAY_XSS.readingMnemonic,
+    );
     expect(screen.getByText((text) => text.includes(OVERLAY_XSS.synonym))).toBeInTheDocument();
     expect(screen.getByText((text) => text.includes(OVERLAY_XSS.styled))).toBeInTheDocument();
     expectNoInjectedMarkup(container);
@@ -607,9 +674,15 @@ describe("EntryOverlayEditor accessibility & security", () => {
       value: xssValue,
     });
 
-    expect(screen.getByLabelText("Study note")).toHaveValue(OVERLAY_XSS.note);
-    expect(screen.getByLabelText("Meaning mnemonic")).toHaveValue(OVERLAY_XSS.meaningMnemonic);
-    expect(screen.getByLabelText("Reading mnemonic")).toHaveValue(OVERLAY_XSS.readingMnemonic);
+    expect(await screen.findByRole("textbox", { name: "Study note" })).toHaveTextContent(
+      OVERLAY_XSS.note,
+    );
+    expect(await screen.findByRole("textbox", { name: "Meaning mnemonic" })).toHaveTextContent(
+      OVERLAY_XSS.meaningMnemonic,
+    );
+    expect(await screen.findByRole("textbox", { name: "Reading mnemonic" })).toHaveTextContent(
+      OVERLAY_XSS.readingMnemonic,
+    );
     expect(screen.getByText((text) => text.includes(OVERLAY_XSS.synonym))).toBeInTheDocument();
     expectNoInjectedMarkup(container);
     expect(await axe(container)).toHaveNoViolations();
@@ -626,15 +699,16 @@ describe("EntryOverlayEditor accessibility & security", () => {
     });
 
     expect(screen.getAllByText(`Locked by ${OVERLAY_XSS.note}`).length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByLabelText("Study note")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Meaning mnemonic")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Reading mnemonic")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Study note" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Meaning mnemonic" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Reading mnemonic" })).not.toBeInTheDocument();
     expect(screen.getByText((text) => text.includes(OVERLAY_XSS.synonym))).toBeInTheDocument();
     expectNoInjectedMarkup(container);
     expect(await axe(container)).toHaveNoViolations();
   });
 
   it("edits vocabulary readings in flat kana mode without on/kun/nanori selector and enables readingMnemonic", async () => {
+    const user = userEvent.setup();
     const { onSave } = await renderEditor({
       entryKind: "vocab",
       canonicalReadings: [
@@ -670,9 +744,9 @@ describe("EntryOverlayEditor accessibility & security", () => {
     // Reading mnemonic field is present for vocab.
     const mnemonicsRegion = screen.getByRole("region", { name: "Mnemonics & study note" });
     fireEvent.click(within(mnemonicsRegion).getByText("Mnemonics & study note"));
-    fireEvent.change(screen.getByLabelText("Reading mnemonic"), {
-      target: { value: "Taberu mnemonic" },
-    });
+    const readingEditor = await screen.findByRole("textbox", { name: "Reading mnemonic" });
+    await user.click(readingEditor);
+    await user.type(readingEditor, "Taberu mnemonic");
 
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledWith(
@@ -680,7 +754,7 @@ describe("EntryOverlayEditor accessibility & security", () => {
         customReadings: [
           { type: "vocab", reading: "パー・ティ", okurigana: "", isPrimary: true, sortOrder: 0 },
         ],
-        readingMnemonic: "Taberu mnemonic",
+        readingMnemonic: rt("Taberu mnemonic"),
       }),
     );
   });

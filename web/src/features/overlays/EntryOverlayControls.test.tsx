@@ -1,16 +1,64 @@
 import "@testing-library/jest-dom/vitest";
 import type { OverlayDTO } from "@momiji/core/api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   installOverlayTestEnvironment,
   jsonResponse,
   renderOverlayRoutes,
+  rt,
   SAMPLE_KANJI_SAKURA,
   SAMPLE_RADICAL_KI,
 } from "./overlaysTestHarness";
 
 describe("EntryOverlayControls", () => {
+  beforeAll(() => {
+    const emptyRect = {
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+      toJSON: () => ({}),
+    } as DOMRect;
+    if (typeof Range !== "undefined") {
+      if (!Range.prototype.getClientRects) {
+        Range.prototype.getClientRects = () =>
+          ({
+            length: 0,
+            item: () => null,
+            [Symbol.iterator]: function* () {},
+          }) as DOMRectList;
+      }
+      if (!Range.prototype.getBoundingClientRect) {
+        Range.prototype.getBoundingClientRect = () => emptyRect;
+      }
+    }
+    if (typeof Text !== "undefined" && !("getClientRects" in Text.prototype)) {
+      Object.defineProperty(Text.prototype, "getClientRects", {
+        value: () =>
+          ({
+            length: 0,
+            item: () => null,
+            [Symbol.iterator]: function* () {},
+          }) as DOMRectList,
+      });
+    }
+    if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = () => {};
+    }
+    if (typeof document !== "undefined" && !("elementFromPoint" in document)) {
+      Object.defineProperty(document, "elementFromPoint", {
+        configurable: true,
+        value: () => null,
+      });
+    }
+  });
+
   beforeEach(() => {
     installOverlayTestEnvironment();
   });
@@ -26,9 +74,9 @@ describe("EntryOverlayControls", () => {
       entryId: "k_sakura",
       entryKind: "kanji",
       bookmarked: true,
-      meaningMnemonic: "My tree memory",
-      readingMnemonic: "Oh sakura",
-      note: "Spring study",
+      meaningMnemonic: rt("My tree memory"),
+      readingMnemonic: rt("Oh sakura"),
+      note: rt("Spring study"),
       synonyms: ["sakura"],
       tags: ["spring"],
       readingSelectionMode: "all_except_hidden",
@@ -212,14 +260,19 @@ describe("EntryOverlayControls", () => {
     expect(within(readingsHeader).getByRole("button", { name: "Manage readings" })).toHaveFocus();
 
     // 3. Per-field Clear (restoring focus) + mode-toggle focus handoff (Edit -> Meaning -> Cancel/Save/Clear -> Edit)
+    const user = userEvent.setup();
     const notesHeading = screen.getByRole("heading", { name: "Personal study notes" });
     const notesSection = notesHeading.closest("section") as HTMLElement;
     fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
-    const meaningTextarea = screen.getByLabelText("Meaning mnemonic");
-    expect(meaningTextarea).toHaveFocus();
-    const readingTextarea = screen.getByLabelText("Reading mnemonic");
-    expect(meaningTextarea).toBeInTheDocument();
-    expect(readingTextarea).toBeInTheDocument();
+    const meaningEditor = await within(notesSection).findByRole("textbox", {
+      name: "Meaning mnemonic",
+    });
+    await waitFor(() => expect(meaningEditor).toHaveFocus());
+    const readingEditor = await within(notesSection).findByRole("textbox", {
+      name: "Reading mnemonic",
+    });
+    expect(meaningEditor).toBeInTheDocument();
+    expect(readingEditor).toBeInTheDocument();
     expect(screen.getByLabelText("Tags")).toBeInTheDocument();
 
     // Cancel exits edit mode and restores focus to Edit trigger.
@@ -228,36 +281,37 @@ describe("EntryOverlayControls", () => {
 
     // Save exits edit mode and restores focus to Edit trigger.
     fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
-    expect(screen.getByLabelText("Meaning mnemonic")).toHaveFocus();
-    fireEvent.change(screen.getByLabelText("Meaning mnemonic"), {
-      target: { value: "Updated tree memory" },
+    const reopenedMeaningForSave = await within(notesSection).findByRole("textbox", {
+      name: "Meaning mnemonic",
     });
+    await waitFor(() => expect(reopenedMeaningForSave).toHaveFocus());
+    await user.click(
+      await within(notesSection).findByRole("button", { name: "Clear meaning mnemonic" }),
+    );
+    await user.type(reopenedMeaningForSave, "Updated tree memory");
     fireEvent.click(within(notesSection).getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(patchCalls[3]).toEqual({
-        meaningMnemonic: "Updated tree memory",
-        note: "Spring study",
+        meaningMnemonic: rt("Updated tree memory"),
+        note: rt("Spring study"),
         tags: ["spring"],
-        readingMnemonic: "Oh sakura",
+        readingMnemonic: rt("Oh sakura"),
       });
     });
     expect(within(notesSection).getByRole("button", { name: "Edit" })).toHaveFocus();
 
-    // Re-enter edit mode to test inset FormField.Textarea Clear, TokenChipInput trailing Clear, and Clear all notes focus restoration.
+    // Re-enter edit mode to test RichTextEditor Clear, TokenChipInput trailing Clear, and Clear all notes focus restoration.
     fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
-    const reopenedMeaning = screen.getByLabelText("Meaning mnemonic");
-    expect(reopenedMeaning).toHaveFocus();
-    const clearMeaningBtn = within(notesSection).getByRole("button", {
+    const reopenedMeaning = await within(notesSection).findByRole("textbox", {
+      name: "Meaning mnemonic",
+    });
+    await waitFor(() => expect(reopenedMeaning).toHaveFocus());
+    const clearMeaningBtn = await within(notesSection).findByRole("button", {
       name: "Clear meaning mnemonic",
     });
-    expect(clearMeaningBtn).toHaveClass("field-clear-btn");
-    expect(clearMeaningBtn.closest(".field-clear-wrap--multiline")).toBeInTheDocument();
     fireEvent.click(clearMeaningBtn);
-    expect(reopenedMeaning).toHaveValue("");
+    await waitFor(() => expect(reopenedMeaning).toHaveTextContent(""));
     expect(reopenedMeaning).toHaveFocus();
-    expect(
-      within(notesSection).queryByRole("button", { name: "Clear meaning mnemonic" }),
-    ).not.toBeInTheDocument();
 
     const clearTagsBtn = within(notesSection).getByRole("button", { name: "Clear tags" });
     expect(clearTagsBtn).toHaveClass("token-chip-clear-btn");
@@ -274,10 +328,10 @@ describe("EntryOverlayControls", () => {
 
     await waitFor(() => {
       expect(patchCalls[4]).toEqual({
-        meaningMnemonic: "",
-        note: "",
+        meaningMnemonic: null,
+        note: null,
         tags: [],
-        readingMnemonic: "",
+        readingMnemonic: null,
       });
     });
     expect(within(notesSection).getByRole("button", { name: "Edit" })).toHaveFocus();
@@ -319,9 +373,9 @@ describe("EntryOverlayControls", () => {
             entryId: "rad_ki",
             entryKind: "radical",
             bookmarked: false,
-            meaningMnemonic: "",
-            readingMnemonic: "",
-            note: "",
+            meaningMnemonic: null,
+            readingMnemonic: null,
+            note: null,
             synonyms: [],
             tags: [],
             readingSelectionMode: "all_except_hidden",
@@ -350,8 +404,12 @@ describe("EntryOverlayControls", () => {
       .getByRole("heading", { name: "Personal study notes" })
       .closest("section") as HTMLElement;
     fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
-    expect(screen.getByLabelText("Meaning mnemonic")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Reading mnemonic")).not.toBeInTheDocument();
+    expect(
+      await within(notesSection).findByRole("textbox", { name: "Meaning mnemonic" }),
+    ).toBeInTheDocument();
+    expect(
+      within(notesSection).queryByRole("textbox", { name: "Reading mnemonic" }),
+    ).not.toBeInTheDocument();
   });
 
   it("renders Clear notes error inside ConfirmDialog when PATCH fails", async () => {
@@ -392,9 +450,9 @@ describe("EntryOverlayControls", () => {
             entryId: "k_sakura",
             entryKind: "kanji",
             bookmarked: false,
-            meaningMnemonic: "Saved mnemonic",
-            readingMnemonic: "",
-            note: "",
+            meaningMnemonic: rt("Saved mnemonic"),
+            readingMnemonic: null,
+            note: null,
             synonyms: [],
             tags: [],
             readingSelectionMode: "all_except_hidden",
@@ -429,9 +487,9 @@ describe("EntryOverlayControls", () => {
       entryId: "k_sakura",
       entryKind: "kanji",
       bookmarked: false,
-      meaningMnemonic: "",
-      readingMnemonic: "",
-      note: "",
+      meaningMnemonic: null,
+      readingMnemonic: null,
+      note: null,
       synonyms: [],
       tags: [],
       readingSelectionMode: "all_except_hidden",
@@ -509,17 +567,18 @@ describe("EntryOverlayControls", () => {
     });
     fireEvent.click(within(modal).getByRole("button", { name: "Add reading" }));
 
+    const user = userEvent.setup();
     fireEvent.click(within(modal).getByText("Mnemonics & study note"));
-    fireEvent.change(within(modal).getByLabelText("Study note"), {
-      target: { value: "Focus on sakura compound" },
-    });
+    const studyNoteEditor = await within(modal).findByRole("textbox", { name: "Study note" });
+    await user.click(studyNoteEditor);
+    await user.type(studyNoteEditor, "Focus on sakura compound");
     fireEvent.click(within(modal).getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
       expect(patchCalls).toHaveLength(1);
     });
     expect(patchCalls[0]).toMatchObject({
-      note: "Focus on sakura compound",
+      note: rt("Focus on sakura compound"),
       customReadings: [
         expect.objectContaining({
           readingType: "kun",
@@ -536,9 +595,9 @@ describe("EntryOverlayControls", () => {
       entryId: "k_sakura",
       entryKind: "kanji",
       bookmarked: false,
-      meaningMnemonic: "",
-      readingMnemonic: "",
-      note: "",
+      meaningMnemonic: null,
+      readingMnemonic: null,
+      note: null,
       synonyms: [],
       tags: [],
       readingSelectionMode: "all_except_hidden",

@@ -37,7 +37,7 @@ const RADICAL_LIST: RadicalList = {
       positions: ["hen"],
       resolvedLocale: "en",
       name: "Three-drop Water",
-      mnemonic: "",
+      mnemonic: null,
       tags: [],
       createdAt: "2026-12-13T00:00:00Z",
       updatedAt: "2026-12-13T00:00:00Z",

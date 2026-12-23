@@ -6,13 +6,15 @@ import type {
   VocabReadingCardDTO,
 } from "@momiji/core/api";
 import { getVocabPOSCodeI18nKey } from "@momiji/core/lexicon";
+import { fromApiRichDoc } from "@momiji/core/overlays";
+import { isEmptyRichDoc, type RichDoc } from "@momiji/core/richtext";
 import {
   normalizeMeaning,
   type StudyGradedResult,
   type StudyGuardResult,
 } from "@momiji/core/study";
 import { useTranslation } from "react-i18next";
-import { EntityStamp } from "../../ui";
+import { EntityStamp, RichTextRenderer } from "../../ui";
 import { StudyAnswerInput } from "./StudyAnswerInput";
 import { StudyFuriganaText } from "./StudyFuriganaText";
 import { StudyMnemonicSection } from "./StudyMnemonicSection";
@@ -57,7 +59,7 @@ export interface StudyVocabCardProps {
   onAddSynonym?: () => void;
   onAddUserSynonym: (synonym: string) => Promise<void>;
   onRemoveUserSynonym: (synonym: string, index: number) => Promise<void>;
-  onSaveUserMnemonic: (nextValue: string) => Promise<void>;
+  onSaveUserMnemonic: (nextValue: RichDoc | null) => Promise<void>;
 }
 
 function buildKanjiHref(entryId: string, deckId?: string | null): string {
@@ -191,17 +193,20 @@ export function StudyVocabCard({
     }
   }
 
-  const mnemonic = isMeaning ? card.payload.meaningMnemonic : card.payload.readingMnemonic;
+  const mnemonic = fromApiRichDoc(
+    isMeaning ? card.payload.meaningMnemonic : card.payload.readingMnemonic,
+  );
   const mnemonicLocale = isMeaning
     ? card.payload.meaningMnemonicLocale
     : card.payload.readingMnemonicLocale;
   const mnemonicSource = isMeaning
     ? card.payload.meaningMnemonicSource
     : card.payload.readingMnemonicSource;
-  const userMnemonic = isMeaning
-    ? card.payload.userMeaningMnemonic
-    : card.payload.userReadingMnemonic;
-  const hasDeckNote = Boolean(payload.deckNote?.trim());
+  const userMnemonic = fromApiRichDoc(
+    isMeaning ? card.payload.userMeaningMnemonic : card.payload.userReadingMnemonic,
+  );
+  const deckNoteDoc = fromApiRichDoc(payload.deckNote);
+  const hasDeckNote = !isEmptyRichDoc(deckNoteDoc);
 
   const showWrongEscape =
     isRevealed && modality === "typed" && settledOutcome !== null && settledOutcome !== "correct";
@@ -397,7 +402,12 @@ export function StudyVocabCard({
                   <section className="study-ref-section">
                     <h2 className="study-ref-label">{t("cards.deck_note", { ns: "study" })}</h2>
                     <div className="study-notes-well">
-                      <p className="study-deck-note-text">{payload.deckNote}</p>
+                      <RichTextRenderer
+                        doc={deckNoteDoc}
+                        compact
+                        headingLevelOffset={1}
+                        className="study-deck-note-text"
+                      />
                     </div>
                   </section>
                 )}

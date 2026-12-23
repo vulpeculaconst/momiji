@@ -5,7 +5,9 @@ import type {
   OverlayDTO,
   OverlayReadingRefDTO,
 } from "../api/client.js";
+import { plainTextToRichDoc, type RichDoc } from "../richtext/index.js";
 import {
+  type ApiRichDoc,
   applyMeaningQuickPreset,
   applyReadingQuickPreset,
   buildDeckKanjiReadingTogglePatch,
@@ -54,6 +56,18 @@ import {
   toOverlayListParams,
   validateOverlayToken,
 } from "./index.js";
+
+function rt(text: string): RichDoc {
+  const doc = plainTextToRichDoc(text);
+  if (!doc) {
+    throw new Error(`Expected non-empty RichDoc for "${text}"`);
+  }
+  return doc;
+}
+
+function rtApi(text: string): ApiRichDoc {
+  return rt(text) as unknown as ApiRichDoc;
+}
 
 const canonicalReadings: KanjiReading[] = [
   { type: "on", reading: "オウ", okurigana: "", isPrimary: true, isJoyo: true, sortOrder: 0 },
@@ -297,9 +311,9 @@ describe("@momiji/core/overlays", () => {
       meaningSelectionMode: "all_except_hidden",
       meaningRules: [{ locale: "de", meaningNorm: "essen" }],
       synonyms: ["dine"],
-      meaningMnemonic: "Good food",
-      readingMnemonic: "Shock",
-      note: "Lesson 4",
+      meaningMnemonic: rtApi("Good food"),
+      readingMnemonic: rtApi("Shock"),
+      note: rtApi("Lesson 4"),
     };
 
     const editorValue = overlayDtoToEditorValue(dto);
@@ -327,21 +341,21 @@ describe("@momiji/core/overlays", () => {
       customReadings: [
         { readingType: "kun", reading: "た", okurigana: "べます", isPrimary: true, sortOrder: 0 },
       ],
-      note: "Lesson 4",
+      note: rtApi("Lesson 4"),
       translations: {
         en: {
           meaningSelectionMode: "all_except_hidden",
           meaningRules: [],
           synonyms: ["dine"],
-          meaningMnemonic: "Good food",
-          readingMnemonic: "Shock",
+          meaningMnemonic: rtApi("Good food"),
+          readingMnemonic: rtApi("Shock"),
         },
         de: {
           meaningSelectionMode: "selected_only",
           meaningRules: ["essen"],
           synonyms: ["speisen"],
-          meaningMnemonic: "Gutes Essen",
-          readingMnemonic: "",
+          meaningMnemonic: rtApi("Gutes Essen"),
+          readingMnemonic: null,
         },
       },
     });
@@ -352,21 +366,21 @@ describe("@momiji/core/overlays", () => {
       readingSelectionMode: "all_except_hidden",
       readingRules: [],
       customReadings: [],
-      note: "Lesson 4",
+      note: rt("Lesson 4"),
       translations: {
         en: {
           meaningSelectionMode: "all_except_hidden",
           meaningRules: [],
           synonyms: ["dine"],
-          meaningMnemonic: "Good food",
-          readingMnemonic: "",
+          meaningMnemonic: rt("Good food"),
+          readingMnemonic: null,
         },
         de: {
           meaningSelectionMode: "selected_only",
           meaningRules: ["essen"],
           synonyms: ["speisen"],
-          meaningMnemonic: "Gutes Essen",
-          readingMnemonic: "",
+          meaningMnemonic: rt("Gutes Essen"),
+          readingMnemonic: null,
         },
       },
     });
@@ -631,9 +645,9 @@ describe("@momiji/core/overlays", () => {
       readingSelectionMode: "selected_only" as const,
       customReadings: [{ type: "kun" as const, reading: "た", okurigana: "べます" }],
       synonyms: ["bite"],
-      meaningMnemonic: "Custom",
-      readingMnemonic: "Custom",
-      note: "Custom",
+      meaningMnemonic: rt("Custom"),
+      readingMnemonic: rt("Custom"),
+      note: rt("Custom"),
     };
 
     const reset = resetPersonalOverlayValue(dirty, new Set(["readings"]));
@@ -642,9 +656,9 @@ describe("@momiji/core/overlays", () => {
     expect(reset.meaningSelectionMode).toBe("all_except_hidden");
     expect(reset.meaningRules).toEqual([]);
     expect(reset.synonyms).toEqual([]);
-    expect(reset.meaningMnemonic).toBe("");
-    expect(reset.readingMnemonic).toBe("");
-    expect(reset.note).toBe("");
+    expect(reset.meaningMnemonic).toBeNull();
+    expect(reset.readingMnemonic).toBeNull();
+    expect(reset.note).toBeNull();
   });
 
   it("preserves meaning rules across locales without overwriting or wiping the other locale", () => {
@@ -720,9 +734,9 @@ describe("@momiji/core/overlays", () => {
       customReadings: [
         { type: "vocab" as const, reading: "くう", okurigana: "", isPrimary: false, sortOrder: 1 },
       ],
-      meaningMnemonic: "Eat mnemonic",
-      readingMnemonic: "Taberu mnemonic",
-      note: "Common verb",
+      meaningMnemonic: rt("Eat mnemonic"),
+      readingMnemonic: rt("Taberu mnemonic"),
+      note: rt("Common verb"),
     };
 
     const personalVocab = editorValueToPatchPersonalOverlay(vocabValue, "vocab", "en");
@@ -733,7 +747,7 @@ describe("@momiji/core/overlays", () => {
     expect(personalVocab.customReadings).toEqual([
       { readingType: "vocab", reading: "くう", okurigana: "", isPrimary: false, sortOrder: 1 },
     ]);
-    expect(personalVocab.readingMnemonic).toBe("Taberu mnemonic");
+    expect(personalVocab.readingMnemonic).toEqual(rt("Taberu mnemonic"));
 
     const personalRadical = editorValueToPatchPersonalOverlay(vocabValue, "radical", "en");
     expect(personalRadical.readingSelectionMode).toBeUndefined();
@@ -752,8 +766,8 @@ describe("@momiji/core/overlays", () => {
             meaningSelectionMode: "all_except_hidden",
             meaningRules: [],
             synonyms: [],
-            meaningMnemonic: "Deck meaning",
-            readingMnemonic: "Deck reading",
+            meaningMnemonic: rt("Deck meaning"),
+            readingMnemonic: rt("Deck reading"),
           },
         },
       },
@@ -763,7 +777,7 @@ describe("@momiji/core/overlays", () => {
     expect(deckPayload.readingSelectionMode).toBe("selected_only");
     expect(deckPayload.readingRules).toHaveLength(1);
     expect(deckPayload.customReadings).toHaveLength(1);
-    expect(deckPayload.translations?.en?.readingMnemonic).toBe("Deck reading");
+    expect(deckPayload.translations?.en?.readingMnemonic).toEqual(rt("Deck reading"));
 
     const deckRadicalPayload = deckEditorValueToPutCollectionOverlay(
       {
@@ -776,8 +790,8 @@ describe("@momiji/core/overlays", () => {
             meaningSelectionMode: "all_except_hidden",
             meaningRules: [],
             synonyms: [],
-            meaningMnemonic: "Deck meaning",
-            readingMnemonic: "Deck reading",
+            meaningMnemonic: rt("Deck meaning"),
+            readingMnemonic: rt("Deck reading"),
           },
         },
       },
@@ -787,7 +801,7 @@ describe("@momiji/core/overlays", () => {
     expect(deckRadicalPayload.readingSelectionMode).toBe("all_except_hidden");
     expect(deckRadicalPayload.readingRules).toEqual([]);
     expect(deckRadicalPayload.customReadings).toEqual([]);
-    expect(deckRadicalPayload.translations?.en?.readingMnemonic).toBe("");
+    expect(deckRadicalPayload.translations?.en?.readingMnemonic).toBeNull();
   });
 
   it("deduplicates repeated meaning norms in applyMeaningQuickPreset", () => {
@@ -837,21 +851,21 @@ describe("@momiji/core/overlays", () => {
           sortOrder: 0,
         },
       ],
-      note: "Deck note stays intact",
+      note: rt("Deck note stays intact"),
       translations: {
         en: {
           meaningSelectionMode: "all_except_hidden" as const,
           meaningRules: [],
           synonyms: ["sakura"],
-          meaningMnemonic: "Keep me",
-          readingMnemonic: "Keep me too",
+          meaningMnemonic: rt("Keep me"),
+          readingMnemonic: rt("Keep me too"),
         },
         de: {
           meaningSelectionMode: "all_except_hidden" as const,
           meaningRules: [],
           synonyms: ["Kirschblüte"],
-          meaningMnemonic: "",
-          readingMnemonic: "",
+          meaningMnemonic: null,
+          readingMnemonic: null,
         },
       },
     };
@@ -868,14 +882,14 @@ describe("@momiji/core/overlays", () => {
       { type: "nanori", reading: "さき", okurigana: "" },
     ]);
     expect(toggled.customReadings).toEqual(initial.customReadings);
-    expect(toggled.note).toBe("Deck note stays intact");
+    expect(toggled.note).toEqual(rt("Deck note stays intact"));
     expect(toggled.translations).toEqual(initial.translations);
 
     const cleared = clearKanjiReadingsToViaVocabOnly(toggled);
     expect(cleared.readingSelectionMode).toBe("selected_only");
     expect(cleared.readingRules).toEqual([]);
     expect(cleared.customReadings).toEqual(initial.customReadings);
-    expect(cleared.note).toBe("Deck note stays intact");
+    expect(cleared.note).toEqual(rt("Deck note stays intact"));
     expect(cleared.translations).toEqual(initial.translations);
 
     const patch = buildDeckKanjiReadingTogglePatch(

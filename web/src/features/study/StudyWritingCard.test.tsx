@@ -1,6 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import type { KanjiWritingCardDTO, StudySessionSettingsDTO } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import { toApiRichDoc } from "@momiji/core/overlays";
+import { plainTextToRichDoc } from "@momiji/core/richtext";
 import type { StrokeEvaluator, WritingHandedness } from "@momiji/core/writing";
 import { useStudyCardController } from "@momiji/react/study";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -134,11 +136,11 @@ function makeWritingCard(overrides: Partial<KanjiWritingCardDTO> = {}): KanjiWri
           sortOrder: 1,
         },
       ],
-      meaningMnemonic: "Two crossed lines make ten.",
+      meaningMnemonic: toApiRichDoc(plainTextToRichDoc("Two crossed lines make ten.")),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
-      userMeaningMnemonic: "",
-      deckNote: "Draw horizontal before vertical.",
+      userMeaningMnemonic: null,
+      deckNote: toApiRichDoc(plainTextToRichDoc("Draw horizontal before vertical.")),
       sourceCollectionId: "col_1",
       sourceCollectionTitle: "N5 Core",
     },

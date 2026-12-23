@@ -5,6 +5,8 @@ import type {
   StudySessionSettingsDTO,
 } from "@momiji/core/api";
 import { getPositionIconName } from "@momiji/core/lexicon";
+import { fromApiRichDoc } from "@momiji/core/overlays";
+import { isEmptyRichDoc, type RichDoc } from "@momiji/core/richtext";
 import {
   normalizeMeaning,
   type StudyGradedResult,
@@ -12,7 +14,7 @@ import {
 } from "@momiji/core/study";
 import { usePositionLabel } from "@momiji/react";
 import { useTranslation } from "react-i18next";
-import { EntityStamp, Icon } from "../../ui";
+import { EntityStamp, Icon, RichTextRenderer } from "../../ui";
 import { StudyAnswerInput } from "./StudyAnswerInput";
 import { StudyMnemonicSection } from "./StudyMnemonicSection";
 import { StudyPersonalSynonyms } from "./StudyPersonalSynonyms";
@@ -54,7 +56,7 @@ export interface StudyRadicalCardProps {
   onAddSynonym?: () => void;
   onAddUserSynonym: (synonym: string) => Promise<void>;
   onRemoveUserSynonym: (synonym: string, index: number) => Promise<void>;
-  onSaveUserMnemonic: (nextValue: string) => Promise<void>;
+  onSaveUserMnemonic: (nextValue: RichDoc | null) => Promise<void>;
 }
 
 function buildKanjiHref(entryId: string, deckId?: string | null): string {
@@ -148,7 +150,8 @@ export function StudyRadicalCard({
   }
 
   const trimmedJapaneseName = payload.japaneseName?.trim() ?? "";
-  const hasDeckNote = Boolean(payload.deckNote?.trim());
+  const deckNoteDoc = fromApiRichDoc(payload.deckNote);
+  const hasDeckNote = !isEmptyRichDoc(deckNoteDoc);
   const hasPositions = payload.positions.length > 0;
   const originKanji = payload.originKanji ?? null;
   const hasRightPane = hasPositions || originKanji !== null;
@@ -276,8 +279,8 @@ export function StudyRadicalCard({
                 <StudyMnemonicSection
                   cardId={card.id}
                   kind="meaning"
-                  userMnemonic={payload.userMeaningMnemonic}
-                  referenceMnemonic={payload.meaningMnemonic}
+                  userMnemonic={fromApiRichDoc(payload.userMeaningMnemonic)}
+                  referenceMnemonic={fromApiRichDoc(payload.meaningMnemonic)}
                   referenceSource={payload.meaningMnemonicSource}
                   referenceLocale={payload.meaningMnemonicLocale}
                   activeLocale={payload.activeLocale}
@@ -289,7 +292,12 @@ export function StudyRadicalCard({
                   <section className="study-ref-section">
                     <h2 className="study-ref-label">{t("cards.deck_note", { ns: "study" })}</h2>
                     <div className="study-notes-well">
-                      <p className="study-deck-note-text">{payload.deckNote}</p>
+                      <RichTextRenderer
+                        doc={deckNoteDoc}
+                        compact
+                        headingLevelOffset={1}
+                        className="study-deck-note-text"
+                      />
                     </div>
                   </section>
                 )}

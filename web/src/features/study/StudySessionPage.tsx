@@ -1,7 +1,8 @@
 import "./study.css";
 import { ApiError, type PatchStudySessionSettingsDTO, type StudyCardDTO } from "@momiji/core/api";
 import type { LocaleCode } from "@momiji/core/i18n";
-import { validateOverlayToken } from "@momiji/core/overlays";
+import { toApiRichDoc, validateOverlayToken } from "@momiji/core/overlays";
+import { isEmptyRichDoc, type RichDoc } from "@momiji/core/richtext";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { normalizeMeaning, type StudyGradedResult } from "@momiji/core/study";
 import { useLocale } from "@momiji/react";
@@ -34,7 +35,13 @@ function isEditableElement(target: EventTarget | null): boolean {
     return false;
   }
   const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable ||
+    Boolean(target.closest("[contenteditable='true'], [contenteditable='']"))
+  );
 }
 
 function isInteractiveElement(target: EventTarget | null): boolean {
@@ -356,7 +363,7 @@ export function StudySessionPage() {
   );
 
   const handleSaveUserMnemonic = useCallback(
-    async (nextValue: string) => {
+    async (nextValue: RichDoc | null) => {
       if (!currentCard || overlayMutationInFlightRef.current) {
         return;
       }
@@ -366,16 +373,17 @@ export function StudySessionPage() {
         currentCard.cardType === "kanji_meaning" ||
         currentCard.cardType === "kanji_writing" ||
         currentCard.cardType === "vocab_meaning";
+      const payload = toApiRichDoc(nextValue);
       overlayMutationInFlightRef.current = true;
       setOverlayError(null);
       try {
         await patchUserOverlayMutation.mutateAsync({
           entryId: currentCard.entryId,
-          patch: isMeaning ? { meaningMnemonic: nextValue } : { readingMnemonic: nextValue },
+          patch: isMeaning ? { meaningMnemonic: payload } : { readingMnemonic: payload },
         });
         if (activeCardIdRef.current === originCardId) {
           toast.show(
-            t(nextValue.trim() ? "actions.mnemonic_saved" : "actions.mnemonic_cleared", {
+            t(!isEmptyRichDoc(nextValue) ? "actions.mnemonic_saved" : "actions.mnemonic_cleared", {
               ns: "study",
             }),
             "success",

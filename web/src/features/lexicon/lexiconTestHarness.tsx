@@ -1,6 +1,17 @@
 import type { KanjiDetail, KanjiListItem, RadicalDetail } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import type { ApiRichDoc } from "@momiji/core/overlays";
+import { plainTextToRichDoc } from "@momiji/core/richtext";
 import { ApiClientProvider } from "@momiji/react";
+
+export function rt(text: string): ApiRichDoc {
+  const doc = plainTextToRichDoc(text);
+  if (!doc) {
+    throw new Error(`Expected non-empty RichDoc for "${text}"`);
+  }
+  return doc as unknown as ApiRichDoc;
+}
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
@@ -241,9 +252,9 @@ export const SAMPLE_KANJI_HIBIKI: KanjiDetail = {
   frequencyRank: 1120,
   compositionType: "phono_semantic",
   resolvedLocale: "en",
-  meaningMnemonic: "Sound returning from the hometown valley.",
-  readingMnemonic: "Resounds across KYO.",
-  etymologyNote: "Phono-semantic compound of 郷 (phonetic) and 音 (semantic).",
+  meaningMnemonic: rt("Sound returning from the hometown valley."),
+  readingMnemonic: rt("Resounds across KYO."),
+  etymologyNote: rt("Phono-semantic compound of 郷 (phonetic) and 音 (semantic)."),
   usedInKanjiCount: 2,
   usedInVocabCount: 0,
   createdAt: "2026-12-13T00:00:00Z",
@@ -310,9 +321,9 @@ export const SAMPLE_KANJI_FALLBACK: KanjiDetail = {
   joyoGrade: 6,
   frequencyRank: 1450,
   resolvedLocale: "en",
-  meaningMnemonic: "",
-  readingMnemonic: "",
-  etymologyNote: "",
+  meaningMnemonic: null,
+  readingMnemonic: null,
+  etymologyNote: null,
   usedInKanjiCount: 0,
   meanings: [{ text: "crimson", isPrimary: true, sortOrder: 0 }],
   readings: [
@@ -334,7 +345,7 @@ export const SAMPLE_RADICAL_SANZUI: RadicalDetail = {
   positions: ["hen"],
   resolvedLocale: "en",
   name: "Water",
-  mnemonic: "Three droplets splashing beside a river bank.",
+  mnemonic: rt("Three droplets splashing beside a river bank."),
   usedInKanjiCount: 2,
   createdAt: "2026-12-13T00:00:00Z",
   updatedAt: "2026-12-13T00:00:00Z",
@@ -359,7 +370,7 @@ export const SAMPLE_RADICAL_CANONICAL: RadicalDetail = {
   positions: ["standalone", "ashi"],
   resolvedLocale: "en",
   name: "Water",
-  mnemonic: "Flowing river stream.",
+  mnemonic: rt("Flowing river stream."),
   usedInKanjiCount: 1,
   createdAt: "2026-12-13T00:00:00Z",
   updatedAt: "2026-12-13T00:00:00Z",

@@ -15,7 +15,51 @@ import type {
   PutCollectionItemOverlayInput,
   ReadingRuleDTO,
 } from "../api/client.js";
+import type { components } from "../api/schema.js";
 import { DEFAULT_LOCALE, isSupportedLocale, type LocaleCode } from "../i18n/index.js";
+import { isEmptyRichDoc, plainTextToRichDoc, type RichDoc } from "../richtext/index.js";
+
+export type ApiRichDoc = components["schemas"]["RichDoc"];
+
+/**
+ * Adapts a generated OpenAPI RichDoc (or legacy string) into a readonly
+ * `@momiji/core/richtext` `RichDoc | null`.
+ */
+export function fromApiRichDoc(
+  doc: ApiRichDoc | RichDoc | string | null | undefined,
+): RichDoc | null {
+  if (doc == null) {
+    return null;
+  }
+  if (typeof doc === "string") {
+    return plainTextToRichDoc(doc);
+  }
+  if (doc.type !== "doc" || !Array.isArray(doc.content)) {
+    return null;
+  }
+  return doc as unknown as RichDoc;
+}
+
+/**
+ * Adapts a `@momiji/core/richtext` `RichDoc | null` to the mutable OpenAPI
+ * write schema, mapping empty/null docs to `null` so writes clear cleanly.
+ */
+export function toApiRichDoc(doc: RichDoc | null | undefined): ApiRichDoc | null {
+  if (!doc || isEmptyRichDoc(doc)) {
+    return null;
+  }
+  return doc as unknown as ApiRichDoc;
+}
+
+function isProseNonEmpty(value: RichDoc | string | null | undefined): boolean {
+  if (value == null) {
+    return false;
+  }
+  if (typeof value === "string") {
+    return value.trim().length > 0;
+  }
+  return !isEmptyRichDoc(value);
+}
 
 export const OVERLAY_LIMITS = {
   meaningMnemonic: 4000,
@@ -42,9 +86,9 @@ export type OverlaySortOption = (typeof OVERLAY_SORT_OPTIONS)[number];
 
 export interface OverlayDraft {
   bookmarked?: boolean;
-  meaningMnemonic?: string;
-  readingMnemonic?: string;
-  note?: string;
+  meaningMnemonic?: RichDoc | string | null;
+  readingMnemonic?: RichDoc | string | null;
+  note?: RichDoc | string | null;
   synonyms?: readonly string[];
   tags?: readonly string[];
   readingSelectionMode?: OverlaySelectionMode;
@@ -120,13 +164,13 @@ export function isOverlayEmpty(draft: OverlayDraft): boolean {
   if (draft.bookmarked) {
     return false;
   }
-  if ((draft.meaningMnemonic ?? "").trim().length > 0) {
+  if (isProseNonEmpty(draft.meaningMnemonic)) {
     return false;
   }
-  if ((draft.readingMnemonic ?? "").trim().length > 0) {
+  if (isProseNonEmpty(draft.readingMnemonic)) {
     return false;
   }
-  if ((draft.note ?? "").trim().length > 0) {
+  if (isProseNonEmpty(draft.note)) {
     return false;
   }
   if ((draft.synonyms?.length ?? 0) > 0) {
@@ -533,18 +577,18 @@ export interface EntryOverlayValue {
   meaningSelectionMode: EntryOverlaySelectionMode;
   meaningRules: readonly EntryOverlayMeaningRule[];
   synonyms: readonly string[];
-  meaningMnemonic: string;
-  readingMnemonic: string;
-  note: string;
+  meaningMnemonic: RichDoc | null;
+  readingMnemonic: RichDoc | null;
+  note: RichDoc | null;
 }
 
 export interface EntryOverlayDeckReference {
   deckTitle?: string;
   lockedCategories?: readonly EntryOverlayLockedCategory[];
   lockedByDeckTitle?: string;
-  meaningMnemonic?: string;
-  readingMnemonic?: string;
-  note?: string;
+  meaningMnemonic?: RichDoc | null;
+  readingMnemonic?: RichDoc | null;
+  note?: RichDoc | null;
   effectiveReadings?: readonly EntryOverlayCustomReading[];
   effectiveMeanings?: readonly string[];
 }
@@ -637,9 +681,9 @@ export function createEmptyOverlayValue(): EntryOverlayValue {
     meaningSelectionMode: "all_except_hidden",
     meaningRules: [],
     synonyms: [],
-    meaningMnemonic: "",
-    readingMnemonic: "",
-    note: "",
+    meaningMnemonic: null,
+    readingMnemonic: null,
+    note: null,
   };
 }
 
@@ -656,15 +700,15 @@ export interface DeckLocaleOverlayValue {
   meaningSelectionMode: EntryOverlaySelectionMode;
   meaningRules: readonly string[];
   synonyms: readonly string[];
-  meaningMnemonic: string;
-  readingMnemonic: string;
+  meaningMnemonic: RichDoc | null;
+  readingMnemonic: RichDoc | null;
 }
 
 export interface DeckOverlayValue {
   readingSelectionMode: EntryOverlaySelectionMode;
   readingRules: readonly EntryOverlayReadingRule[];
   customReadings: readonly EntryOverlayCustomReading[];
-  note: string;
+  note: RichDoc | null;
   translations: Readonly<Record<string, DeckLocaleOverlayValue>>;
 }
 
@@ -673,8 +717,8 @@ export function createEmptyDeckLocaleOverlayValue(): DeckLocaleOverlayValue {
     meaningSelectionMode: "all_except_hidden",
     meaningRules: [],
     synonyms: [],
-    meaningMnemonic: "",
-    readingMnemonic: "",
+    meaningMnemonic: null,
+    readingMnemonic: null,
   };
 }
 
@@ -683,7 +727,7 @@ export function createEmptyDeckOverlayValue(): DeckOverlayValue {
     readingSelectionMode: "all_except_hidden",
     readingRules: [],
     customReadings: [],
-    note: "",
+    note: null,
     translations: {},
   };
 }
@@ -696,8 +740,8 @@ export function hasDeckLocaleContent(tr: DeckLocaleOverlayValue | undefined): bo
     tr.meaningSelectionMode !== "all_except_hidden" ||
     tr.meaningRules.length > 0 ||
     tr.synonyms.length > 0 ||
-    tr.meaningMnemonic.trim().length > 0 ||
-    tr.readingMnemonic.trim().length > 0
+    !isEmptyRichDoc(tr.meaningMnemonic) ||
+    !isEmptyRichDoc(tr.readingMnemonic)
   );
 }
 
@@ -740,8 +784,8 @@ export function deckOverlayDtoToEditorValue(
       meaningSelectionMode: tr.meaningSelectionMode ?? "all_except_hidden",
       meaningRules: [...(tr.meaningRules ?? [])],
       synonyms: [...(tr.synonyms ?? [])],
-      meaningMnemonic: tr.meaningMnemonic ?? "",
-      readingMnemonic: tr.readingMnemonic ?? "",
+      meaningMnemonic: fromApiRichDoc(tr.meaningMnemonic),
+      readingMnemonic: fromApiRichDoc(tr.readingMnemonic),
     };
   }
   return {
@@ -758,7 +802,7 @@ export function deckOverlayDtoToEditorValue(
       isPrimary: cr.isPrimary,
       sortOrder: cr.sortOrder,
     })),
-    note: dto.note,
+    note: fromApiRichDoc(dto.note),
     translations,
   };
 }
@@ -824,8 +868,10 @@ export function deckEditorValueToPutCollectionOverlay(
       meaningSelectionMode: tr.meaningSelectionMode,
       meaningRules: [...tr.meaningRules],
       synonyms: [...tr.synonyms],
-      meaningMnemonic: tr.meaningMnemonic,
-      readingMnemonic: entryKindSupportsReadings(entryKind) ? tr.readingMnemonic : "",
+      meaningMnemonic: toApiRichDoc(tr.meaningMnemonic),
+      readingMnemonic: entryKindSupportsReadings(entryKind)
+        ? toApiRichDoc(tr.readingMnemonic)
+        : null,
     };
   }
   const supportsReadings = entryKindSupportsReadings(entryKind);
@@ -847,7 +893,7 @@ export function deckEditorValueToPutCollectionOverlay(
           sortOrder: cr.sortOrder ?? idx,
         }))
       : [],
-    note: value.note,
+    note: toApiRichDoc(value.note),
     translations,
   };
 }
@@ -893,9 +939,9 @@ export function overlayDtoToEditorValue(
       meaningNorm: rule.meaningNorm,
     })),
     synonyms: [...dto.synonyms],
-    meaningMnemonic: dto.meaningMnemonic,
-    readingMnemonic: dto.readingMnemonic,
-    note: dto.note,
+    meaningMnemonic: fromApiRichDoc(dto.meaningMnemonic),
+    readingMnemonic: fromApiRichDoc(dto.readingMnemonic),
+    note: fromApiRichDoc(dto.note),
   };
 }
 
@@ -935,10 +981,10 @@ export function editorValueToPatchPersonalOverlay(
   }
 
   if (!locked.has("mnemonics")) {
-    payload.meaningMnemonic = value.meaningMnemonic;
-    payload.note = value.note;
+    payload.meaningMnemonic = toApiRichDoc(value.meaningMnemonic);
+    payload.note = toApiRichDoc(value.note);
     if (entryKindSupportsReadings(entryKind)) {
-      payload.readingMnemonic = value.readingMnemonic;
+      payload.readingMnemonic = toApiRichDoc(value.readingMnemonic);
     }
   }
 
@@ -1357,7 +1403,7 @@ export function resetPersonalOverlayValue(
       : { meaningSelectionMode: "all_except_hidden", meaningRules: [], synonyms: [] }),
     ...(lockedCategories.has("mnemonics")
       ? {}
-      : { meaningMnemonic: "", readingMnemonic: "", note: "" }),
+      : { meaningMnemonic: null, readingMnemonic: null, note: null }),
   };
 }
 

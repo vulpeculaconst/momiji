@@ -8,6 +8,8 @@ import {
 } from "@momiji/core/api";
 import { getEntryLexiconPath } from "@momiji/core/collections";
 import { buildLexiconPath, getPositionIconName, isLocaleFallback } from "@momiji/core/lexicon";
+import { fromApiRichDoc } from "@momiji/core/overlays";
+import { isEmptyRichDoc } from "@momiji/core/richtext";
 import {
   useEntryOverlay,
   useLexiconErrorMessage,
@@ -23,7 +25,15 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
-import { AlertBanner, Button, EmptyState, EntitySpecimen, Icon, Surface } from "../../ui";
+import {
+  AlertBanner,
+  Button,
+  EmptyState,
+  EntitySpecimen,
+  Icon,
+  RichTextRenderer,
+  Surface,
+} from "../../ui";
 import { useOptionalAuth } from "../auth";
 import { CollectionItemOverlayDialog } from "../collections/CollectionItemOverlayDialog";
 import {
@@ -83,8 +93,8 @@ export function RadicalDetailPage() {
         activeReadings: [],
         customReadings: [],
         effectiveMeanings: [],
-        hasMnemonic: Boolean(effective.meaningMnemonic),
-        hasNote: Boolean(effective.deckNote),
+        hasMnemonic: !isEmptyRichDoc(fromApiRichDoc(effective.meaningMnemonic)),
+        hasNote: !isEmptyRichDoc(fromApiRichDoc(effective.deckNote)),
       },
       createdAt: "",
       updatedAt: "",
@@ -181,9 +191,13 @@ export function RadicalDetailPage() {
       : effective && effective.meanings.length > 0
         ? effective.meanings.map((m) => m.meaning).join(", ")
         : radical.name;
+  const baseMnemonicDoc = fromApiRichDoc(radical.mnemonic);
+  const effMeaningMnemonicDoc = fromApiRichDoc(effective?.meaningMnemonic);
+  const effCanonicalMeaningDoc = fromApiRichDoc(effective?.canonicalMeaningMnemonic);
+  const effDeckNoteDoc = fromApiRichDoc(effective?.deckNote);
   const hasMnemonicSection = effective
-    ? Boolean(effective.meaningMnemonic.trim() || effective.deckNote.trim())
-    : Boolean(radical.mnemonic.trim());
+    ? !isEmptyRichDoc(effMeaningMnemonicDoc) || !isEmptyRichDoc(effDeckNoteDoc)
+    : !isEmptyRichDoc(baseMnemonicDoc);
 
   return (
     <div className="radical-detail-wrap">
@@ -410,27 +424,35 @@ export function RadicalDetailPage() {
             <h2 id="radical-mnemonic-heading">{t("radical_detail.mnemonic_heading")}</h2>
             {effective ? (
               <dl className="kanji-notes-list">
-                {effective.meaningMnemonic.trim() && (
+                {!isEmptyRichDoc(effMeaningMnemonicDoc) && (
                   <MnemonicWithPeek
                     label={t("radical_detail.mnemonic_heading")}
-                    text={effective.meaningMnemonic}
+                    doc={effMeaningMnemonicDoc}
                     source={effective.meaningMnemonicSource}
                     locale={effective.meaningMnemonicLocale}
                     activeLocale={effective.activeLocale}
-                    baseMnemonic={effective.canonicalMeaningMnemonic || radical.mnemonic}
+                    baseMnemonic={
+                      !isEmptyRichDoc(effCanonicalMeaningDoc)
+                        ? effCanonicalMeaningDoc
+                        : baseMnemonicDoc
+                    }
                   />
                 )}
-                {effective.deckNote.trim() && (
+                {!isEmptyRichDoc(effDeckNoteDoc) && (
                   <div className="kanji-note-entry">
                     <dt className="field-kicker">
                       {t("collections:study_context.deck_note_heading")}
                     </dt>
-                    <dd className="prose">{effective.deckNote}</dd>
+                    <dd className="prose">
+                      <RichTextRenderer doc={effDeckNoteDoc} headingLevelOffset={1} />
+                    </dd>
                   </div>
                 )}
               </dl>
             ) : (
-              <p className="prose">{radical.mnemonic}</p>
+              <div className="prose">
+                <RichTextRenderer doc={baseMnemonicDoc} headingLevelOffset={1} />
+              </div>
             )}
           </section>
         )}

@@ -13,11 +13,14 @@ import {
   type EntryOverlayValue,
   editorValueToPatchPersonalOverlay,
   entryKindSupportsReadings,
+  fromApiRichDoc,
   OVERLAY_LIMITS,
   type OverlayCanonicalReading,
   overlayDtoToEditorValue,
+  toApiRichDoc,
   validateOverlayToken,
 } from "@momiji/core/overlays";
+import { areRichDocsEqual, isEmptyRichDoc, type RichDoc } from "@momiji/core/richtext";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import { useOverlayTags, usePatchOverlayMutation, useToggleBookmarkMutation } from "@momiji/react";
 import {
@@ -39,6 +42,8 @@ import {
   Icon,
   IconButton,
   ModalDialog,
+  RichTextEditor,
+  RichTextRenderer,
   Surface,
   TokenChipInput,
   useToast,
@@ -388,7 +393,6 @@ export function PersonalStudyNotesSection({
   const patchMutation = usePatchOverlayMutation(entryId);
   const headingId = useId();
 
-  const meaningRef = useRef<HTMLTextAreaElement | null>(null);
   const editTriggerRef = useRef<HTMLButtonElement | null>(null);
   const shouldFocusEditTriggerRef = useRef(false);
   const overlayEditorRef = useRef<EntryOverlayEditorHandle | null>(null);
@@ -396,9 +400,9 @@ export function PersonalStudyNotesSection({
   const [editing, setEditing] = useState(false);
   const [internalCustomizeOpen, setInternalCustomizeOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
-  const [meaningMnemonic, setMeaningMnemonic] = useState("");
-  const [readingMnemonic, setReadingMnemonic] = useState("");
-  const [note, setNote] = useState("");
+  const [meaningMnemonic, setMeaningMnemonic] = useState<RichDoc | null>(null);
+  const [readingMnemonic, setReadingMnemonic] = useState<RichDoc | null>(null);
+  const [note, setNote] = useState<RichDoc | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [trackedEntryId, setTrackedEntryId] = useState(entryId);
 
@@ -414,9 +418,7 @@ export function PersonalStudyNotesSection({
   }
 
   useEffect(() => {
-    if (editing) {
-      meaningRef.current?.focus();
-    } else if (shouldFocusEditTriggerRef.current) {
+    if (!editing && shouldFocusEditTriggerRef.current) {
       shouldFocusEditTriggerRef.current = false;
       editTriggerRef.current?.focus();
     }
@@ -430,9 +432,9 @@ export function PersonalStudyNotesSection({
 
   useEffect(() => {
     if (!editing) {
-      setMeaningMnemonic(overlay?.meaningMnemonic ?? "");
-      setReadingMnemonic(overlay?.readingMnemonic ?? "");
-      setNote(overlay?.note ?? "");
+      setMeaningMnemonic(fromApiRichDoc(overlay?.meaningMnemonic));
+      setReadingMnemonic(fromApiRichDoc(overlay?.readingMnemonic));
+      setNote(fromApiRichDoc(overlay?.note));
       setTags(overlay?.tags ?? []);
     }
   }, [editing, overlay?.meaningMnemonic, overlay?.readingMnemonic, overlay?.note, overlay?.tags]);
@@ -445,45 +447,65 @@ export function PersonalStudyNotesSection({
     mnemonicsLocked;
 
   const supportsReadings = entryKindSupportsReadings(entryKind);
-  const savedMeaning = hideCustomizeAction ? "" : (overlay?.meaningMnemonic?.trim() ?? "");
+  const savedMeaning = hideCustomizeAction ? null : fromApiRichDoc(overlay?.meaningMnemonic);
   const savedReading =
-    hideCustomizeAction || !supportsReadings ? "" : (overlay?.readingMnemonic?.trim() ?? "");
-  const savedNote = overlay?.note?.trim() ?? "";
+    hideCustomizeAction || !supportsReadings ? null : fromApiRichDoc(overlay?.readingMnemonic);
+  const savedNote = fromApiRichDoc(overlay?.note);
   const savedTags = overlay?.tags ?? EMPTY_TAGS;
   const savedCustomReadings = hideCustomizeAction
     ? EMPTY_CUSTOM_READINGS
     : (overlay?.customReadings ?? EMPTY_CUSTOM_READINGS);
   const hasSavedNotes = Boolean(
-    savedMeaning ||
-      savedReading ||
-      savedNote ||
+    !isEmptyRichDoc(savedMeaning) ||
+      !isEmptyRichDoc(savedReading) ||
+      !isEmptyRichDoc(savedNote) ||
       savedTags.length > 0 ||
       savedCustomReadings.length > 0,
   );
+
+  const isInlineDirty =
+    (!hideCustomizeAction && !areRichDocsEqual(meaningMnemonic, savedMeaning)) ||
+    (!hideCustomizeAction &&
+      supportsReadings &&
+      !areRichDocsEqual(readingMnemonic, savedReading)) ||
+    !areRichDocsEqual(note, savedNote) ||
+    tags.length !== savedTags.length ||
+    tags.some((tag, idx) => tag !== savedTags[idx]);
 
   const startEdit = () => {
     if (mnemonicsLocked) {
       return;
     }
     patchMutation.reset();
-    setMeaningMnemonic(overlay?.meaningMnemonic ?? "");
-    setReadingMnemonic(overlay?.readingMnemonic ?? "");
-    setNote(overlay?.note ?? "");
+    setMeaningMnemonic(fromApiRichDoc(overlay?.meaningMnemonic));
+    setReadingMnemonic(fromApiRichDoc(overlay?.readingMnemonic));
+    setNote(fromApiRichDoc(overlay?.note));
     setTags(overlay?.tags ?? []);
     setEditing(true);
   };
 
-  const handleSave = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const cancelEdit = () => {
+    if (patchMutation.isPending) {
+      return;
+    }
+    patchMutation.reset();
+    shouldFocusEditTriggerRef.current = true;
+    setEditing(false);
+  };
+
+  const commitInlineSave = async () => {
+    if (patchMutation.isPending || !isInlineDirty) {
+      return;
+    }
     try {
       await patchMutation.mutateAsync(
         hideCustomizeAction
-          ? { note, tags }
+          ? { note: toApiRichDoc(note), tags }
           : {
-              meaningMnemonic,
-              note,
+              meaningMnemonic: toApiRichDoc(meaningMnemonic),
+              note: toApiRichDoc(note),
               tags,
-              ...(supportsReadings ? { readingMnemonic } : {}),
+              ...(supportsReadings ? { readingMnemonic: toApiRichDoc(readingMnemonic) } : {}),
             },
       );
       shouldFocusEditTriggerRef.current = true;
@@ -494,16 +516,21 @@ export function PersonalStudyNotesSection({
     }
   };
 
+  const handleSave = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void commitInlineSave();
+  };
+
   const handleConfirmClear = async () => {
     try {
       await patchMutation.mutateAsync(
         hideCustomizeAction
-          ? { note: "", tags: [] }
+          ? { note: null, tags: [] }
           : {
-              meaningMnemonic: "",
-              note: "",
+              meaningMnemonic: null,
+              note: null,
               tags: [],
-              ...(supportsReadings ? { readingMnemonic: "" } : {}),
+              ...(supportsReadings ? { readingMnemonic: null } : {}),
             },
       );
       setConfirmClearOpen(false);
@@ -575,18 +602,24 @@ export function PersonalStudyNotesSection({
       )}
 
       {editing ? (
-        <form className="overlay-notes-form" onSubmit={(event) => void handleSave(event)}>
+        <form
+          className="overlay-notes-form"
+          onKeyDown={preventImplicitOverlayFormSubmit}
+          onSubmit={handleSave}
+        >
           {!hideCustomizeAction && (
             <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
               <FormField.Label>{t("overlays:notes.meaning_mnemonic")}</FormField.Label>
-              <FormField.Textarea
-                ref={meaningRef}
-                className="overlay-notes-textarea"
-                maxLength={OVERLAY_LIMITS.meaningMnemonic}
+              <RichTextEditor
+                variant="full"
+                autoFocus
+                maxRunes={OVERLAY_LIMITS.meaningMnemonic}
                 value={meaningMnemonic}
-                onChange={(event) => setMeaningMnemonic(event.target.value)}
-                onClear={() => setMeaningMnemonic("")}
+                onChange={setMeaningMnemonic}
+                onClear={() => setMeaningMnemonic(null)}
                 clearLabel={t("overlays:notes.clear_meaning_mnemonic")}
+                onCommitShortcut={() => void commitInlineSave()}
+                onCancelShortcut={cancelEdit}
               />
             </FormField>
           )}
@@ -594,27 +627,31 @@ export function PersonalStudyNotesSection({
           {!hideCustomizeAction && supportsReadings && (
             <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
               <FormField.Label>{t("overlays:notes.reading_mnemonic")}</FormField.Label>
-              <FormField.Textarea
-                className="overlay-notes-textarea"
-                maxLength={OVERLAY_LIMITS.readingMnemonic}
+              <RichTextEditor
+                variant="full"
+                maxRunes={OVERLAY_LIMITS.readingMnemonic}
                 value={readingMnemonic}
-                onChange={(event) => setReadingMnemonic(event.target.value)}
-                onClear={() => setReadingMnemonic("")}
+                onChange={setReadingMnemonic}
+                onClear={() => setReadingMnemonic(null)}
                 clearLabel={t("overlays:notes.clear_reading_mnemonic")}
+                onCommitShortcut={() => void commitInlineSave()}
+                onCancelShortcut={cancelEdit}
               />
             </FormField>
           )}
 
           <FormField className="overlay-notes-field" disabled={patchMutation.isPending}>
             <FormField.Label>{t("overlays:notes.note")}</FormField.Label>
-            <FormField.Textarea
-              ref={hideCustomizeAction ? meaningRef : undefined}
-              className="overlay-notes-textarea"
-              maxLength={OVERLAY_LIMITS.note}
+            <RichTextEditor
+              variant="full"
+              autoFocus={hideCustomizeAction}
+              maxRunes={OVERLAY_LIMITS.note}
               value={note}
-              onChange={(event) => setNote(event.target.value)}
-              onClear={() => setNote("")}
+              onChange={setNote}
+              onClear={() => setNote(null)}
               clearLabel={t("overlays:notes.clear_personal_note")}
+              onCommitShortcut={() => void commitInlineSave()}
+              onCancelShortcut={cancelEdit}
             />
           </FormField>
 
@@ -655,15 +692,7 @@ export function PersonalStudyNotesSection({
             )}
 
             <div className="overlay-inline-actions">
-              <Button
-                variant="ghost"
-                disabled={patchMutation.isPending}
-                onClick={() => {
-                  patchMutation.reset();
-                  shouldFocusEditTriggerRef.current = true;
-                  setEditing(false);
-                }}
-              >
+              <Button variant="ghost" disabled={patchMutation.isPending} onClick={cancelEdit}>
                 {t("overlays:notes.cancel")}
               </Button>
               <Button
@@ -681,22 +710,28 @@ export function PersonalStudyNotesSection({
         <p className="field-hint">{t("overlays:notes.empty")}</p>
       ) : (
         <dl className="kanji-notes-list">
-          {savedMeaning && (
+          {!isEmptyRichDoc(savedMeaning) && (
             <div className="kanji-note-entry">
               <dt>{t("overlays:notes.meaning_mnemonic")}</dt>
-              <dd className="prose">{savedMeaning}</dd>
+              <dd className="prose">
+                <RichTextRenderer doc={savedMeaning} headingLevelOffset={2} />
+              </dd>
             </div>
           )}
-          {savedReading && (
+          {!isEmptyRichDoc(savedReading) && (
             <div className="kanji-note-entry">
               <dt>{t("overlays:notes.reading_mnemonic")}</dt>
-              <dd className="prose">{savedReading}</dd>
+              <dd className="prose">
+                <RichTextRenderer doc={savedReading} headingLevelOffset={2} />
+              </dd>
             </div>
           )}
-          {savedNote && (
+          {!isEmptyRichDoc(savedNote) && (
             <div className="kanji-note-entry">
               <dt>{t("overlays:notes.note")}</dt>
-              <dd className="prose">{savedNote}</dd>
+              <dd className="prose">
+                <RichTextRenderer doc={savedNote} headingLevelOffset={2} />
+              </dd>
             </div>
           )}
           {savedCustomReadings.length > 0 && (

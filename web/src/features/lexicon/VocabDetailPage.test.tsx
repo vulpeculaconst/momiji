@@ -11,6 +11,7 @@ import {
   ME_HANA,
   registerLexiconTestLifecycle,
   renderLexiconWithAuth,
+  rt,
 } from "./lexiconTestHarness";
 
 registerLexiconTestLifecycle();
@@ -26,9 +27,9 @@ const SAMPLE_OISHII: VocabDetail = {
   frequencyRank: 450,
   jlptLevel: 5,
   resolvedLocale: "en",
-  meaningMnemonic: "Oh, is she enjoying this delicious meal?",
-  readingMnemonic: "",
-  usageNote: "Often written in hiragana in everyday Japanese.",
+  meaningMnemonic: rt("Oh, is she enjoying this delicious meal?"),
+  readingMnemonic: null,
+  usageNote: rt("Often written in hiragana in everyday Japanese."),
   forms: [
     {
       text: "美味しい",
@@ -128,9 +129,9 @@ const EMPTY_OVERLAY: OverlayDTO = {
   entryKind: "vocab",
   exists: false,
   bookmarked: false,
-  meaningMnemonic: "",
-  readingMnemonic: "",
-  note: "",
+  meaningMnemonic: null,
+  readingMnemonic: null,
+  note: null,
   synonyms: [],
   tags: [],
   readingSelectionMode: "all_except_hidden",

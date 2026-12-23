@@ -5,9 +5,10 @@ import {
   entryKindSupportsReadings,
   OVERLAY_LIMITS,
 } from "@momiji/core/overlays";
+import { isEmptyRichDoc, type RichDoc } from "@momiji/core/richtext";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FormField, Icon, Surface } from "../../ui";
+import { FormField, Icon, RichTextEditor, RichTextRenderer, Surface } from "../../ui";
 import { OverlayLockedBadge } from "./OverlayLockedBadge";
 
 export type OverlayMnemonicField = "meaningMnemonic" | "readingMnemonic" | "note";
@@ -15,15 +16,15 @@ export type OverlayMnemonicField = "meaningMnemonic" | "readingMnemonic" | "note
 interface OverlayMnemonicsSectionProps {
   mode: EntryOverlayEditorMode;
   entryKind: OverlayEntryKind;
-  meaningMnemonic: string;
-  readingMnemonic: string;
-  note: string;
+  meaningMnemonic: RichDoc | null;
+  readingMnemonic: RichDoc | null;
+  note: RichDoc | null;
   isLocked: boolean;
   deckReference?: EntryOverlayDeckReference;
   wellTone: "default" | "recessed";
   isSaving: boolean;
   disclosureResetCount: number;
-  onChangeField: (field: OverlayMnemonicField, nextValue: string) => void;
+  onChangeField: (field: OverlayMnemonicField, nextValue: RichDoc | null) => void;
 }
 
 export function OverlayMnemonicsSection({
@@ -47,15 +48,15 @@ export function OverlayMnemonicsSection({
   const hasDeckReferenceText =
     mode === "personal" &&
     Boolean(
-      deckReference?.meaningMnemonic?.trim() ||
-        (supportsReadings && deckReference?.readingMnemonic?.trim()) ||
-        deckReference?.note?.trim(),
+      !isEmptyRichDoc(deckReference?.meaningMnemonic) ||
+        (supportsReadings && !isEmptyRichDoc(deckReference?.readingMnemonic)) ||
+        !isEmptyRichDoc(deckReference?.note),
     );
 
   const filledCount =
-    (meaningMnemonic.trim() ? 1 : 0) +
-    (supportsReadings && readingMnemonic.trim() ? 1 : 0) +
-    (note.trim() ? 1 : 0);
+    (!isEmptyRichDoc(meaningMnemonic) ? 1 : 0) +
+    (supportsReadings && !isEmptyRichDoc(readingMnemonic) ? 1 : 0) +
+    (!isEmptyRichDoc(note) ? 1 : 0);
 
   const shouldDefaultOpen = filledCount > 0 || hasDeckReferenceText;
   const [isOpen, setIsOpen] = useState(shouldDefaultOpen);
@@ -115,22 +116,34 @@ export function OverlayMnemonicsSection({
                 </span>
               </div>
               <dl className="entry-overlay-reference-list">
-                {deckReference?.meaningMnemonic?.trim() && (
+                {!isEmptyRichDoc(deckReference?.meaningMnemonic) && (
                   <div className="entry-overlay-reference-item">
                     <dt>{t("overlays:editor.meaning_mnemonic")}</dt>
-                    <dd className="prose">{deckReference.meaningMnemonic}</dd>
+                    <dd className="prose">
+                      <RichTextRenderer
+                        doc={deckReference?.meaningMnemonic}
+                        headingLevelOffset={2}
+                      />
+                    </dd>
                   </div>
                 )}
-                {supportsReadings && deckReference?.readingMnemonic?.trim() && (
+                {supportsReadings && !isEmptyRichDoc(deckReference?.readingMnemonic) && (
                   <div className="entry-overlay-reference-item">
                     <dt>{t("overlays:editor.reading_mnemonic")}</dt>
-                    <dd className="prose">{deckReference.readingMnemonic}</dd>
+                    <dd className="prose">
+                      <RichTextRenderer
+                        doc={deckReference?.readingMnemonic}
+                        headingLevelOffset={2}
+                      />
+                    </dd>
                   </div>
                 )}
-                {deckReference?.note?.trim() && (
+                {!isEmptyRichDoc(deckReference?.note) && (
                   <div className="entry-overlay-reference-item">
                     <dt>{t("overlays:editor.study_note")}</dt>
-                    <dd className="prose">{deckReference.note}</dd>
+                    <dd className="prose">
+                      <RichTextRenderer doc={deckReference?.note} headingLevelOffset={2} />
+                    </dd>
                   </div>
                 )}
               </dl>
@@ -145,12 +158,12 @@ export function OverlayMnemonicsSection({
             <div className="entry-overlay-fields">
               <FormField disabled={isSaving}>
                 <FormField.Label>{t("overlays:editor.meaning_mnemonic")}</FormField.Label>
-                <FormField.Textarea
-                  className="entry-overlay-textarea"
-                  maxLength={OVERLAY_LIMITS.meaningMnemonic}
+                <RichTextEditor
+                  variant="full"
+                  maxRunes={OVERLAY_LIMITS.meaningMnemonic}
                   value={meaningMnemonic}
-                  onChange={(event) => onChangeField("meaningMnemonic", event.target.value)}
-                  onClear={() => onChangeField("meaningMnemonic", "")}
+                  onChange={(next) => onChangeField("meaningMnemonic", next)}
+                  onClear={() => onChangeField("meaningMnemonic", null)}
                   clearLabel={t("overlays:editor.clear_meaning_mnemonic")}
                 />
               </FormField>
@@ -158,12 +171,12 @@ export function OverlayMnemonicsSection({
               {supportsReadings && (
                 <FormField disabled={isSaving}>
                   <FormField.Label>{t("overlays:editor.reading_mnemonic")}</FormField.Label>
-                  <FormField.Textarea
-                    className="entry-overlay-textarea"
-                    maxLength={OVERLAY_LIMITS.readingMnemonic}
+                  <RichTextEditor
+                    variant="full"
+                    maxRunes={OVERLAY_LIMITS.readingMnemonic}
                     value={readingMnemonic}
-                    onChange={(event) => onChangeField("readingMnemonic", event.target.value)}
-                    onClear={() => onChangeField("readingMnemonic", "")}
+                    onChange={(next) => onChangeField("readingMnemonic", next)}
+                    onClear={() => onChangeField("readingMnemonic", null)}
                     clearLabel={t("overlays:editor.clear_reading_mnemonic")}
                   />
                 </FormField>
@@ -171,12 +184,12 @@ export function OverlayMnemonicsSection({
 
               <FormField disabled={isSaving}>
                 <FormField.Label>{t("overlays:editor.study_note")}</FormField.Label>
-                <FormField.Textarea
-                  className="entry-overlay-textarea"
-                  maxLength={OVERLAY_LIMITS.note}
+                <RichTextEditor
+                  variant="full"
+                  maxRunes={OVERLAY_LIMITS.note}
                   value={note}
-                  onChange={(event) => onChangeField("note", event.target.value)}
-                  onClear={() => onChangeField("note", "")}
+                  onChange={(next) => onChangeField("note", next)}
+                  onClear={() => onChangeField("note", null)}
                   clearLabel={t("overlays:editor.clear_study_note")}
                 />
               </FormField>

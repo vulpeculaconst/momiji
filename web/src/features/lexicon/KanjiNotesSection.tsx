@@ -1,14 +1,16 @@
 import "./LexiconMonograph.css";
 import "./KanjiDetailPage.css";
-import type { EffectiveCollectionItemDTO } from "@momiji/core/api";
-import { hasKanjiNotesContent } from "@momiji/core/lexicon";
+import type { EffectiveCollectionItemDTO, KanjiDetail } from "@momiji/core/api";
+import { fromApiRichDoc } from "@momiji/core/overlays";
+import { isEmptyRichDoc } from "@momiji/core/richtext";
 import { useTranslation } from "react-i18next";
+import { RichTextRenderer } from "../../ui";
 import { MnemonicWithPeek } from "./DeckStudyContext";
 
 export interface KanjiNotesSectionProps {
-  meaningMnemonic: string;
-  readingMnemonic: string;
-  etymologyNote: string;
+  meaningMnemonic: KanjiDetail["meaningMnemonic"];
+  readingMnemonic: KanjiDetail["readingMnemonic"];
+  etymologyNote: KanjiDetail["etymologyNote"];
   effective?: Pick<
     EffectiveCollectionItemDTO,
     | "activeLocale"
@@ -32,7 +34,25 @@ export function KanjiNotesSection({
 }: KanjiNotesSectionProps) {
   const { t } = useTranslation(["lexicon", "collections"]);
 
-  if (!hasKanjiNotesContent({ meaningMnemonic, readingMnemonic, etymologyNote }, effective)) {
+  const baseMeaningDoc = fromApiRichDoc(meaningMnemonic);
+  const baseReadingDoc = fromApiRichDoc(readingMnemonic);
+  const etymologyDoc = fromApiRichDoc(etymologyNote);
+  const effMeaningDoc = fromApiRichDoc(effective?.meaningMnemonic);
+  const effReadingDoc = fromApiRichDoc(effective?.readingMnemonic);
+  const effCanonicalMeaningDoc = fromApiRichDoc(effective?.canonicalMeaningMnemonic);
+  const effCanonicalReadingDoc = fromApiRichDoc(effective?.canonicalReadingMnemonic);
+  const deckNoteDoc = fromApiRichDoc(effective?.deckNote);
+
+  const hasContent = effective
+    ? !isEmptyRichDoc(effMeaningDoc) ||
+      !isEmptyRichDoc(effReadingDoc) ||
+      !isEmptyRichDoc(deckNoteDoc) ||
+      !isEmptyRichDoc(etymologyDoc)
+    : !isEmptyRichDoc(baseMeaningDoc) ||
+      !isEmptyRichDoc(baseReadingDoc) ||
+      !isEmptyRichDoc(etymologyDoc);
+
+  if (!hasContent) {
     return null;
   }
 
@@ -42,53 +62,65 @@ export function KanjiNotesSection({
       <dl className="kanji-notes-list">
         {effective ? (
           <>
-            {effective.meaningMnemonic.trim() && (
+            {!isEmptyRichDoc(effMeaningDoc) && (
               <MnemonicWithPeek
                 label={t("kanji_detail.meaning_mnemonic")}
-                text={effective.meaningMnemonic}
+                doc={effMeaningDoc}
                 source={effective.meaningMnemonicSource}
                 locale={effective.meaningMnemonicLocale}
                 activeLocale={effective.activeLocale}
-                baseMnemonic={effective.canonicalMeaningMnemonic || meaningMnemonic}
+                baseMnemonic={
+                  !isEmptyRichDoc(effCanonicalMeaningDoc) ? effCanonicalMeaningDoc : baseMeaningDoc
+                }
               />
             )}
-            {effective.readingMnemonic.trim() && (
+            {!isEmptyRichDoc(effReadingDoc) && (
               <MnemonicWithPeek
                 label={t("kanji_detail.reading_mnemonic")}
-                text={effective.readingMnemonic}
+                doc={effReadingDoc}
                 source={effective.readingMnemonicSource}
                 locale={effective.readingMnemonicLocale}
                 activeLocale={effective.activeLocale}
-                baseMnemonic={effective.canonicalReadingMnemonic || readingMnemonic}
+                baseMnemonic={
+                  !isEmptyRichDoc(effCanonicalReadingDoc) ? effCanonicalReadingDoc : baseReadingDoc
+                }
               />
             )}
-            {effective.deckNote.trim() && (
+            {!isEmptyRichDoc(deckNoteDoc) && (
               <div className="kanji-note-entry">
                 <dt className="field-kicker">{t("collections:study_context.deck_note_heading")}</dt>
-                <dd className="prose">{effective.deckNote}</dd>
+                <dd className="prose">
+                  <RichTextRenderer doc={deckNoteDoc} headingLevelOffset={1} />
+                </dd>
               </div>
             )}
           </>
         ) : (
           <>
-            {meaningMnemonic.trim() && (
+            {!isEmptyRichDoc(baseMeaningDoc) && (
               <div className="kanji-note-entry">
                 <dt className="field-kicker">{t("kanji_detail.meaning_mnemonic")}</dt>
-                <dd className="prose">{meaningMnemonic}</dd>
+                <dd className="prose">
+                  <RichTextRenderer doc={baseMeaningDoc} headingLevelOffset={1} />
+                </dd>
               </div>
             )}
-            {readingMnemonic.trim() && (
+            {!isEmptyRichDoc(baseReadingDoc) && (
               <div className="kanji-note-entry">
                 <dt className="field-kicker">{t("kanji_detail.reading_mnemonic")}</dt>
-                <dd className="prose">{readingMnemonic}</dd>
+                <dd className="prose">
+                  <RichTextRenderer doc={baseReadingDoc} headingLevelOffset={1} />
+                </dd>
               </div>
             )}
           </>
         )}
-        {etymologyNote.trim() && (
+        {!isEmptyRichDoc(etymologyDoc) && (
           <div className="kanji-note-entry">
             <dt className="field-kicker">{t("kanji_detail.etymology")}</dt>
-            <dd className="prose">{etymologyNote}</dd>
+            <dd className="prose">
+              <RichTextRenderer doc={etymologyDoc} headingLevelOffset={1} />
+            </dd>
           </div>
         )}
       </dl>

@@ -6,13 +6,15 @@ import type {
   StudySessionSettingsDTO,
 } from "@momiji/core/api";
 import { formatReadingDisplay } from "@momiji/core/lexicon";
+import { fromApiRichDoc } from "@momiji/core/overlays";
+import { isEmptyRichDoc, type RichDoc } from "@momiji/core/richtext";
 import {
   normalizeMeaning,
   type StudyGradedResult,
   type StudyGuardResult,
 } from "@momiji/core/study";
 import { useTranslation } from "react-i18next";
-import { EntityStamp, Icon } from "../../ui";
+import { EntityStamp, Icon, RichTextRenderer } from "../../ui";
 import { StudyAnswerInput } from "./StudyAnswerInput";
 import { StudyMnemonicSection } from "./StudyMnemonicSection";
 import { StudyPersonalSynonyms } from "./StudyPersonalSynonyms";
@@ -40,7 +42,7 @@ export interface StudyKanjiCardBackProps {
   onAddSynonym?: () => void;
   onAddUserSynonym: (synonym: string) => Promise<void>;
   onRemoveUserSynonym: (synonym: string, index: number) => Promise<void>;
-  onSaveUserMnemonic: (nextValue: string) => Promise<void>;
+  onSaveUserMnemonic: (nextValue: RichDoc | null) => Promise<void>;
 }
 
 export interface StudyKanjiCardProps extends StudyKanjiCardBackProps {
@@ -199,17 +201,20 @@ export function StudyKanjiCardBack({
     }
   }
 
-  const mnemonic = isMeaning ? card.payload.meaningMnemonic : card.payload.readingMnemonic;
+  const mnemonic = fromApiRichDoc(
+    isMeaning ? card.payload.meaningMnemonic : card.payload.readingMnemonic,
+  );
   const mnemonicLocale = isMeaning
     ? card.payload.meaningMnemonicLocale
     : card.payload.readingMnemonicLocale;
   const mnemonicSource = isMeaning
     ? card.payload.meaningMnemonicSource
     : card.payload.readingMnemonicSource;
-  const userMnemonic = isMeaning
-    ? card.payload.userMeaningMnemonic
-    : card.payload.userReadingMnemonic;
-  const hasDeckNote = Boolean(payload.deckNote?.trim());
+  const userMnemonic = fromApiRichDoc(
+    isMeaning ? card.payload.userMeaningMnemonic : card.payload.userReadingMnemonic,
+  );
+  const deckNoteDoc = fromApiRichDoc(payload.deckNote);
+  const hasDeckNote = !isEmptyRichDoc(deckNoteDoc);
 
   const showWrongEscape =
     modality === "typed" && settledOutcome !== null && settledOutcome !== "correct";
@@ -355,7 +360,12 @@ export function StudyKanjiCardBack({
               <section className="study-ref-section">
                 <h2 className="study-ref-label">{t("cards.deck_note", { ns: "study" })}</h2>
                 <div className="study-notes-well">
-                  <p className="study-deck-note-text">{payload.deckNote}</p>
+                  <RichTextRenderer
+                    doc={deckNoteDoc}
+                    compact
+                    headingLevelOffset={1}
+                    className="study-deck-note-text"
+                  />
                 </div>
               </section>
             )}

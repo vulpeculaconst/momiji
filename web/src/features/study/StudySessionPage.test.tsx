@@ -11,7 +11,18 @@ import type {
   VocabReadingCardDTO,
 } from "@momiji/core/api";
 import { createI18nInstance } from "@momiji/core/i18n";
+import type { ApiRichDoc } from "@momiji/core/overlays";
+import { plainTextToRichDoc } from "@momiji/core/richtext";
 import { ApiClientProvider } from "@momiji/react";
+
+function rt(text: string): ApiRichDoc {
+  const doc = plainTextToRichDoc(text);
+  if (!doc) {
+    throw new Error(`Expected non-empty RichDoc for "${text}"`);
+  }
+  return doc as unknown as ApiRichDoc;
+}
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   cleanup,
@@ -26,7 +37,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
 import { App } from "../../App";
@@ -107,11 +118,11 @@ function makeVocabReadingCard(overrides: Partial<VocabReadingCardDTO> = {}): Voc
         { entryId: "k_self", character: "自", primaryMeaning: "self" },
         { entryId: "k_move", character: "動", primaryMeaning: "move" },
       ],
-      readingMnemonic: "Automatically selling goods from a machine.",
+      readingMnemonic: rt("Automatically selling goods from a machine."),
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
-      userReadingMnemonic: "",
-      deckNote: "Remember ばい has dakuten.",
+      userReadingMnemonic: null,
+      deckNote: rt("Remember ばい has dakuten."),
       sourceCollectionId: "col_1",
       sourceCollectionTitle: "Genki I",
     },
@@ -150,11 +161,11 @@ function makeVocabMeaningCard(overrides: Partial<VocabMeaningCardDTO> = {}): Voc
       resolvedMeaningLocale: "en",
       senses: [{ sortOrder: 0, pos: ["n"], glosses: ["student"] }],
       kanji: [{ entryId: "k_life", character: "生", primaryMeaning: "life" }],
-      meaningMnemonic: "Someone learning life.",
+      meaningMnemonic: rt("Someone learning life."),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
-      userMeaningMnemonic: "",
-      deckNote: "",
+      userMeaningMnemonic: null,
+      deckNote: null,
       sourceCollectionId: "col_1",
       sourceCollectionTitle: "Genki I",
     },
@@ -214,10 +225,11 @@ function makeKanjiMeaningCard(overrides: Partial<KanjiMeaningCardDTO> = {}): Kan
           sortOrder: 2,
         },
       ],
-      meaningMnemonic: "Sun and moon make it bright.",
+      meaningMnemonic: rt("Sun and moon make it bright."),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
-      userMeaningMnemonic: "",
+      userMeaningMnemonic: null,
+      deckNote: null,
     },
     ...overrides,
   };
@@ -279,10 +291,11 @@ function makeKanjiReadingCard(
           sortOrder: 0,
         },
       ],
-      readingMnemonic: "Bright light mnemonic.",
+      readingMnemonic: rt("Bright light mnemonic."),
       readingMnemonicLocale: "en",
       readingMnemonicSource: "base",
-      userReadingMnemonic: "",
+      userReadingMnemonic: null,
+      deckNote: null,
     },
     ...overrides,
   };
@@ -319,11 +332,11 @@ function makeRadicalNamingCard(
       },
       meanings: [{ text: "water", isPrimary: true, source: "base" }],
       userSynonyms: [],
-      meaningMnemonic: "Three drops of water.",
+      meaningMnemonic: rt("Three drops of water."),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
-      userMeaningMnemonic: "",
-      deckNote: "",
+      userMeaningMnemonic: null,
+      deckNote: null,
       sourceCollectionId: "col_1",
       sourceCollectionTitle: "Genki I",
     },
@@ -364,11 +377,11 @@ function makeKanjiWritingCard(overrides: Partial<KanjiWritingCardDTO> = {}): Kan
           sortOrder: 0,
         },
       ],
-      meaningMnemonic: "Crossed lines make ten.",
+      meaningMnemonic: rt("Crossed lines make ten."),
       meaningMnemonicLocale: "en",
       meaningMnemonicSource: "base",
-      userMeaningMnemonic: "",
-      deckNote: "Horizontal first.",
+      userMeaningMnemonic: null,
+      deckNote: rt("Horizontal first."),
       sourceCollectionId: "col_1",
       sourceCollectionTitle: "Genki I",
     },
@@ -437,9 +450,9 @@ function makeOverlayDTO(
     meaningSelectionMode: "all_except_hidden",
     meaningRules: [],
     synonyms: [],
-    meaningMnemonic: "",
-    readingMnemonic: "",
-    note: "",
+    meaningMnemonic: null,
+    readingMnemonic: null,
+    note: null,
     createdAt: "2026-12-22T12:00:00Z",
     updatedAt: "2026-12-22T12:00:00Z",
     ...overrides,
@@ -527,6 +540,51 @@ describe("StudyFuriganaText", () => {
 });
 
 describe("StudySessionPage", () => {
+  beforeAll(() => {
+    const emptyRect = {
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+      toJSON: () => ({}),
+    } as DOMRect;
+    if (typeof Range !== "undefined") {
+      if (!Range.prototype.getClientRects) {
+        Range.prototype.getClientRects = () =>
+          ({
+            length: 0,
+            item: () => null,
+            [Symbol.iterator]: function* () {},
+          }) as DOMRectList;
+      }
+      if (!Range.prototype.getBoundingClientRect) {
+        Range.prototype.getBoundingClientRect = () => emptyRect;
+      }
+    }
+    if (typeof Text !== "undefined" && !("getClientRects" in Text.prototype)) {
+      Object.defineProperty(Text.prototype, "getClientRects", {
+        value: () =>
+          ({
+            length: 0,
+            item: () => null,
+            [Symbol.iterator]: function* () {},
+          }) as DOMRectList,
+      });
+    }
+    if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = () => {};
+    }
+    if (typeof document !== "undefined" && !("elementFromPoint" in document)) {
+      Object.defineProperty(document, "elementFromPoint", {
+        configurable: true,
+        value: () => null,
+      });
+    }
+  });
   beforeEach(() => {
     server.use(...mswAuthHandlers());
   });
@@ -1290,16 +1348,16 @@ describe("StudySessionPage", () => {
 
   it("supports always-available mnemonics: empty add, Add yours, personal-first switch with fallback lang, clear, decoupled Deck note, and axe", async () => {
     const user = userEvent.setup();
-    let savedMnemonic = "";
+    let savedMnemonic: ApiRichDoc | null = null;
     let nextCardCalls = 0;
 
     // 1. Empty mnemonic card (neither personal nor reference): no empty .study-notes-well.
     const emptyCard = makeKanjiMeaningCard({
       payload: {
         ...makeKanjiMeaningCard().payload,
-        meaningMnemonic: "",
-        userMeaningMnemonic: "",
-        deckNote: "Author note stays visible",
+        meaningMnemonic: null,
+        userMeaningMnemonic: null,
+        deckNote: rt("Author note stays visible"),
       },
     });
     server.use(
@@ -1309,8 +1367,8 @@ describe("StudySessionPage", () => {
         return HttpResponse.json(makeSession(emptyCard));
       }),
       http.patch("*/api/v1/me/overlays/k_bright", async ({ request }) => {
-        const body = (await request.json()) as { meaningMnemonic?: string };
-        savedMnemonic = body.meaningMnemonic ?? "";
+        const body = (await request.json()) as { meaningMnemonic?: ApiRichDoc | null };
+        savedMnemonic = body.meaningMnemonic ?? null;
         return HttpResponse.json(
           makeOverlayDTO("k_bright", "kanji", { meaningMnemonic: savedMnemonic }),
         );
@@ -1327,8 +1385,8 @@ describe("StudySessionPage", () => {
 
     // Open empty mnemonic editor -> Deck note remains visible, Enter suppressed, Save is secondary (not primary).
     await user.click(screen.getByRole("button", { name: "Add mnemonic" }));
-    const textarea = screen.getByRole("textbox", { name: "Meaning mnemonic" });
-    expect(textarea).toHaveFocus();
+    const editor = await screen.findByRole("textbox", { name: "Meaning mnemonic" });
+    await waitFor(() => expect(editor).toHaveFocus());
     expect(screen.getByText("Author note stays visible")).toBeInTheDocument();
     const saveBtn = screen.getByRole("button", { name: "Save" });
     expect(saveBtn).toHaveClass("btn-secondary");
@@ -1338,35 +1396,36 @@ describe("StudySessionPage", () => {
     expect(nextCardCalls).toBe(0);
 
     // Save via Ctrl+Enter.
-    await user.type(textarea, "Sun beside moon shines bright.");
-    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+    await user.type(editor, "Sun beside moon shines bright.");
+    fireEvent.keyDown(editor, { key: "Enter", ctrlKey: true });
     await waitFor(() => {
-      expect(savedMnemonic).toBe("Sun beside moon shines bright.");
+      expect(savedMnemonic).toEqual(rt("Sun beside moon shines bright."));
     });
     expect(screen.getByText("Sun beside moon shines bright.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus();
 
     // Clear personal mnemonic -> returns to empty Add mnemonic state.
     await user.click(screen.getByRole("button", { name: "Edit" }));
-    await user.click(screen.getByRole("button", { name: "Clear meaning mnemonic" }));
+    await screen.findByRole("textbox", { name: "Meaning mnemonic" });
+    await user.click(await screen.findByRole("button", { name: "Clear meaning mnemonic" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(savedMnemonic).toBe("");
+      expect(savedMnemonic).toBeNull();
     });
     expect(screen.getByRole("button", { name: "Add mnemonic" })).toHaveFocus();
     unmount();
 
     // 2. Card with fallback deck/base mnemonic -> shows "Add yours", personal-first + Show base/Show yours toggle.
-    let savedReadingMnemonic = "";
+    let savedReadingMnemonic: ApiRichDoc | null = null;
     const refReadingCard = makeVocabReadingCard({
       payload: {
         ...makeVocabReadingCard().payload,
         activeLocale: "de",
-        readingMnemonic: "Automatically selling goods from a machine.",
+        readingMnemonic: rt("Automatically selling goods from a machine."),
         readingMnemonicLocale: "en",
         readingMnemonicSource: "collection",
-        userReadingMnemonic: "",
-        deckNote: "Remember ばい has dakuten.",
+        userReadingMnemonic: null,
+        deckNote: rt("Remember ばい has dakuten."),
       },
     });
     server.use(
@@ -1374,8 +1433,8 @@ describe("StudySessionPage", () => {
         HttpResponse.json(makeSession(refReadingCard)),
       ),
       http.patch("*/api/v1/me/overlays/voc_jido", async ({ request }) => {
-        const body = (await request.json()) as { readingMnemonic?: string };
-        savedReadingMnemonic = body.readingMnemonic ?? "";
+        const body = (await request.json()) as { readingMnemonic?: ApiRichDoc | null };
+        savedReadingMnemonic = body.readingMnemonic ?? null;
         return HttpResponse.json(
           makeOverlayDTO("voc_jido", "vocab", { readingMnemonic: savedReadingMnemonic }),
         );
@@ -1388,10 +1447,9 @@ describe("StudySessionPage", () => {
 
     expect(screen.getByRole("button", { name: "Add yours" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
-    expect(screen.getByText("Automatically selling goods from a machine.")).toHaveAttribute(
-      "lang",
-      "en",
-    );
+    expect(
+      screen.getByText("Automatically selling goods from a machine.").closest("[lang]"),
+    ).toHaveAttribute("lang", "en");
 
     // Add personal reading mnemonic -> keeps curated deck mnemonic visible as calm reference while editing,
     // then displays ONLY personal by default with footer Show deck toggle after saving.
@@ -1399,17 +1457,20 @@ describe("StudySessionPage", () => {
     const editingReference = refContainer.querySelector(".study-mnemonic-reference") as HTMLElement;
     expect(editingReference).not.toBeNull();
     expect(
-      within(editingReference).getByText("Automatically selling goods from a machine."),
+      within(editingReference)
+        .getByText("Automatically selling goods from a machine.")
+        .closest("[lang]"),
     ).toHaveAttribute("lang", "en");
     expect(within(editingReference).getByText("Deck")).toBeInTheDocument();
     expect(within(editingReference).getByText("Showing EN")).toBeInTheDocument();
-    const readingTextarea = screen.getByRole("textbox", { name: "Reading mnemonic" });
-    await user.type(readingTextarea, "My own jido story.");
+    const readingEditor = await screen.findByRole("textbox", { name: "Reading mnemonic" });
+    await user.click(readingEditor);
+    await user.type(readingEditor, "My own jido story.");
     expect(await axe(refContainer)).toHaveNoViolations();
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
-      expect(savedReadingMnemonic).toBe("My own jido story.");
+      expect(savedReadingMnemonic).toEqual(rt("My own jido story."));
     });
     expect(screen.getByText("My own jido story.")).toBeInTheDocument();
     expect(screen.queryByText("Automatically selling goods from a machine.")).toBeNull();
@@ -1417,13 +1478,13 @@ describe("StudySessionPage", () => {
 
     // Switch to Deck mnemonic, enter Edit, Cancel -> preserves Deck view & restores focus to Edit.
     await user.click(screen.getByRole("button", { name: "Show deck" }));
-    expect(screen.getByText("Automatically selling goods from a machine.")).toHaveAttribute(
-      "lang",
-      "en",
-    );
+    expect(
+      screen.getByText("Automatically selling goods from a machine.").closest("[lang]"),
+    ).toHaveAttribute("lang", "en");
     expect(screen.getByText("Deck")).toBeInTheDocument();
     expect(screen.getByText("Showing EN")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Edit" }));
+    await screen.findByRole("textbox", { name: "Reading mnemonic" });
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByText("Automatically selling goods from a machine.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toHaveFocus();
@@ -1571,13 +1632,13 @@ describe("StudySessionPage", () => {
       http.patch("*/api/v1/me/overlays/rad_water", async ({ request }) => {
         const body = (await request.json()) as {
           synonyms?: string[];
-          meaningMnemonic?: string;
+          meaningMnemonic?: ApiRichDoc | null;
         };
         patches.push(body);
         return HttpResponse.json(
           makeOverlayDTO("rad_water", "radical", {
             synonyms: body.synonyms ?? [],
-            meaningMnemonic: body.meaningMnemonic ?? "",
+            meaningMnemonic: body.meaningMnemonic ?? null,
           }),
         );
       }),
@@ -1595,10 +1656,12 @@ describe("StudySessionPage", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Add yours" }));
-    await user.type(screen.getByRole("textbox", { name: "Meaning mnemonic" }), "Splashes left.");
+    const radEditor = await screen.findByRole("textbox", { name: "Meaning mnemonic" });
+    await user.click(radEditor);
+    await user.type(radEditor, "Splashes left.");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(patches[1]).toEqual({ meaningMnemonic: "Splashes left." });
+      expect(patches[1]).toEqual({ meaningMnemonic: rt("Splashes left.") });
     });
     expect(await axe(container)).toHaveNoViolations();
   });
@@ -1606,7 +1669,7 @@ describe("StudySessionPage", () => {
   it("dispatches kanji_writing, toggles Focus Canvas with F/Esc, inerts topbar, shows writing shortcuts & Snap strokes setting, and saves meaningMnemonic", async () => {
     localStorage.clear();
     const user = userEvent.setup();
-    let savedMnemonic = "";
+    let savedMnemonic: ApiRichDoc | null = null;
     let nextCardCalls = 0;
     server.use(
       http.get("*/api/v1/study/sessions/sess_1", () =>
@@ -1621,8 +1684,8 @@ describe("StudySessionPage", () => {
         return HttpResponse.json(makeSession(null, { status: "completed" }));
       }),
       http.patch("*/api/v1/me/overlays/k_ten", async ({ request }) => {
-        const body = (await request.json()) as { meaningMnemonic?: string };
-        savedMnemonic = body.meaningMnemonic ?? "";
+        const body = (await request.json()) as { meaningMnemonic?: ApiRichDoc | null };
+        savedMnemonic = body.meaningMnemonic ?? null;
         return HttpResponse.json(
           makeOverlayDTO("k_ten", "kanji", { meaningMnemonic: savedMnemonic }),
         );
@@ -1693,10 +1756,12 @@ describe("StudySessionPage", () => {
     expect(container.querySelector(".kanji-write-well")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Add yours" }));
-    await user.type(screen.getByRole("textbox", { name: "Meaning mnemonic" }), "Plus sign shape.");
+    const writeEditor = await screen.findByRole("textbox", { name: "Meaning mnemonic" });
+    await user.click(writeEditor);
+    await user.type(writeEditor, "Plus sign shape.");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(savedMnemonic).toBe("Plus sign shape.");
+      expect(savedMnemonic).toEqual(rt("Plus sign shape."));
     });
     expect(await axe(container)).toHaveNoViolations();
     localStorage.clear();
