@@ -23,6 +23,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Button, FormField, Icon, Surface } from "../../ui";
 import { OverlayLockedBadge } from "./OverlayLockedBadge";
+import { isEnterKeyEvent } from "./overlayKeyGuards";
 
 interface OverlayMeaningsSectionProps {
   canonicalMeanings: readonly KanjiMeaning[];
@@ -155,16 +156,19 @@ export function OverlayMeaningsSection({
       return;
     }
     if (isImeComposingEvent(event.nativeEvent)) {
-      if (event.key === "Enter") {
+      if (isEnterKeyEvent(event)) {
         event.preventDefault();
+        event.stopPropagation();
       }
       return;
     }
-    if (event.key === "Enter") {
+    if (isEnterKeyEvent(event)) {
       event.preventDefault();
+      event.stopPropagation();
       handleAddCustomMeaning();
     } else if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       closeComposer();
     }
   };

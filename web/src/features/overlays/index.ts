@@ -9,3 +9,4 @@ export {
   type EntryOverlayEditorHandle,
   type EntryOverlayEditorProps,
 } from "./EntryOverlayEditor";
+export { isEnterKeyEvent, preventImplicitOverlayFormSubmit } from "./overlayKeyGuards";

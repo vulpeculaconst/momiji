@@ -30,6 +30,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Button, FormField, Icon, KanaInput, SegmentedControl, Surface } from "../../ui";
 import { OverlayLockedBadge } from "./OverlayLockedBadge";
+import { isEnterKeyEvent } from "./overlayKeyGuards";
 
 interface OverlayReadingsSectionProps {
   entryKind: OverlayEntryKind;
@@ -267,16 +268,19 @@ export function OverlayReadingsSection({
       return;
     }
     if (isImeComposingEvent(event.nativeEvent)) {
-      if (event.key === "Enter") {
+      if (isEnterKeyEvent(event)) {
         event.preventDefault();
+        event.stopPropagation();
       }
       return;
     }
-    if (event.key === "Enter") {
+    if (isEnterKeyEvent(event)) {
       event.preventDefault();
+      event.stopPropagation();
       handleAddCustomReading();
     } else if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       closeComposer();
     }
   };

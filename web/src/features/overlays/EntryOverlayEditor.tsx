@@ -25,6 +25,7 @@ import { AlertBanner, ApiErrorBanner, Button, Divider } from "../../ui";
 import { OverlayMeaningsSection } from "./OverlayMeaningsSection";
 import { OverlayMnemonicsSection } from "./OverlayMnemonicsSection";
 import { OverlayReadingsSection } from "./OverlayReadingsSection";
+import { preventImplicitOverlayFormSubmit } from "./overlayKeyGuards";
 
 export interface EntryOverlayEditorHandle {
   submit: () => void;
@@ -250,7 +251,7 @@ export function EntryOverlayEditor({
   }
 
   return (
-    <form className={classes} onSubmit={handleSubmit}>
+    <form className={classes} onSubmit={handleSubmit} onKeyDown={preventImplicitOverlayFormSubmit}>
       {editorBody}
       <Divider variant="inset" spacing="none" />
       <div className="entry-overlay-editor-footer">
