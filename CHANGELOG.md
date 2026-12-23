@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.8](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.7...v0.1.0-alpha.8) (2026-12-23)
+
+
+### Bug Fixes
+
+* **collections,overlays:** expose canonical vocab meanings in deck overlays ([b87d227](https://github.com/vulpeculaconst/momiji/commit/b87d227b2d9f82a15a49c183bc228a227a455b3c))
+
 ## [0.1.0-alpha.7](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.6...v0.1.0-alpha.7) (2026-12-23)
 
 
