@@ -36,9 +36,21 @@ Momiji does **not** redistribute upstream dictionary or stroke-order files insid
 - **Default Upstream Source**: `https://www.edrdg.org/pub/Nihongo/JMdict.gz` (enabled by default with `MOMIJI_SYNC_VOCAB_SCOPE=common`; override or disable with an empty `MOMIJI_SYNC_JMDICT_URL` / `--jmdict-url`, or supply `JMdict.gz` in `--source-dir`).
 - **Momiji Adaptations**:
   - Subsetted vocabulary sync (common priority entries or full dictionary) into Momiji SQLite tables.
-  - Single-kanji German gloss extraction cross-matched against KANJIDIC2 readings.
-  - Priority ranking by common-word tags and preservation of canonical POS/misc/field/dialect metadata.
-  - Unicode NFC normalization, case-insensitive gloss deduplication, and search-only form separation.
+  - Single-kanji and okurigana-stem German gloss extraction cross-matched against KANJIDIC2 readings as a fallback when WaDoku is disabled or lacks an entry.
+  - Priority ranking by common-word tags, primary form position, `nf` frequency buckets, POS tags, and concise German gloss scoring while preserving canonical POS/misc/field/dialect metadata.
+  - Unicode NFC normalization, stripping verbose encyclopedic parentheticals and demoting reading-echo/biographical citations in German glosses, case-insensitive deduplication, and search-only form separation.
+
+### WaDoku
+
+- **Copyright / Attribution**: Initiated by **Ulrich Apel** and maintained by **WaDoku e.V. & WaDoku contributors** (`https://www.wadoku.de/`).
+- **Acknowledgement**: *"Uses German dictionary entries from the WaDoku Japanese–German dictionary XML export (Ulrich Apel & WaDoku e.V. / WaDoku contributors, https://www.wadoku.de/), used in conformance with the Wadoku.de-Daten Lizenz 1.0."*
+- **License**: [Wadoku.de-Daten Lizenz 1.0](https://www.wadoku.de/wiki/display/WAD/Wadoku.de-Daten+Lizenz) (see also the `LICENSE` file inside the upstream XML dump archive).
+- **Default Upstream Source**: `https://www.wadoku.de/downloads/xml-export/wadoku-xml-latest.tar.xz` (override or disable with an empty `MOMIJI_SYNC_WADOKU_URL` / `--wadoku-url`, or supply `wadoku-xml-*.tar.xz` / `wadoku.xml(.gz)` in `--source-dir`).
+- **Momiji Adaptations**:
+  - Normalized orthographies, readings, and glosses to Unicode NFC; excluded irregular/mistake spellings (`type="irreg"`, `type="mistake"`) and stripped editorial orthography markers (`×`, `△`, `▽`, `·`, `･`).
+  - Filtered or demoted proper-noun/title domain entries (e.g., `Familienn.`, `Persönlichk.`, `Filmtitel`, `Werktitel`) and omitted auxiliary fields (`<def>`, `<expl>`, `<birthdeath>`, `<ref>`, pitch accent, and etymology).
+  - Flattened nested `<sense>` hierarchies, stripped verbose encyclopedic parentheticals, deduplicated case-insensitively, ranked concise glosses first, and capped outputs (up to 6 meanings per kanji; up to 8 senses × 6 glosses per vocabulary entry).
+  - Subsetted to synced JMdict vocabulary and KANJIDIC2 kanji/okurigana readings via POS-aware `(form, reading)` matching into Momiji SQLite tables (`kanji_meanings` and `vocab_sense_glosses` with `locale = 'de'`).
 
 ### JmdictFurigana
 
@@ -71,8 +83,8 @@ Momiji does **not** redistribute upstream dictionary or stroke-order files insid
 
 ## Note for Self-Hosters (ShareAlike & UI Attribution)
 
-- **User-Facing Attribution**: Any Momiji deployment serving synced lexicon entries to end users should surface the active attribution notices returned by `GET /api/v1/lexicon/attributions` (where `active == true`), including links to the [EDRDG Licence](https://www.edrdg.org/edrdg/licence.html), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) (for KanjiVG).
-- **ShareAlike**: If you redistribute or publish an adapted dictionary export or database snapshot derived from EDRDG/JmdictFurigana or KanjiVG data, that adapted lexicon data must be shared under **CC BY-SA 4.0** / **CC BY-SA 3.0** respectively (or a compatible license). This ShareAlike requirement applies to adapted third-party dictionary/stroke-order data—not to Momiji's own source code or separate user study/overlay data.
+- **User-Facing Attribution**: Any Momiji deployment serving synced lexicon entries to end users should surface the active attribution notices returned by `GET /api/v1/lexicon/attributions` (where `active == true`), including links to the [EDRDG Licence](https://www.edrdg.org/edrdg/licence.html), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) (for KanjiVG), and the [Wadoku.de-Daten Lizenz 1.0](https://www.wadoku.de/wiki/display/WAD/Wadoku.de-Daten+Lizenz) (for WaDoku).
+- **ShareAlike & WaDoku Redistribution**: If you redistribute or publish an adapted dictionary export or database snapshot derived from EDRDG/JmdictFurigana or KanjiVG data, that adapted lexicon data must be shared under **CC BY-SA 4.0** / **CC BY-SA 3.0** respectively (or a compatible license); WaDoku data remains governed by the [Wadoku.de-Daten Lizenz 1.0](https://www.wadoku.de/wiki/display/WAD/Wadoku.de-Daten+Lizenz). These terms apply to adapted third-party dictionary/stroke-order data—not to Momiji's own source code or separate user study/overlay data.
 
 ## Built-in Project Data
 

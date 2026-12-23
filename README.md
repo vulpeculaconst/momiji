@@ -53,4 +53,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for codegen (`make generate`), release au
 
 Momiji source code is licensed under the [MIT License](LICENSE).
 
-External dictionary and stroke-order files (KANJIDIC2, KRADFILE, JMdict, JmdictFurigana, KanjiVG) are **not** bundled in this repository or container images; when synced by an operator, they remain subject to their upstream licenses (CC BY-SA 4.0 / EDRDG and CC BY-SA 3.0). The built-in Kangxi radical catalog is dedicated under CC0 1.0. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full details.
+External dictionary and stroke-order files (KANJIDIC2, KRADFILE, JMdict, WaDoku, JmdictFurigana, KanjiVG) are **not** bundled in this repository or container images; when synced by an operator, they remain subject to their upstream licenses (CC BY-SA 4.0 / EDRDG, Wadoku.de-Daten Lizenz 1.0, and CC BY-SA 3.0). The built-in Kangxi radical catalog is dedicated under CC0 1.0. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full details.
