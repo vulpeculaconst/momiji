@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.1.0-alpha.6](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.5...v0.1.0-alpha.6) (2026-12-23)
+
+
+### Features
+
+* **api:** convert prose fields to RichDoc v1 across 7 backend slices ([6ed57fe](https://github.com/vulpeculaconst/momiji/commit/6ed57fe88a5d715b21c7e3164c177952e0b744a5))
+* **core,icons:** add RichDoc v1 helpers, i18n keys, and editor icons ([31e591a](https://github.com/vulpeculaconst/momiji/commit/31e591acfd8652b30d6b91bcae283773b2d4e01c))
+* **db,search:** migrate prose columns to RichDoc v1 and index plain text in FTS5 ([f13906a](https://github.com/vulpeculaconst/momiji/commit/f13906a1e02f1bf90878d75cfdbd214fddf7ba94))
+* **richtext,core:** add termHighlight mark for radical, kanji, vocab, and reading ([a23c91c](https://github.com/vulpeculaconst/momiji/commit/a23c91ceada4df9f7ea2d047e3dfaf1de3a45c36))
+* **richtext:** add RichDoc v1 validator, Huma adapter, and golden fixtures ([cfe2e16](https://github.com/vulpeculaconst/momiji/commit/cfe2e169adfef206fb90d53ecacbd31edb5a09d4))
+* **ui,icons:** add termHighlight renderer and toolbar picker ([fd913e2](https://github.com/vulpeculaconst/momiji/commit/fd913e27f6c7cd833e481b59a31d288afdd9b49b))
+* **ui:** add RichTextRenderer and lazy TipTap v3 RichTextEditor ([b1646f5](https://github.com/vulpeculaconst/momiji/commit/b1646f52e3957c7ddfdfd256a65d72b8ea1f6c21))
+* **web,docs:** roll out RichDoc v1 to decks, bookmarks, and architecture docs ([94eba0d](https://github.com/vulpeculaconst/momiji/commit/94eba0dcccf4d2009429c92727229d7a4b2322be))
+* **web:** roll out RichDoc v1 to monographs, overlays, and study cards ([973ea1b](https://github.com/vulpeculaconst/momiji/commit/973ea1bb1f2d9747a1c6eabbd4d573030972dcc3))
+
+
+### Bug Fixes
+
+* **api,richtext:** harden JSON/URL parity, fix LIKE search, and add tests ([95222ff](https://github.com/vulpeculaconst/momiji/commit/95222ffb9d4e5bd85249d5f449b741bf4caa084b))
+* **core:** keep URL validation pure ES2023 without global URL ([284d1ba](https://github.com/vulpeculaconst/momiji/commit/284d1bafcc6d61693696cf203bab97944c7b6738))
+* **db,lexicon:** make migration 00019 sqlc-compatible and update test fixtures ([05a890e](https://github.com/vulpeculaconst/momiji/commit/05a890e4cc29fa3ba890aaf3a686734017cd7e29))
+* **ui:** keep TipTap extensions out of main bundle barrel ([d71dbec](https://github.com/vulpeculaconst/momiji/commit/d71dbec9ed1747b6e1fadb02c4fd342730535833))
+* **web,core:** update remaining RichDoc v1 types, demos, and tests ([3d94b98](https://github.com/vulpeculaconst/momiji/commit/3d94b9843176fef4b581adb34f54a0cbddb57576))
+* **web,styles:** refine toolbar spacing, Clear button, selection, and click focus ([db25a8e](https://github.com/vulpeculaconst/momiji/commit/db25a8ef422c01329039735e269f49720f72d949))
+* **web:** fix roving tabindex, lazy dialog mount, popover flip, and polish ([2a4a622](https://github.com/vulpeculaconst/momiji/commit/2a4a622f8b003d1a226866861a41592bd116fb9e))
+* **web:** forward editor Escape to dialog and tint selected header cells ([aeaf5ee](https://github.com/vulpeculaconst/momiji/commit/aeaf5ee3621f7d6f7d9bec680ddfc9817c5f2256))
+* **web:** polish rich-text editor and viewer visual craft ([3705e60](https://github.com/vulpeculaconst/momiji/commit/3705e6017f6cb99110338a8832732c04e5500af4))
+
 ## [0.1.0-alpha.5](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.4...v0.1.0-alpha.5) (2026-12-23)
 
 
