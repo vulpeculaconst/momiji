@@ -529,4 +529,125 @@ describe("EntryOverlayControls", () => {
       ],
     });
   });
+
+  it("handles Enter, NumpadEnter, and IME Enter in synonyms and personal notes tag inputs without premature submit", async () => {
+    let overlayState: OverlayDTO = {
+      exists: true,
+      entryId: "k_sakura",
+      entryKind: "kanji",
+      bookmarked: false,
+      meaningMnemonic: "",
+      readingMnemonic: "",
+      note: "",
+      synonyms: [],
+      tags: [],
+      readingSelectionMode: "all_except_hidden",
+      readingRules: [],
+      customReadings: [],
+      meaningSelectionMode: "all_except_hidden",
+      meaningRules: [],
+      createdAt: "2026-12-13T08:00:00Z",
+      updatedAt: "2026-12-13T09:00:00Z",
+    };
+    const patchCalls: Array<Record<string, unknown>> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: false,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return jsonResponse({
+            id: "usr_1",
+            username: "hana",
+            displayName: "Hana",
+            globalRole: "user",
+            mustChangePassword: false,
+            capabilities: ["lexicon.read"],
+            createdAt: "2026-12-13T00:00:00Z",
+            updatedAt: "2026-12-13T00:00:00Z",
+          });
+        }
+        if (url.includes("/api/v1/kanji/k_sakura")) {
+          return jsonResponse(SAMPLE_KANJI_SAKURA);
+        }
+        if (url.endsWith("/api/v1/me/overlay-tags")) {
+          return jsonResponse({ items: [] });
+        }
+        if (url.endsWith("/api/v1/me/overlays/k_sakura") && method === "GET") {
+          return jsonResponse(overlayState);
+        }
+        if (url.endsWith("/api/v1/me/overlays/k_sakura") && method === "PATCH") {
+          const rawBody =
+            input instanceof Request ? await input.clone().text() : String(init?.body ?? "{}");
+          const body = JSON.parse(rawBody) as Record<string, unknown>;
+          patchCalls.push(body);
+          overlayState = {
+            ...overlayState,
+            ...(body as Partial<OverlayDTO>),
+            exists: true,
+          };
+          return jsonResponse(overlayState);
+        }
+        return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+      }),
+    );
+
+    await renderOverlayRoutes("/lexicon/kanji/k_sakura");
+
+    // 1. EntrySynonymsSection inline composer: Enter, NumpadEnter, and IME Enter.
+    const addSynBtn = await screen.findByRole("button", { name: "Add synonym" });
+    fireEvent.click(addSynBtn);
+    const synInput = screen.getByLabelText("Add custom synonym");
+
+    fireEvent.change(synInput, { target: { value: "bloom" } });
+    fireEvent.keyDown(synInput, { key: "Enter", isComposing: true });
+    expect(patchCalls).toHaveLength(0);
+
+    fireEvent.keyDown(synInput, { key: "Enter", code: "NumpadEnter" });
+    await waitFor(() => expect(patchCalls).toHaveLength(1));
+    expect(patchCalls[0]).toEqual({ synonyms: ["bloom"] });
+
+    // Reopen and verify standard Enter commits the next synonym cleanly.
+    const addSynBtnAgain = await screen.findByRole("button", { name: "Add synonym" });
+    fireEvent.click(addSynBtnAgain);
+    const synInput2 = screen.getByLabelText("Add custom synonym");
+    fireEvent.change(synInput2, { target: { value: "petal" } });
+    fireEvent.keyDown(synInput2, { key: "Enter" });
+    await waitFor(() => expect(patchCalls).toHaveLength(2));
+    expect(patchCalls[1]).toEqual({ synonyms: ["bloom", "petal"] });
+
+    // 2. PersonalStudyNotesSection form: Enter and NumpadEnter in tag TokenChipInput add tags without submitting the form.
+    const notesHeading = screen.getByRole("heading", { name: "Personal study notes" });
+    const notesSection = notesHeading.closest("section") as HTMLElement;
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Edit" }));
+    const tagInput = within(notesSection).getByLabelText("Tags");
+
+    fireEvent.change(tagInput, { target: { value: "spring" } });
+    fireEvent.keyDown(tagInput, { key: "Enter" });
+    expect(
+      within(notesSection).getByRole("button", { name: "Remove tag spring" }),
+    ).toBeInTheDocument();
+    expect(patchCalls).toHaveLength(2);
+
+    fireEvent.change(tagInput, { target: { value: "tree" } });
+    fireEvent.keyDown(tagInput, { key: "Enter", code: "NumpadEnter" });
+    expect(
+      within(notesSection).getByRole("button", { name: "Remove tag tree" }),
+    ).toBeInTheDocument();
+    expect(patchCalls).toHaveLength(2);
+
+    // Explicit Save submits both added tags once.
+    fireEvent.click(within(notesSection).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchCalls).toHaveLength(3));
+    expect(patchCalls[2]).toMatchObject({ tags: ["spring", "tree"] });
+  });
 });

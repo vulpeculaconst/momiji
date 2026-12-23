@@ -421,15 +421,17 @@ describe("@momiji/react/collections", () => {
     await waitFor(() => expect(result.current.error).toBeNull());
   });
 
-  it("fans out multi-kanji pastes in order with bounded concurrency (<=8), caps at 100, and stops scheduling on abort", async () => {
+  it("fans out multi-kanji pastes in order with bounded concurrency (<=8), caps at 100, and stops scheduling on abort or worker rejection", async () => {
     const makeKanjiString = (count: number) =>
       Array.from({ length: count }, (_, idx) => String.fromCodePoint(0x4e00 + idx)).join("");
 
-    // 1. 25-kanji paste returns all 25 entries in original input order with peak concurrency <= 8.
+    // 1. 25-kanji paste returns all 25 entries in original input order with real concurrency in [2, 8].
     let inFlight = 0;
     let peakInFlight = 0;
     const requested25: string[] = [];
     const fetch25 = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      expect(signal).toBeInstanceOf(AbortSignal);
       const { url } = requestInfo(input, init);
       const q = new URL(url).searchParams.get("q") ?? "";
       requested25.push(q);
@@ -450,6 +452,7 @@ describe("@momiji/react/collections", () => {
     );
     await waitFor(() => expect(hook25.result.current.isSuccess).toBe(true));
     expect(requested25).toHaveLength(25);
+    expect(peakInFlight).toBeGreaterThanOrEqual(2);
     expect(peakInFlight).toBeLessThanOrEqual(8);
     expect(hook25.result.current.data?.map((e) => e.id)).toEqual(
       Array.from({ length: 25 }, (_, i) => `k_${i}`),
@@ -478,6 +481,8 @@ describe("@momiji/react/collections", () => {
     const abortController = new AbortController();
     let abortCalls = 0;
     const fetchAbort = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      expect(signal).toBeInstanceOf(AbortSignal);
       const { url } = requestInfo(input, init);
       const q = new URL(url).searchParams.get("q") ?? "";
       abortCalls += 1;
@@ -495,7 +500,7 @@ describe("@momiji/react/collections", () => {
       signal: abortController.signal,
       meta: undefined,
     });
-    expect(abortCalls).toBeLessThan(30);
+    expect(abortCalls).toBeLessThanOrEqual(8);
 
     // 4. Worker rejection stops scheduling remaining queued lookups.
     let failCalls = 0;

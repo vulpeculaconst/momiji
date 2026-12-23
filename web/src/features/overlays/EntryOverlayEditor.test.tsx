@@ -684,4 +684,42 @@ describe("EntryOverlayEditor accessibility & security", () => {
       }),
     );
   });
+
+  it("prevents custom reading composer Enter, NumpadEnter, IME Enter, and Escape from submitting the editor form", async () => {
+    const user = userEvent.setup();
+    const { onSave } = await renderEditor();
+
+    const readingsRegion = screen.getByRole("region", { name: "Readings" });
+
+    // Standard Enter commits custom reading without submitting the form.
+    await user.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    const firstInput = within(readingsRegion).getByLabelText("Dot-notation reading");
+    await user.type(firstInput, "た.べます");
+    await user.keyboard("{Enter}");
+    expect(within(readingsRegion).getByText("た.べます")).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+
+    // NumpadEnter commits custom reading without submitting the form.
+    await user.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    await user.click(within(readingsRegion).getByRole("radio", { name: "On'yomi" }));
+    const secondInput = within(readingsRegion).getByLabelText("Dot-notation reading");
+    fireEvent.change(secondInput, { target: { value: "カイ" } });
+    fireEvent.keyDown(secondInput, { key: "Enter", code: "NumpadEnter" });
+    expect(within(readingsRegion).getByText("カイ")).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+
+    // IME composing Enter neither commits nor submits the form.
+    await user.click(within(readingsRegion).getByRole("button", { name: "Add custom reading" }));
+    const thirdInput = within(readingsRegion).getByLabelText("Dot-notation reading");
+    fireEvent.change(thirdInput, { target: { value: "み" } });
+    fireEvent.keyDown(thirdInput, { key: "Enter", isComposing: true });
+    expect(within(readingsRegion).getByLabelText("Dot-notation reading")).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+
+    // Escape closes the composer without submitting the form.
+    thirdInput.focus();
+    await user.keyboard("{Escape}");
+    expect(within(readingsRegion).queryByLabelText("Dot-notation reading")).not.toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
 });
