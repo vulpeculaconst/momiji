@@ -403,3 +403,103 @@ func TestCollectionCardChipsPrimaryLocaleFallbackAndEmptyOverlayGuard(t *testing
 		t.Fatalf("missing expected cards: rad=%v vocab=%v kanji=%v", sawRad, sawVocab, sawKanji)
 	}
 }
+
+func TestCollectionCardChipsIsolateOtherUsersOtherTreesAndPersonalOverlays(t *testing.T) {
+	f := newStudyFixture(t)
+	wq := f.database.WriteQueries()
+	ctx := t.Context()
+
+	radMouth := f.seedRadical(t, "rad_iso_mouth01", "iso-mouth", "口", "mouth", "Mund")
+	kOrigin := f.seedKanji(t, seedKanjiSpec{pub: "kan_iso_origin1", char: "古", meaningEn: "old", meaningDe: "alt", on: "コ", compID: radMouth})
+	if _, err := wq.UpsertRadicalOriginKanji(ctx, sqlcgen.UpsertRadicalOriginKanjiParams{
+		RadicalID: radMouth, KanjiID: kOrigin,
+	}); err != nil {
+		t.Fatalf("UpsertRadicalOriginKanji: %v", err)
+	}
+	vWord := seedVocabWithKanji(t, f, "voc_iso_word001", "古い", "ふるい", "alt", "old", kOrigin)
+
+	// Target deck owned by Alice with NO overlays of its own.
+	targetDeck := f.seedRootCollection(t, f.alice, "col_iso_target1", "Alice Target", "private", "de", []string{"de"})
+	f.addItem(t, targetDeck, radMouth, 0, f.alice, "all_except_hidden", "")
+	f.addItem(t, targetDeck, kOrigin, 1, f.alice, "all_except_hidden", "")
+	f.addItem(t, targetDeck, vWord, 2, f.alice, "all_except_hidden", "")
+
+	// 1. Bob's private deck with overlays for the exact same entries.
+	bobDeck := f.seedRootCollection(t, f.bob, "col_iso_bob0001", "Bob Private", "private", "de", []string{"de"})
+	f.addItem(t, bobDeck, radMouth, 0, f.bob, "all_except_hidden", "")
+	setSelectedOnlySynonym(t, f, bobDeck, radMouth, "de", "bob-mouth", "Bob-Mund")
+	f.addItem(t, bobDeck, kOrigin, 1, f.bob, "all_except_hidden", "")
+	setSelectedOnlySynonym(t, f, bobDeck, kOrigin, "de", "bob-old", "Bob-Alt")
+
+	// 2. Alice's UNRELATED deck tree with overlays for the exact same entries.
+	otherAliceDeck := f.seedRootCollection(t, f.alice, "col_iso_other01", "Alice Other", "private", "de", []string{"de"})
+	f.addItem(t, otherAliceDeck, radMouth, 0, f.alice, "all_except_hidden", "")
+	setSelectedOnlySynonym(t, f, otherAliceDeck, radMouth, "de", "other-mouth", "Other-Mund")
+	f.addItem(t, otherAliceDeck, kOrigin, 1, f.alice, "all_except_hidden", "")
+	setSelectedOnlySynonym(t, f, otherAliceDeck, kOrigin, "de", "other-old", "Other-Alt")
+
+	// 3. Alice's personal user_overlays for the exact same entries.
+	for _, entryID := range []int64{radMouth, kOrigin} {
+		if _, err := wq.UpsertOwnOverlay(ctx, sqlcgen.UpsertOwnOverlayParams{
+			UserID:               f.alice.UserID.Int64(),
+			EntryID:              entryID,
+			ReadingSelectionMode: "all_except_hidden",
+			MeaningSelectionMode: "selected_only",
+			CreatedAt:            1,
+			UpdatedAt:            1,
+		}); err != nil {
+			t.Fatalf("UpsertOwnOverlay(%d): %v", entryID, err)
+		}
+		if err := wq.InsertOwnOverlaySynonym(ctx, sqlcgen.InsertOwnOverlaySynonymParams{
+			UserID:      f.alice.UserID.Int64(),
+			EntryID:     entryID,
+			Synonym:     "Personal-Leak",
+			SynonymNorm: "personal-leak",
+			SortOrder:   0,
+			CreatedAt:   1,
+		}); err != nil {
+			t.Fatalf("InsertOwnOverlaySynonym(%d): %v", entryID, err)
+		}
+	}
+
+	src := NewCollectionCardSource(DefaultBuilderRegistry())
+	batch, err := src.BuildCards(ctx, f.database.ReadQueries(), f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "col_iso_target1"},
+		Locale:     "de",
+		CardTypes:  []CardType{CardKanjiMeaning, CardRadicalNaming, CardVocabMeaning},
+	}, nil)
+	if err != nil {
+		t.Fatalf("BuildCards target: %v", err)
+	}
+
+	var sawKanji, sawRad, sawVocab bool
+	for _, c := range batch.Cards {
+		switch p := c.Payload.(type) {
+		case KanjiMeaningPayload:
+			if c.EntryPublicID == "kan_iso_origin1" {
+				sawKanji = true
+				if len(p.Components) != 1 || p.Components[0].DisplayName != "Mund" {
+					t.Fatalf("kanji component chip leaked overlay: got %+v, want canonical 'Mund'", p.Components)
+				}
+			}
+		case RadicalNamingPayload:
+			if c.EntryPublicID == "rad_iso_mouth01" {
+				sawRad = true
+				if p.OriginKanji == nil || p.OriginKanji.PrimaryMeaning != "alt" {
+					t.Fatalf("radical OriginKanji leaked overlay: got %+v, want canonical 'alt'", p.OriginKanji)
+				}
+			}
+		case VocabMeaningPayload:
+			if c.EntryPublicID == "voc_iso_word001" {
+				sawVocab = true
+				if len(p.Kanji) != 1 || p.Kanji[0].PrimaryMeaning != "alt" {
+					t.Fatalf("vocab constituent kanji chip leaked overlay: got %+v, want canonical 'alt'", p.Kanji)
+				}
+			}
+		}
+	}
+	if !sawKanji || !sawRad || !sawVocab {
+		t.Fatalf("missing expected cards: kanji=%v rad=%v vocab=%v", sawKanji, sawRad, sawVocab)
+	}
+}

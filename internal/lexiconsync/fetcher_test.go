@@ -469,4 +469,41 @@ func TestHTTPSourceLoader_RejectsInsecureHTTPByDefault(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "secret") {
 		t.Fatalf("expected wadoku userinfo rejection without leaking secret, got %v", err)
 	}
+
+	// Verify query-string secrets and raw malformed URLs are redacted from validation & transport errors.
+	const querySecret = "supersecretquerytoken"
+	badURLs := []string{
+		"http://example.com/wadoku.tar.xz?token=" + querySecret,
+		"https://example.com/bad\x7furl?token=" + querySecret,
+		"https:///missing-host?token=" + querySecret,
+	}
+	for _, bad := range badURLs {
+		_, err = loader.validateRemoteURL(SourceKeyWaDoku, bad)
+		if err == nil || strings.Contains(err.Error(), querySecret) {
+			t.Fatalf("validateRemoteURL(%q) leaked query secret or succeeded: %v", bad, err)
+		}
+	}
+
+	closedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	closedURL := closedSrv.URL + "/wadoku.tar.xz?token=" + querySecret
+	closedSrv.Close()
+	_, err = fetchRemoteSource(context.Background(), closedSrv.Client(), SourceKeyWaDoku, closedURL, defaultUserAgent, CachedSource{}, true, maxWaDokuCompressedBytes)
+	if err == nil || strings.Contains(err.Error(), querySecret) {
+		t.Fatalf("fetchRemoteSource leaked query secret or succeeded: %v", err)
+	}
+
+	// Redirect failure must also redact query string in wrapped *url.Error.
+	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://downgrade.example/wadoku.tar.xz?token="+querySecret, http.StatusFound)
+	}))
+	defer redirSrv.Close()
+	redirLoader := NewHTTPSourceLoader(redirSrv.Client())
+	redirLoader.allowInsecureHTTP = false
+	effClient := redirLoader.effectiveClient()
+	_, err = fetchRemoteSource(context.Background(), effClient, SourceKeyWaDoku, redirSrv.URL+"/start?token="+querySecret, defaultUserAgent, CachedSource{}, true, maxWaDokuCompressedBytes)
+	if err == nil || strings.Contains(err.Error(), querySecret) {
+		t.Fatalf("fetchRemoteSource redirect leaked query secret or succeeded: %v", err)
+	}
 }

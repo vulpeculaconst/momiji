@@ -2,9 +2,15 @@ package lexiconsync
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
+	"compress/flate"
 	"compress/gzip"
+	"hash/crc32"
+	"io"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -444,4 +450,280 @@ func TestParseWaDokuStream_NestedSenseOrthMarkupAndRanking(t *testing.T) {
 	}); len(got) > 0 && strings.Contains(got[0][0], "Flüssigkeit") {
 		t.Errorf("expected <expl> stripped inside <tr>, got %v", got)
 	}
+}
+
+func TestParseWaDokuStream_SenseNestingDepthCap(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><entries><entry id="1" HE="true"><form><orth midashigo="true">木</orth><reading><hira>き</hira></reading></form>`)
+	depth := maxWaDokuSenseDepth + 5
+	for range depth {
+		b.WriteString("<sense>")
+	}
+	b.WriteString("<trans><tr>Baum</tr></trans>")
+	for range depth {
+		b.WriteString("</sense>")
+	}
+	b.WriteString("</entry></entries>")
+
+	kanjiIdx := BuildKanjiReadingIndex([]ParsedKanji{
+		{Character: "木", Readings: []ParsedReading{{Type: "kun", Reading: "き"}}},
+	})
+	if _, err := ParseWaDokuStream([]byte(b.String()), kanjiIdx); err == nil || !strings.Contains(err.Error(), "sense nesting exceeds") {
+		t.Fatalf("expected sense nesting depth error, got %v", err)
+	}
+}
+
+func TestParseWaDokuStream_VocabGlossesRankedBeforeCap(t *testing.T) {
+	// Place 6 noisy/verbose glosses before gloss #7 ("Ziel"), which is clean and concise.
+	// Ranking before capping at maxWaDokuGlossesPerSense (6) ensures "Ziel" survives.
+	xmlData := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<entries>
+  <entry id="101" HE="true" xmlns="http://www.wadoku.de/xml/entry">
+    <form>
+      <orth midashigo="true">目的</orth>
+      <reading><hira>もくてき</hira></reading>
+    </form>
+    <gramGrp><meishi/></gramGrp>
+    <sense>
+      <trans><tr>eine sehr lange und umständliche erklärende Beschreibung Nummer eins mit vielen Wörtern</tr></trans>
+      <trans><tr>eine sehr lange und umständliche erklärende Beschreibung Nummer zwei mit vielen Wörtern</tr></trans>
+      <trans><tr>eine sehr lange und umständliche erklärende Beschreibung Nummer drei mit vielen Wörtern</tr></trans>
+      <trans><tr>eine sehr lange und umständliche erklärende Beschreibung Nummer vier mit vielen Wörtern</tr></trans>
+      <trans><tr>eine sehr lange und umständliche erklärende Beschreibung Nummer fünf mit vielen Wörtern</tr></trans>
+      <trans><tr>eine sehr lange und umständliche erklärende Beschreibung Nummer sechs mit vielen Wörtern</tr></trans>
+      <trans><tr><token genus="n" type="N">Ziel</token></tr></trans>
+    </sense>
+  </entry>
+</entries>`)
+
+	data, err := ParseWaDokuStream(xmlData, nil)
+	if err != nil {
+		t.Fatalf("ParseWaDokuStream: %v", err)
+	}
+	got, ok := data.VocabIndex.Lookup(ParsedVocab{
+		Forms:    []ParsedVocabForm{{Form: "目的", IsPrimary: true}},
+		Readings: []ParsedVocabReading{{Reading: "もくてき", IsPrimary: true}},
+	})
+	if !ok || len(got) == 0 {
+		t.Fatalf("Lookup(目的) = (%v, %v), want match containing Ziel", got, ok)
+	}
+	if !slices.Contains(got[0], "Ziel") {
+		t.Fatalf("expected ranked gloss 'Ziel' to survive cap, got %v", got[0])
+	}
+	if got[0][0] != "Ziel" {
+		t.Fatalf("expected 'Ziel' ranked first, got %v", got[0])
+	}
+}
+
+func buildTestTarGZHeaders(t *testing.T, writeFn func(tw *tar.Writer)) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gw)
+	writeFn(tw)
+	if err := tw.Close(); err != nil {
+		t.Fatalf("tar Close: %v", err)
+	}
+	if err := gw.Close(); err != nil {
+		t.Fatalf("gzip Close: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestOpenWaDokuXMLReader_ArchiveHardeningAndEdgeCases(t *testing.T) {
+	kanjiIdx := BuildKanjiReadingIndex([]ParsedKanji{
+		{Character: "木", Readings: []ParsedReading{{Type: "kun", Reading: "き"}}},
+	})
+	smallXML := []byte(`<?xml version="1.0" encoding="UTF-8"?><entries><entry id="1" HE="true"><form><orth midashigo="true">木</orth><reading><hira>き</hira></reading></form><sense><trans><tr>Baum</tr></trans></sense></entry></entries>`)
+
+	t.Run("tar bomb in preceding non-XML entry aborts before wadoku.xml", func(t *testing.T) {
+		tarData := buildTestTarGZHeaders(t, func(tw *tar.Writer) {
+			noise := bytes.Repeat([]byte("A"), 4096)
+			if err := tw.WriteHeader(&tar.Header{Name: "noise.bin", Mode: 0o600, Size: int64(len(noise))}); err != nil {
+				t.Fatalf("WriteHeader noise: %v", err)
+			}
+			if _, err := tw.Write(noise); err != nil {
+				t.Fatalf("Write noise: %v", err)
+			}
+			if err := tw.WriteHeader(&tar.Header{Name: "wadoku.xml", Mode: 0o600, Size: int64(len(smallXML))}); err != nil {
+				t.Fatalf("WriteHeader wadoku.xml: %v", err)
+			}
+			if _, err := tw.Write(smallXML); err != nil {
+				t.Fatalf("Write wadoku.xml: %v", err)
+			}
+		})
+		rc, err := openWaDokuXMLReaderWithLimit(tarData, 2048)
+		if err == nil {
+			_, err = io.ReadAll(rc)
+			_ = rc.Close()
+		}
+		if err == nil || !strings.Contains(err.Error(), "exceeds 2048 bytes limit") {
+			t.Fatalf("expected streaming tar bomb limit error, got %v", err)
+		}
+	})
+
+	t.Run("tar symlink wadoku.xml rejected", func(t *testing.T) {
+		tarData := buildTestTarGZHeaders(t, func(tw *tar.Writer) {
+			if err := tw.WriteHeader(&tar.Header{Name: "wadoku.xml", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd", Mode: 0o777}); err != nil {
+				t.Fatalf("WriteHeader symlink: %v", err)
+			}
+		})
+		if _, err := openWaDokuXMLReaderWithLimit(tarData, 4096); err == nil {
+			t.Fatal("expected error when tar contains only symlink wadoku.xml")
+		}
+	})
+
+	t.Run("zip symlink wadoku.xml rejected", func(t *testing.T) {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		hdr := &zip.FileHeader{Name: "wadoku.xml", Method: zip.Store}
+		hdr.SetMode(os.ModeSymlink | 0o777)
+		w, err := zw.CreateHeader(hdr)
+		if err != nil {
+			t.Fatalf("zip CreateHeader symlink: %v", err)
+		}
+		_, _ = w.Write([]byte("/etc/passwd"))
+		if err := zw.Close(); err != nil {
+			t.Fatalf("zip Close: %v", err)
+		}
+		if _, err := openWaDokuXMLReaderWithLimit(buf.Bytes(), 4096); err == nil {
+			t.Fatal("expected error when zip contains only symlink wadoku.xml")
+		}
+	})
+
+	t.Run("tar entry count cap enforced", func(t *testing.T) {
+		tarData := buildTestTarGZHeaders(t, func(tw *tar.Writer) {
+			for i := range maxWaDokuTarEntries + 2 {
+				name := "file" + strconv.Itoa(i) + ".txt"
+				if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: 1}); err != nil {
+					t.Fatalf("WriteHeader %s: %v", name, err)
+				}
+				_, _ = tw.Write([]byte("x"))
+			}
+		})
+		if _, err := openWaDokuXMLReaderWithLimit(tarData, 1<<20); err == nil || !strings.Contains(err.Error(), "entries limit") {
+			t.Fatalf("expected tar entries limit error, got %v", err)
+		}
+	})
+
+	t.Run("zip entry count cap enforced", func(t *testing.T) {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		for i := range maxWaDokuZipEntries + 2 {
+			w, err := zw.Create("file" + strconv.Itoa(i) + ".txt")
+			if err != nil {
+				t.Fatalf("zip Create: %v", err)
+			}
+			_, _ = w.Write([]byte("x"))
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatalf("zip Close: %v", err)
+		}
+		if _, err := openWaDokuXMLReaderWithLimit(buf.Bytes(), 1<<20); err == nil || !strings.Contains(err.Error(), "entries limit") {
+			t.Fatalf("expected zip entries limit error, got %v", err)
+		}
+	})
+
+	t.Run("zip bomb with spoofed UncompressedSize64 aborted while streaming", func(t *testing.T) {
+		payload := bytes.Repeat([]byte("A"), 4096)
+		var compressed bytes.Buffer
+		fw, err := flate.NewWriter(&compressed, flate.DefaultCompression)
+		if err != nil {
+			t.Fatalf("flate.NewWriter: %v", err)
+		}
+		if _, err := fw.Write(payload); err != nil {
+			t.Fatalf("flate Write: %v", err)
+		}
+		if err := fw.Close(); err != nil {
+			t.Fatalf("flate Close: %v", err)
+		}
+
+		// Lie in the zip header: claim only 16 uncompressed bytes while the deflate stream yields 4096.
+		// Even if archive/zip detects the lie (zip.ErrFormat), verify reading is aborted and capped.
+		// Also test UncompressedSize64=0 (omitted header) where limitedErrorReader MUST abort with limit error.
+		for _, claimedSize := range []uint64{16, 0} {
+			var buf bytes.Buffer
+			zw := zip.NewWriter(&buf)
+			hdr := &zip.FileHeader{
+				Name:               "wadoku.xml",
+				Method:             zip.Deflate,
+				CRC32:              crc32.ChecksumIEEE(payload),
+				CompressedSize64:   uint64(compressed.Len()),
+				UncompressedSize64: claimedSize,
+			}
+			w, err := zw.CreateRaw(hdr)
+			if err != nil {
+				t.Fatalf("zip CreateRaw(claimed=%d): %v", claimedSize, err)
+			}
+			if _, err := w.Write(compressed.Bytes()); err != nil {
+				t.Fatalf("zip Write raw(claimed=%d): %v", claimedSize, err)
+			}
+			if err := zw.Close(); err != nil {
+				t.Fatalf("zip Close(claimed=%d): %v", claimedSize, err)
+			}
+
+			rc, err := openWaDokuZipReader(buf.Bytes(), 256)
+			if err != nil {
+				t.Fatalf("claimed=%d: expected spoofed header to pass pre-check, got %v", claimedSize, err)
+			}
+			got, readErr := io.ReadAll(rc)
+			_ = rc.Close()
+			if readErr == nil {
+				t.Fatalf("claimed=%d: expected error reading spoofed zip bomb, got %d bytes", claimedSize, len(got))
+			}
+			if len(got) > 256 {
+				t.Fatalf("claimed=%d: read %d bytes > 256 limit", claimedSize, len(got))
+			}
+		}
+	})
+
+	t.Run("fallback selects largest non-xsd xml in tar and zip", func(t *testing.T) {
+		largeXSD := append([]byte("<xs:schema>"), bytes.Repeat([]byte(" "), 1024)...)
+		largeXSD = append(largeXSD, []byte("</xs:schema>")...)
+		tinyXML := []byte("<entries/>")
+
+		tarData := buildTestTarGZ(t, map[string][]byte{
+			"schema.xsd":     largeXSD,
+			"small.xml":      tinyXML,
+			"customdump.xml": smallXML,
+		})
+		parsedTar, err := ParseWaDokuStream(tarData, kanjiIdx)
+		if err != nil {
+			t.Fatalf("ParseWaDokuStream(tar fallback): %v", err)
+		}
+		if got := meaningsTexts(parsedTar.KanjiMeanings["木"]); !slices.Equal(got, []string{"Baum"}) {
+			t.Fatalf("tar fallback meanings(木) = %v, want [Baum]", got)
+		}
+
+		zipData := buildTestZip(t, map[string][]byte{
+			"schema.xsd":     largeXSD,
+			"small.xml":      tinyXML,
+			"customdump.xml": smallXML,
+		})
+		parsedZip, err := ParseWaDokuStream(zipData, kanjiIdx)
+		if err != nil {
+			t.Fatalf("ParseWaDokuStream(zip fallback): %v", err)
+		}
+		if got := meaningsTexts(parsedZip.KanjiMeanings["木"]); !slices.Equal(got, []string{"Baum"}) {
+			t.Fatalf("zip fallback meanings(木) = %v, want [Baum]", got)
+		}
+	})
+
+	t.Run("empty input, zero-xml archives, and missing entries root", func(t *testing.T) {
+		if _, err := ParseWaDokuStream(nil, kanjiIdx); err == nil {
+			t.Fatal("expected error for empty input")
+		}
+		tarNoXML := buildTestTarGZ(t, map[string][]byte{"README.txt": []byte("hello")})
+		if _, err := ParseWaDokuStream(tarNoXML, kanjiIdx); err == nil {
+			t.Fatal("expected error for tar without xml")
+		}
+		zipNoXML := buildTestZip(t, map[string][]byte{"README.txt": []byte("hello")})
+		if _, err := ParseWaDokuStream(zipNoXML, kanjiIdx); err == nil {
+			t.Fatal("expected error for zip without xml")
+		}
+		wrongRoot := []byte(`<?xml version="1.0" encoding="UTF-8"?><wrong><entry id="1"/></wrong>`)
+		if _, err := ParseWaDokuStream(wrongRoot, kanjiIdx); err == nil {
+			t.Fatal("expected error for xml missing <entries> root")
+		}
+	})
 }

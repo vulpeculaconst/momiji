@@ -30,14 +30,14 @@ internal/
   buildinfo/          -> Compile-time (-ldflags) and VCS build metadata (Version, Commit, BuildDate, Dirty, GoVersion)
   collections/        -> Multi-language deck trees (`enabledLocales`/`primaryLocale`), deck-only item overlays (`Base -> Deck`), sharing, and cloning
   config/             -> Typed configuration from environment variables and CLI flags (server, auth cookies/TTL/proxies, CLI commands)
-  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00002`..`00017`), sqlc queries, `UserID`, & `isolation_test.go`
+  db/                 -> Hardened SQLite WAL pools, goose.NewProvider migrations (`00002`..`00018`), sqlc queries, `UserID`, & `isolation_test.go`
   entryoverlay/       -> Pure-Go normalization, validation, and strict `Base -> Deck` (multi-locale) overlay resolution engine
   furigana/           -> Furigana normalization, segmentation types, and heuristic DP reading-alignment fallback
   identity/           -> Pure-Go shared user normalization, field validation, bearer token prefix, and SHA-256 token hashing
   jobs/               -> SQLite `pkg/jobs.Store` adapter and `/api/v1/jobs` HTTP transport
   kanji/              -> Kanji vertical slice
   lexicon/            -> Unified lexicon browse/search read slice (/api/v1/lexicon/entries)
-  lexiconsync/        -> Embedded radical catalog, KANJIDIC2/KRADFILE/JMdict/JmdictFurigana/KanjiVG & German overlay parsers, HTTPS/local loader, sync service, and `/api/v1/lexicon` API
+  lexiconsync/        -> Embedded radical catalog, KANJIDIC2/KRADFILE/JMdict/WaDoku/JmdictFurigana/KanjiVG & German overlay parsers, HTTPS/local loader, sync service, and `/api/v1/lexicon` API
   overlays/           -> Personal Lexicon overlays (`Base -> User`), bookmarks, tags, and private notes (`/api/v1/me/overlays/*`)
   radicals/           -> Canonical Kangxi radical and positional-variant vertical slice
   search/             -> Japanese/POS search normalization, FTS5 schema helpers, and index sync
@@ -64,6 +64,7 @@ internal/
   2. `pressly/goose/v3` (embedded SQL schema migrations via `goose.NewProvider`)
   3. `github.com/danielgtaylor/huma/v2` (OpenAPI 3.1 contract, schema validation, and stdlib `net/http` integration via `humago`)
   4. `golang.org/x/text` (Unicode NFC normalization for Japanese kanji/reading inputs and search queries)
+  5. `github.com/ulikunitz/xz` (pure-Go XZ decompression for WaDoku XML archives)
 - **Never add CLI dev tools to `go.mod`**: `air`, `sqlc`, and `goose` live separately in `tools.mod` (`go tool -modfile=tools.mod <tool>` via `make`); `golangci-lint` v2 lives in isolated `golangci-lint.mod` (`go tool -modfile=golangci-lint.mod golangci-lint`) with `.golangci.yml` enforcing `gofumpt`/`goimports` formatting, `sloglint` (`attr-only`, `no-mixed-args`), and `depguard` rules (`pkg/*` isolation, stdlib-only `pkg/apierr`, pure `model.go`/`service.go`, and `legacy-banned` `io/ioutil`/`github.com/pkg/errors`).
 - **Build Metadata & Versioning (`internal/buildinfo`)**: Release version lives in root `VERSION` (bare SemVer, paired with annotated Git tags `vX.Y.Z`) and is injected at build time via `-ldflags` (`Makefile` and `Containerfile`) with `runtime/debug.ReadBuildInfo()` fallback for `air`/`go build`. Surfaced via `./bin/momiji --version` and startup `slog` only—never used for `isDev` mode branching. OpenAPI `info.version` (`apiVersion = "1.0.0"` in `internal/server/server.go`) stays decoupled from app release versions so `api/openapi.yaml` remains deterministic. Never hand-edit `api/openapi.yaml` or `internal/db/sqlcgen/` — run `make generate` after any SQL, route, or DTO change.
 

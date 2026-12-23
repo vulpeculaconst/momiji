@@ -26,6 +26,7 @@ const (
 	maxWaDokuMeaningsPerKanji = 6
 	maxWaDokuSensesPerVocab   = 8
 	maxWaDokuGlossesPerSense  = 6
+	maxWaDokuSenseDepth       = 64
 	maxWaDokuTarEntries       = 64
 	maxWaDokuZipEntries       = 64
 	wadokuXMLPeekBytes        = 512
@@ -481,7 +482,7 @@ func parseWaDokuEntry(dec *xml.Decoder, start xml.StartElement) (wadokuParsedEnt
 				}
 				entry.posMask |= mask
 			case "sense":
-				senses, err := parseWaDokuSense(dec, false, false)
+				senses, err := parseWaDokuSense(dec, false, false, 1)
 				if err != nil {
 					return wadokuParsedEntry{}, err
 				}
@@ -676,7 +677,10 @@ func parseWaDokuGramGrp(dec *xml.Decoder) (uint16, error) {
 	}
 }
 
-func parseWaDokuSense(dec *xml.Decoder, inheritedProper, inheritedHasDom bool) ([]wadokuParsedSense, error) {
+func parseWaDokuSense(dec *xml.Decoder, inheritedProper, inheritedHasDom bool, depth int) ([]wadokuParsedSense, error) {
+	if depth > maxWaDokuSenseDepth {
+		return nil, fmt.Errorf("wadoku sense nesting exceeds %d levels", maxWaDokuSenseDepth)
+	}
 	isProper := inheritedProper
 	hasDomain := inheritedHasDom
 	var glosses []string
@@ -731,7 +735,7 @@ func parseWaDokuSense(dec *xml.Decoder, inheritedProper, inheritedHasDom bool) (
 				}
 				glosses = append(glosses, trGlosses...)
 			case "sense":
-				childSenses, err := parseWaDokuSense(dec, isProper, hasDomain)
+				childSenses, err := parseWaDokuSense(dec, isProper, hasDomain, depth+1)
 				if err != nil {
 					return nil, err
 				}
@@ -1127,6 +1131,11 @@ func indexWaDokuVocabEntry(entry wadokuParsedEntry, idx *WaDokuVocabIndex) {
 		}
 	}
 
+	var readingRomaji map[string]struct{}
+	if entry.hira != "" {
+		readingRomaji = buildReadingRomajiSet(entry.hira)
+	}
+
 	senses := make([][]string, 0, min(len(entry.senses), maxWaDokuSensesPerVocab))
 	for _, s := range entry.senses {
 		if len(s.glosses) == 0 {
@@ -1135,24 +1144,29 @@ func indexWaDokuVocabEntry(entry wadokuParsedEntry, idx *WaDokuVocabIndex) {
 		if hasNonProper && s.isProperNoun {
 			continue
 		}
-		dedup := make([]string, 0, min(len(s.glosses), maxWaDokuGlossesPerSense))
-		seen := make(map[string]struct{}, len(s.glosses))
-		for _, g := range s.glosses {
+		cands := make([]germanGlossCandidate, 0, len(s.glosses))
+		for i, g := range s.glosses {
 			if g == "" || !utf8.ValidString(g) {
 				continue
 			}
-			key := strings.ToLower(g)
-			if _, dup := seen[key]; dup {
-				continue
-			}
-			seen[key] = struct{}{}
-			dedup = append(dedup, g)
-			if len(dedup) >= maxWaDokuGlossesPerSense {
+			cands = append(cands, germanGlossCandidate{
+				text:    g,
+				origIdx: i,
+			})
+		}
+		ranked := cleanAndRankGermanGlosses(cands, readingRomaji)
+		if len(ranked) == 0 {
+			continue
+		}
+		top := make([]string, 0, min(len(ranked), maxWaDokuGlossesPerSense))
+		for _, rg := range ranked {
+			top = append(top, rg.text)
+			if len(top) >= maxWaDokuGlossesPerSense {
 				break
 			}
 		}
-		if len(dedup) > 0 {
-			senses = append(senses, dedup)
+		if len(top) > 0 {
+			senses = append(senses, top)
 		}
 		if len(senses) >= maxWaDokuSensesPerVocab {
 			break

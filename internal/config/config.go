@@ -501,16 +501,30 @@ func (o syncSourceOptions) applyToSyncConfig(dst *SyncConfig) {
 	dst.AllowUnverifiedGlosses = o.AllowUnverifiedGlosses
 }
 
+func redactURLForError(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	clean := *u
+	clean.User = nil
+	clean.RawQuery = ""
+	clean.Fragment = ""
+	return clean.Redacted()
+}
+
 func validateHTTPSURL(raw, fieldName string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fmt.Errorf("config: invalid %s: %w", fieldName, err)
+		if urlErr, ok := errors.AsType[*url.Error](err); ok && urlErr.Err != nil {
+			return fmt.Errorf("config: invalid %s: %w", fieldName, urlErr.Err)
+		}
+		return fmt.Errorf("config: invalid %s", fieldName)
 	}
 	if u.User != nil {
-		return fmt.Errorf("config: invalid %s %q (userinfo is not permitted)", fieldName, u.Redacted())
+		return fmt.Errorf("config: invalid %s %q (userinfo is not permitted)", fieldName, redactURLForError(u))
 	}
 	if u.Scheme != "https" || u.Host == "" || u.Hostname() == "" {
-		return fmt.Errorf("config: invalid %s %q (must use https scheme with non-empty host)", fieldName, u.Redacted())
+		return fmt.Errorf("config: invalid %s %q (must use https scheme with non-empty host)", fieldName, redactURLForError(u))
 	}
 	return nil
 }

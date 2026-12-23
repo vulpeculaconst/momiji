@@ -391,7 +391,10 @@ func (l *HTTPSourceLoader) validateRemoteURL(key, raw string) (*url.URL, error) 
 	}
 	u, err := url.Parse(trimmed)
 	if err != nil {
-		return nil, fmt.Errorf("invalid %s url: %w", key, err)
+		if urlErr, ok := errors.AsType[*url.Error](err); ok && urlErr.Err != nil {
+			return nil, fmt.Errorf("invalid %s url: %w", key, urlErr.Err)
+		}
+		return nil, fmt.Errorf("invalid %s url", key)
 	}
 	if u.User != nil {
 		return nil, fmt.Errorf("%s url %q must not contain userinfo", key, redactURLForError(u))
@@ -422,6 +425,32 @@ func redactURLForError(u *url.URL) string {
 	return clean.Redacted()
 }
 
+func redactRawURLForError(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Host == "" && u.Scheme == "") {
+		return "<redacted>"
+	}
+	return redactURLForError(u)
+}
+
+func redactTransportError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if urlErr, ok := errors.AsType[*url.Error](err); ok {
+		inner := urlErr.Err
+		if inner != nil && !errors.Is(inner, err) {
+			inner = redactTransportError(inner)
+		}
+		return &url.Error{
+			Op:  urlErr.Op,
+			URL: redactRawURLForError(urlErr.URL),
+			Err: inner,
+		}
+	}
+	return err
+}
+
 func fetchRemoteSource(
 	ctx context.Context,
 	client *http.Client,
@@ -434,7 +463,7 @@ func fetchRemoteSource(
 ) (FetchedSource, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
-		return FetchedSource{}, fmt.Errorf("create request for %s: %w", key, err)
+		return FetchedSource{}, fmt.Errorf("create request for %s: %w", key, redactTransportError(err))
 	}
 	req.Header.Set("User-Agent", userAgent)
 	if !force {
@@ -448,7 +477,7 @@ func fetchRemoteSource(
 
 	resp, err := client.Do(req) // #nosec G704 -- URL scheme and host validated in validateRemoteURL and CheckRedirect
 	if err != nil {
-		return FetchedSource{}, fmt.Errorf("fetch %s: %w", key, err)
+		return FetchedSource{}, fmt.Errorf("fetch %s: %w", key, redactTransportError(err))
 	}
 	defer func() {
 		_ = resp.Body.Close()
