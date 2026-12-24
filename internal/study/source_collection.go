@@ -360,7 +360,7 @@ func (s *CollectionCardSource) BuildCards(
 				PrimaryReading:           vb.row.PrimaryReading,
 				UsuallyKana:              vb.row.UsuallyKana != 0,
 				FuriganaSegments:         pickVocabFuriganaSegments(vb),
-				VocabSenses:              mapVocabSenseRefs(vb, activeLocale, colCtx.primaryLocale),
+				VocabSenses:              mapVocabSenseRefs(vb, resolved),
 				VocabKanji:               mapVocabKanjiChipRefs(vb.kanji, chipMeanings),
 				ParentKanjiID:            nullStringToPtr(item.ParentEntryPublicID),
 				SourceCollectionID:       &srcColID,
@@ -1529,55 +1529,63 @@ func vocabReadingAnchorRank(r entryoverlay.EffectiveReading, commonByReading map
 	return 2
 }
 
-func mapVocabSenseRefs(vb *vocabBundle, activeLocale, primaryLocale string) []VocabSenseRef {
+func mapVocabSenseRefs(vb *vocabBundle, resolved entryoverlay.EffectiveDeckResult) []VocabSenseRef {
 	if len(vb.senses) == 0 {
 		return make([]VocabSenseRef, 0)
 	}
+	activeBaseNorms := make(map[string]struct{}, len(resolved.Meanings))
+	for _, m := range resolved.Meanings {
+		if m.Source != entryoverlay.SourceBase {
+			continue
+		}
+		if key := entryoverlay.NormalizeKey(m.Meaning); key != "" {
+			activeBaseNorms[key] = struct{}{}
+		}
+	}
+	if len(activeBaseNorms) == 0 {
+		return make([]VocabSenseRef, 0)
+	}
+
+	chosenLocale := resolved.ResolvedMeaningLocale
+	if chosenLocale == "" {
+		chosenLocale = resolved.ActiveLocale
+	}
+
 	posBySense := make(map[int64][]string, len(vb.senses))
 	for _, tr := range vb.tags {
 		if tr.TagKind == "pos" {
 			posBySense[tr.SenseID] = append(posBySense[tr.SenseID], tr.Code)
 		}
 	}
-	glossBySenseLoc := make(map[int64]map[string][]string, len(vb.senses))
+	glossBySense := make(map[int64][]string, len(vb.senses))
+	seenPerSense := make(map[int64]map[string]struct{}, len(vb.senses))
 	for _, gr := range vb.glosses {
+		if strings.TrimSpace(gr.Locale) != chosenLocale {
+			continue
+		}
 		gloss := strings.TrimSpace(gr.Gloss)
 		if gloss == "" {
 			continue
 		}
-		byLoc := glossBySenseLoc[gr.SenseID]
-		if byLoc == nil {
-			byLoc = make(map[string][]string)
-			glossBySenseLoc[gr.SenseID] = byLoc
+		normKey := entryoverlay.NormalizeKey(gloss)
+		if _, active := activeBaseNorms[normKey]; !active {
+			continue
 		}
-		byLoc[gr.Locale] = append(byLoc[gr.Locale], gloss)
-	}
-
-	chain := make([]string, 0, 3)
-	for _, loc := range []string{activeLocale, primaryLocale, "en"} {
-		if loc != "" && !slices.Contains(chain, loc) {
-			chain = append(chain, loc)
+		seen := seenPerSense[gr.SenseID]
+		if seen == nil {
+			seen = make(map[string]struct{})
+			seenPerSense[gr.SenseID] = seen
 		}
-	}
-	var chosenLocale string
-	for _, loc := range chain {
-		for _, s := range vb.senses {
-			if len(glossBySenseLoc[s.ID][loc]) > 0 {
-				chosenLocale = loc
-				break
-			}
+		if _, dup := seen[normKey]; dup {
+			continue
 		}
-		if chosenLocale != "" {
-			break
-		}
-	}
-	if chosenLocale == "" {
-		return make([]VocabSenseRef, 0)
+		seen[normKey] = struct{}{}
+		glossBySense[gr.SenseID] = append(glossBySense[gr.SenseID], gloss)
 	}
 
 	out := make([]VocabSenseRef, 0, len(vb.senses))
 	for _, s := range vb.senses {
-		glosses := glossBySenseLoc[s.ID][chosenLocale]
+		glosses := glossBySense[s.ID]
 		if len(glosses) == 0 {
 			continue
 		}

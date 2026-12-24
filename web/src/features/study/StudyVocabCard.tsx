@@ -161,7 +161,7 @@ export function StudyVocabCard({
 
   // Only show Deck synonyms that aren't already present in numbered Senses or base meanings
   const deckSynonyms: string[] = [];
-  if (card.cardType === "vocab_meaning") {
+  if (card.cardType === "vocab_meaning" && payload.senses.length > 0) {
     const existingNorms = new Set<string>();
     for (const sense of payload.senses) {
       for (const gloss of sense.glosses) {
@@ -210,6 +210,12 @@ export function StudyVocabCard({
 
   const showWrongEscape =
     isRevealed && modality === "typed" && settledOutcome !== null && settledOutcome !== "correct";
+  const fallbackMeaningsText =
+    card.cardType === "vocab_meaning"
+      ? card.payload.meanings.map((m) => m.text).join("; ")
+      : card.payload.meanings.join("; ");
+  const showSensesSection =
+    payload.senses.length > 0 || fallbackMeaningsText.length > 0 || isMeaning;
 
   return (
     <article className="study-card" data-entity="vocab" data-phase={phase}>
@@ -291,59 +297,57 @@ export function StudyVocabCard({
 
             <div className="study-desk-grid">
               <div className="study-desk-col">
-                <section className="study-ref-section">
-                  <h2 className="study-ref-label">{t("cards.senses", { ns: "study" })}</h2>
-                  {payload.senses.length > 0 ? (
-                    <ol className="study-senses-list">
-                      {payload.senses.map((sense, idx) => {
-                        const posLabels = resolveUniquePosLabels(sense.pos, translatePos);
-                        const hideDuplicatePos =
-                          posLabels.length > 0 &&
-                          (payload.senses.length === 1 ||
-                            stringArraysEqual(posLabels, capPosLabels));
-                        return (
-                          <li key={sense.sortOrder} className="study-sense-item">
-                            <span className="study-sense-index">{idx + 1}.</span>
-                            <div className="study-sense-body">
-                              <p className="study-sense-glosses">{sense.glosses.join("; ")}</p>
-                              {posLabels.length > 0 && !hideDuplicatePos && (
-                                <div className="study-sense-badges">
-                                  {posLabels.map((label) => (
-                                    <span key={label} className="study-pos-chip">
-                                      {label}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  ) : (
-                    <p className="study-kanji-meaning-text">
-                      {card.cardType === "vocab_meaning"
-                        ? card.payload.meanings.map((m) => m.text).join("; ")
-                        : card.payload.meanings.join("; ")}
-                    </p>
-                  )}
+                {showSensesSection && (
+                  <section className="study-ref-section">
+                    <h2 className="study-ref-label">{t("cards.senses", { ns: "study" })}</h2>
+                    {payload.senses.length > 0 ? (
+                      <ol className="study-senses-list">
+                        {payload.senses.map((sense, idx) => {
+                          const posLabels = resolveUniquePosLabels(sense.pos, translatePos);
+                          const hideDuplicatePos =
+                            posLabels.length > 0 &&
+                            (payload.senses.length === 1 ||
+                              stringArraysEqual(posLabels, capPosLabels));
+                          return (
+                            <li key={sense.sortOrder} className="study-sense-item">
+                              <span className="study-sense-index">{idx + 1}.</span>
+                              <div className="study-sense-body">
+                                <p className="study-sense-glosses">{sense.glosses.join("; ")}</p>
+                                {posLabels.length > 0 && !hideDuplicatePos && (
+                                  <div className="study-sense-badges">
+                                    {posLabels.map((label) => (
+                                      <span key={label} className="study-pos-chip">
+                                        {label}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    ) : fallbackMeaningsText.length > 0 ? (
+                      <p className="study-kanji-meaning-text">{fallbackMeaningsText}</p>
+                    ) : null}
 
-                  {deckSynonyms.length > 0 && (
-                    <p className="study-deck-synonyms">
-                      {t("cards.deck_synonyms", { ns: "study" })}: {deckSynonyms.join(", ")}
-                    </p>
-                  )}
+                    {deckSynonyms.length > 0 && (
+                      <p className="study-deck-synonyms">
+                        {t("cards.deck_synonyms", { ns: "study" })}: {deckSynonyms.join(", ")}
+                      </p>
+                    )}
 
-                  {card.cardType === "vocab_meaning" && (
-                    <StudyPersonalSynonyms
-                      cardId={card.id}
-                      synonyms={card.payload.userSynonyms}
-                      saving={savingUserOverlay}
-                      onAddSynonym={onAddUserSynonym}
-                      onRemoveSynonym={onRemoveUserSynonym}
-                    />
-                  )}
-                </section>
+                    {card.cardType === "vocab_meaning" && (
+                      <StudyPersonalSynonyms
+                        cardId={card.id}
+                        synonyms={card.payload.userSynonyms}
+                        saving={savingUserOverlay}
+                        onAddSynonym={onAddUserSynonym}
+                        onRemoveSynonym={onRemoveUserSynonym}
+                      />
+                    )}
+                  </section>
+                )}
               </div>
 
               <div className="study-desk-col">

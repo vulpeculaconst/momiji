@@ -388,9 +388,11 @@ func TestVocabSensesLocaleFilteringAndFallback(t *testing.T) {
 
 	vKyou := seedBilingualVocab("vKyouLocale0001", "今日", "きょう", []string{"today", "these days"}, []string{"heute", "heutzutage"})
 	vEnOnly := seedBilingualVocab("vEnOnlyLoc00001", "学校", "がっこう", []string{"school"}, nil)
+	vEnFallback := seedBilingualVocab("vEnFallback0001", "先生", "せんせい", []string{"teacher"}, nil)
 
 	f.addItem(t, colID, vKyou, 0, f.alice, "all_except_hidden", "")
 	f.addItem(t, colID, vEnOnly, 1, f.alice, "all_except_hidden", "")
+	f.addItem(t, colID, vEnFallback, 2, f.alice, "all_except_hidden", "")
 	// Add a DE deck synonym on vEnOnly so resolved.ResolvedMeaningLocale becomes "de"
 	// even though vEnOnly has zero canonical DE sense glosses.
 	if err := wq.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
@@ -439,13 +441,23 @@ func TestVocabSensesLocaleFilteringAndFallback(t *testing.T) {
 		t.Fatalf("DE 今日 senses = %+v, want strictly 2 DE senses with no EN bleed", kyouDE.Senses)
 	}
 
-	// Fallback: vEnOnly has zero DE glosses (even with a DE synonym), so DE card falls back to EN senses.
-	enOnlyDE := findVM(deBatch, "vEnOnlyLoc00001")
-	if len(enOnlyDE.Senses) != 1 || enOnlyDE.Senses[0].Glosses[0] != "school" {
-		t.Fatalf("DE 学校 fallback senses = %+v, want EN fallback [school]", enOnlyDE.Senses)
+	// Fallback: vEnFallback has zero DE glosses and zero DE synonyms, so DE card falls back to EN senses.
+	enFallbackDE := findVM(deBatch, "vEnFallback0001")
+	if len(enFallbackDE.Senses) != 1 || enFallbackDE.Senses[0].Glosses[0] != "teacher" {
+		t.Fatalf("DE 先生 fallback senses = %+v, want EN fallback [teacher]", enFallbackDE.Senses)
 	}
 
-	// Unit edge cases: whitespace-only glosses skipped; primaryLocale fallback; zero glosses returns empty slice.
+	// Synonym-only locale override: vEnOnly has zero DE glosses WITH a DE synonym, so
+	// Senses must be empty (no EN bleed) and Meanings contains strictly "Schule" (collection).
+	enOnlyDE := findVM(deBatch, "vEnOnlyLoc00001")
+	if len(enOnlyDE.Senses) != 0 {
+		t.Fatalf("DE 学校 senses = %+v, want empty (synonym-only DE)", enOnlyDE.Senses)
+	}
+	if len(enOnlyDE.Meanings) != 1 || enOnlyDE.Meanings[0].Text != "Schule" || enOnlyDE.Meanings[0].Source != entryoverlay.SourceCollection {
+		t.Fatalf("DE 学校 meanings = %+v, want strictly [{Text:Schule Source:collection}]", enOnlyDE.Meanings)
+	}
+
+	// Unit edge cases: whitespace-only glosses skipped; active base meanings filter; zero glosses returns empty slice.
 	vbBlankAndPrimary := &vocabBundle{
 		senses: []sqlcgen.VocabSense{
 			{ID: 1, SortOrder: 0},
@@ -456,7 +468,13 @@ func TestVocabSensesLocaleFilteringAndFallback(t *testing.T) {
 			{SenseID: 2, Locale: "de", Gloss: "Schule"},
 		},
 	}
-	gotPrimaryFallback := mapVocabSenseRefs(vbBlankAndPrimary, "en", "de")
+	gotPrimaryFallback := mapVocabSenseRefs(vbBlankAndPrimary, entryoverlay.EffectiveDeckResult{
+		ActiveLocale:          "en",
+		ResolvedMeaningLocale: "de",
+		Meanings: []entryoverlay.EffectiveMeaning{
+			{Locale: "de", Meaning: "Schule", Source: entryoverlay.SourceBase},
+		},
+	})
 	if len(gotPrimaryFallback) != 1 || gotPrimaryFallback[0].Glosses[0] != "Schule" {
 		t.Fatalf("primaryLocale fallback senses = %+v, want [Schule]", gotPrimaryFallback)
 	}
@@ -466,8 +484,270 @@ func TestVocabSensesLocaleFilteringAndFallback(t *testing.T) {
 			{SenseID: 1, Locale: "en", Gloss: "  "},
 		},
 	}
-	if got := mapVocabSenseRefs(vbEmpty, "en", "de"); len(got) != 0 {
+	if got := mapVocabSenseRefs(vbEmpty, entryoverlay.EffectiveDeckResult{
+		ActiveLocale:          "en",
+		ResolvedMeaningLocale: "en",
+	}); len(got) != 0 {
 		t.Fatalf("empty glosses senses = %+v, want empty", got)
+	}
+}
+
+func TestVocabSensesMeaningSelectionFiltering(t *testing.T) {
+	ctx := t.Context()
+	f := newStudyFixture(t)
+	wq := f.database.WriteQueries()
+
+	colID := f.seedRootCollection(t, f.alice, "colVocabSel0001", "Vocab Meaning Selection", "private", "en", []string{"en"})
+
+	type senseSeed struct {
+		sortOrder int64
+		pos       []string
+		glosses   []string
+	}
+	kakeruSenses := []senseSeed{
+		{sortOrder: 0, pos: []string{"v1", "vt"}, glosses: []string{"to hang", "to hoist"}},
+		{sortOrder: 1, pos: []string{"v1", "vi"}, glosses: []string{"to sit", "to take time"}},
+		{sortOrder: 2, pos: []string{"exp"}, glosses: []string{"to make a call"}},
+	}
+	seedKakeru := func(pub string) int64 {
+		e, err := wq.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: pub, Kind: "vocab"})
+		if err != nil {
+			t.Fatalf("CreateLexiconEntry(%s): %v", pub, err)
+		}
+		if _, err := wq.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: e.ID, DisplayForm: "掛ける", PrimaryReading: "かける", IsCommon: 1, FrequencySortKey: 10,
+		}); err != nil {
+			t.Fatalf("CreateVocab(%s): %v", pub, err)
+		}
+		if _, err := wq.InsertVocabReading(ctx, sqlcgen.InsertVocabReadingParams{
+			VocabID: e.ID, Reading: "かける", IsPrimary: 1, IsCommon: 1, InfoTags: "[]", PriorityTags: "[]", SortOrder: 0,
+		}); err != nil {
+			t.Fatalf("InsertVocabReading(%s): %v", pub, err)
+		}
+		for _, sd := range kakeruSenses {
+			s, err := wq.InsertVocabSense(ctx, sqlcgen.InsertVocabSenseParams{VocabID: e.ID, SortOrder: sd.sortOrder})
+			if err != nil {
+				t.Fatalf("InsertVocabSense(%s): %v", pub, err)
+			}
+			for i, p := range sd.pos {
+				if err := wq.InsertVocabSenseTag(ctx, sqlcgen.InsertVocabSenseTagParams{
+					SenseID: s.ID, TagKind: "pos", Code: p, SortOrder: int64(i),
+				}); err != nil {
+					t.Fatalf("InsertVocabSenseTag(%s): %v", pub, err)
+				}
+			}
+			for i, g := range sd.glosses {
+				if err := wq.InsertVocabSenseGloss(ctx, sqlcgen.InsertVocabSenseGlossParams{
+					SenseID: s.ID, Locale: "en", Gloss: g, GlossNorm: entryoverlay.NormalizeKey(g), SortOrder: int64(i),
+				}); err != nil {
+					t.Fatalf("InsertVocabSenseGloss(%s): %v", pub, err)
+				}
+			}
+		}
+		return e.ID
+	}
+
+	setMeaningOverlay := func(entryID int64, mode string, rules []string, synonyms []string) {
+		if err := wq.UpsertCollectionItemOverlayTranslation(ctx, sqlcgen.UpsertCollectionItemOverlayTranslationParams{
+			CollectionID:         colID,
+			EntryID:              entryID,
+			Locale:               "en",
+			MeaningSelectionMode: mode,
+		}); err != nil {
+			t.Fatalf("UpsertCollectionItemOverlayTranslation: %v", err)
+		}
+		for _, r := range rules {
+			if err := wq.InsertCollectionItemOverlayMeaningRule(ctx, sqlcgen.InsertCollectionItemOverlayMeaningRuleParams{
+				CollectionID: colID,
+				EntryID:      entryID,
+				Locale:       "en",
+				MeaningNorm:  entryoverlay.NormalizeKey(r),
+			}); err != nil {
+				t.Fatalf("InsertCollectionItemOverlayMeaningRule(%s): %v", r, err)
+			}
+		}
+		for i, syn := range synonyms {
+			if err := wq.InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
+				CollectionID: colID,
+				EntryID:      entryID,
+				Locale:       "en",
+				SynonymNorm:  entryoverlay.NormalizeKey(syn),
+				Synonym:      syn,
+				SortOrder:    int64(i),
+			}); err != nil {
+				t.Fatalf("InsertCollectionItemOverlaySynonym(%s): %v", syn, err)
+			}
+		}
+	}
+
+	// 1. selected_only with "to hang"
+	vSelHang := seedKakeru("vSelHang0000001")
+	f.addItem(t, colID, vSelHang, 0, f.alice, "all_except_hidden", "")
+	setMeaningOverlay(vSelHang, "selected_only", []string{"to hang"}, nil)
+
+	// 2. selected_only with "to make a call" (Sense 2 only)
+	vSelCall := seedKakeru("vSelCall0000001")
+	f.addItem(t, colID, vSelCall, 1, f.alice, "all_except_hidden", "")
+	setMeaningOverlay(vSelCall, "selected_only", []string{"to make a call"}, nil)
+
+	// 3. all_except_hidden hiding "to hoist", "to sit", "to take time"
+	vHide := seedKakeru("vHideSome000001")
+	f.addItem(t, colID, vHide, 2, f.alice, "all_except_hidden", "")
+	setMeaningOverlay(vHide, "all_except_hidden", []string{"to hoist", "to sit", "to take time"}, nil)
+
+	// 4. selected_only with "to hang" + deck synonym "to drape"
+	vSelPlusSyn := seedKakeru("vSelPlusSyn0001")
+	f.addItem(t, colID, vSelPlusSyn, 3, f.alice, "all_except_hidden", "")
+	setMeaningOverlay(vSelPlusSyn, "selected_only", []string{"to hang"}, []string{"to drape"})
+
+	// 5. Synonym-only (selected_only with 0 rules + deck synonym "to drape")
+	vSynOnly := seedKakeru("vSynOnly0000001")
+	f.addItem(t, colID, vSynOnly, 4, f.alice, "all_except_hidden", "")
+	setMeaningOverlay(vSynOnly, "selected_only", nil, []string{"to drape"})
+
+	// 6. Zero active meanings (selected_only with 0 rules and 0 synonyms)
+	vZero := seedKakeru("vZeroMean000001")
+	f.addItem(t, colID, vZero, 5, f.alice, "all_except_hidden", "")
+	setMeaningOverlay(vZero, "selected_only", nil, nil)
+
+	src := NewCollectionCardSource(nil)
+	batch, err := src.BuildCards(ctx, f.database.ReadQueries(), f.alice, CreateSessionInput{
+		SourceKind: SourceCollection,
+		Collection: &CollectionSourceRequest{CollectionID: "colVocabSel0001"},
+		Locale:     "en",
+		CardTypes:  []CardType{CardVocabMeaning, CardVocabReading},
+	}, nil)
+	if err != nil {
+		t.Fatalf("BuildCards: %v", err)
+	}
+
+	findVM := func(entryPub string) (VocabMeaningPayload, bool) {
+		for _, c := range batch.Cards {
+			if c.CardType == CardVocabMeaning && c.EntryPublicID == entryPub {
+				return c.Payload.(VocabMeaningPayload), true
+			}
+		}
+		return VocabMeaningPayload{}, false
+	}
+	findVR := func(entryPub string) (VocabReadingPayload, bool) {
+		for _, c := range batch.Cards {
+			if c.CardType == CardVocabReading && c.EntryPublicID == entryPub {
+				return c.Payload.(VocabReadingPayload), true
+			}
+		}
+		return VocabReadingPayload{}, false
+	}
+	assertSenses := func(label string, got []VocabSenseRef, want []VocabSenseRef) {
+		t.Helper()
+		if got == nil {
+			t.Fatalf("%s: senses is nil, want non-nil slice", label)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s: len(senses) = %d (%+v), want %d (%+v)", label, len(got), got, len(want), want)
+		}
+		for i := range want {
+			if got[i].SortOrder != want[i].SortOrder {
+				t.Fatalf("%s: senses[%d].SortOrder = %d, want %d", label, i, got[i].SortOrder, want[i].SortOrder)
+			}
+			if len(got[i].POS) != len(want[i].POS) {
+				t.Fatalf("%s: senses[%d].POS = %v, want %v", label, i, got[i].POS, want[i].POS)
+			}
+			for j := range want[i].POS {
+				if got[i].POS[j] != want[i].POS[j] {
+					t.Fatalf("%s: senses[%d].POS[%d] = %q, want %q", label, i, j, got[i].POS[j], want[i].POS[j])
+				}
+			}
+			if len(got[i].Glosses) != len(want[i].Glosses) {
+				t.Fatalf("%s: senses[%d].Glosses = %v, want %v", label, i, got[i].Glosses, want[i].Glosses)
+			}
+			for j := range want[i].Glosses {
+				if got[i].Glosses[j] != want[i].Glosses[j] {
+					t.Fatalf("%s: senses[%d].Glosses[%d] = %q, want %q", label, i, j, got[i].Glosses[j], want[i].Glosses[j])
+				}
+			}
+		}
+	}
+
+	// 1. selected_only "to hang"
+	hangOnly := []VocabSenseRef{{SortOrder: 0, POS: []string{"v1", "vt"}, Glosses: []string{"to hang"}}}
+	vm1, ok := findVM("vSelHang0000001")
+	if !ok {
+		t.Fatal("missing vocab_meaning for vSelHang0000001")
+	}
+	vr1, ok := findVR("vSelHang0000001")
+	if !ok {
+		t.Fatal("missing vocab_reading for vSelHang0000001")
+	}
+	assertSenses("selHang VM", vm1.Senses, hangOnly)
+	assertSenses("selHang VR", vr1.Senses, hangOnly)
+
+	// 2. selected_only "to make a call"
+	callOnly := []VocabSenseRef{{SortOrder: 2, POS: []string{"exp"}, Glosses: []string{"to make a call"}}}
+	vm2, ok := findVM("vSelCall0000001")
+	if !ok {
+		t.Fatal("missing vocab_meaning for vSelCall0000001")
+	}
+	vr2, ok := findVR("vSelCall0000001")
+	if !ok {
+		t.Fatal("missing vocab_reading for vSelCall0000001")
+	}
+	assertSenses("selCall VM", vm2.Senses, callOnly)
+	assertSenses("selCall VR", vr2.Senses, callOnly)
+
+	// 3. all_except_hidden hiding "to hoist", "to sit", "to take time"
+	hangAndCall := []VocabSenseRef{
+		{SortOrder: 0, POS: []string{"v1", "vt"}, Glosses: []string{"to hang"}},
+		{SortOrder: 2, POS: []string{"exp"}, Glosses: []string{"to make a call"}},
+	}
+	vm3, ok := findVM("vHideSome000001")
+	if !ok {
+		t.Fatal("missing vocab_meaning for vHideSome000001")
+	}
+	vr3, ok := findVR("vHideSome000001")
+	if !ok {
+		t.Fatal("missing vocab_reading for vHideSome000001")
+	}
+	assertSenses("hideSome VM", vm3.Senses, hangAndCall)
+	assertSenses("hideSome VR", vr3.Senses, hangAndCall)
+
+	// 4. selected_only "to hang" + deck synonym "to drape"
+	vm4, ok := findVM("vSelPlusSyn0001")
+	if !ok {
+		t.Fatal("missing vocab_meaning for vSelPlusSyn0001")
+	}
+	assertSenses("selPlusSyn VM", vm4.Senses, hangOnly)
+	if len(vm4.Meanings) != 2 ||
+		vm4.Meanings[0].Text != "to hang" || vm4.Meanings[0].Source != entryoverlay.SourceBase ||
+		vm4.Meanings[1].Text != "to drape" || vm4.Meanings[1].Source != entryoverlay.SourceCollection {
+		t.Fatalf("selPlusSyn VM Meanings = %+v, want [to hang (base), to drape (collection)]", vm4.Meanings)
+	}
+
+	// 5. Synonym-only
+	vm5, ok := findVM("vSynOnly0000001")
+	if !ok {
+		t.Fatal("missing vocab_meaning for vSynOnly0000001")
+	}
+	vr5, ok := findVR("vSynOnly0000001")
+	if !ok {
+		t.Fatal("missing vocab_reading for vSynOnly0000001")
+	}
+	assertSenses("synOnly VM", vm5.Senses, []VocabSenseRef{})
+	assertSenses("synOnly VR", vr5.Senses, []VocabSenseRef{})
+	if len(vm5.Meanings) != 1 || vm5.Meanings[0].Text != "to drape" || vm5.Meanings[0].Source != entryoverlay.SourceCollection {
+		t.Fatalf("synOnly VM Meanings = %+v, want [to drape (collection)]", vm5.Meanings)
+	}
+
+	// 6. Zero active meanings
+	if _, ok := findVM("vZeroMean000001"); ok {
+		t.Fatal("expected no vocab_meaning card for vZeroMean000001")
+	}
+	vr6, ok := findVR("vZeroMean000001")
+	if !ok {
+		t.Fatal("missing vocab_reading for vZeroMean000001")
+	}
+	assertSenses("zeroMean VR", vr6.Senses, []VocabSenseRef{})
+	if len(vr6.Meanings) != 0 {
+		t.Fatalf("zeroMean VR Meanings = %+v, want empty", vr6.Meanings)
 	}
 }
 

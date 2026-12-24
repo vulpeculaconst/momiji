@@ -1784,4 +1784,54 @@ describe("StudySessionPage", () => {
     expect(await axe(container)).toHaveNoViolations();
     localStorage.clear();
   });
+
+  it("does not duplicate synonym-only vocab_meaning entries under Deck synonyms", async () => {
+    const user = userEvent.setup();
+    const synonymOnlyCard = makeVocabMeaningCard({
+      payload: {
+        ...makeVocabMeaningCard().payload,
+        senses: [],
+        meanings: [{ text: "learner", isPrimary: false, source: "collection" }],
+      },
+    });
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(synonymOnlyCard)),
+      ),
+    );
+
+    const { container } = await renderStudyRoute();
+    await screen.findByPlaceholderText("Meaning");
+    await user.click(screen.getByRole("button", { name: "I don't know" }));
+
+    expect(container.querySelector(".study-kanji-meaning-text")?.textContent).toBe("learner");
+    expect(container.querySelector(".study-senses-list")).toBeNull();
+    expect(container.querySelector(".study-deck-synonyms")).toBeNull();
+    expect(screen.getAllByText("learner")).toHaveLength(1);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("omits the Senses section on zero-meaning vocab_reading card backs", async () => {
+    const user = userEvent.setup();
+    const zeroMeaningCard = makeVocabReadingCard({
+      payload: {
+        ...makeVocabReadingCard().payload,
+        senses: [],
+        meanings: [],
+      },
+    });
+    server.use(
+      http.get("*/api/v1/study/sessions/sess_1", () =>
+        HttpResponse.json(makeSession(zeroMeaningCard)),
+      ),
+    );
+
+    const { container } = await renderStudyRoute();
+    await screen.findByText("自動販売機");
+    await user.click(screen.getByRole("button", { name: "I don't know" }));
+
+    expect(screen.queryByRole("heading", { name: "Senses" })).toBeNull();
+    expect(container.querySelector(".study-kanji-meaning-text")).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
 });
