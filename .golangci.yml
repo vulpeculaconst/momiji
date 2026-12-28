@@ -59,6 +59,7 @@ linters:
             - "**/internal/**/components.go"
             - "**/internal/study/cards.go"
             - "**/internal/studycard/*.go"
+            - "**/internal/fsrs/*.go"
             - "!**/internal/**/*_test.go"
           deny:
             - pkg: net/http
@@ -85,6 +86,13 @@ linters:
               desc: "internal/authz must not import feature slices."
             - pkg: github.com/vulpeculaconst/momiji/internal/server
               desc: "internal/authz must not import internal/server."
+        fsrs-adapter-isolation:
+          files:
+            - "$all"
+            - "!**/internal/fsrs/**"
+          deny:
+            - pkg: github.com/open-spaced-repetition/go-fsrs
+              desc: "go-fsrs/v4 must only be imported inside internal/fsrs/."
         legacy-banned:
           files:
             - "$all"

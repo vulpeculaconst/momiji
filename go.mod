@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/danielgtaylor/huma/v2 v2.41.0
+	github.com/open-spaced-repetition/go-fsrs/v4 v4.1.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/ulikunitz/xz v0.5.18
 	golang.org/x/crypto v0.62.0
