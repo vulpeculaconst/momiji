@@ -19,8 +19,8 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/internal/studycard"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
-	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 // Option configures optional dependencies for Service (primarily for deterministic testing).
@@ -339,7 +339,7 @@ func (s *Service) ListSessions(ctx context.Context, actor authz.Principal, input
 		if !publicid.IsValid(input.SourceCollectionID) {
 			return make([]SessionSummary, 0), 0, nil
 		}
-		colCtx, err := resolveAccessibleCollection(ctx, rq, actor, input.SourceCollectionID)
+		colCtx, err := studycard.ResolveAccessibleCollection(ctx, rq, actor, input.SourceCollectionID)
 		if err != nil {
 			if errors.Is(err, authz.ErrNotFound) {
 				// Return empty list rather than leaking private collection existence.
@@ -347,7 +347,7 @@ func (s *Service) ListSessions(ctx context.Context, actor authz.Principal, input
 			}
 			return nil, 0, err
 		}
-		sourceColFilter = sql.NullInt64{Int64: colCtx.targetID, Valid: true}
+		sourceColFilter = sql.NullInt64{Int64: colCtx.TargetID, Valid: true}
 	}
 
 	nowUnix := s.now().Unix()
@@ -909,7 +909,7 @@ func verifySourceCollectionAccess(ctx context.Context, q *sqlcgen.Queries, actor
 		}
 		return fmt.Errorf("study: verify source collection: %w", err)
 	}
-	if _, err := resolveAccessibleCollection(ctx, q, actor, colRow.PublicID); err != nil {
+	if _, err := studycard.ResolveAccessibleCollection(ctx, q, actor, colRow.PublicID); err != nil {
 		if errors.Is(err, authz.ErrNotFound) {
 			return ErrSessionNotFound
 		}
@@ -972,90 +972,23 @@ func hydrateCardUserOverlays(
 	windowRows []sqlcgen.StudySessionCard,
 	cards []Card,
 ) error {
-	seen := make(map[int64]struct{}, len(windowRows))
-	entryIDs := make([]int64, 0, len(windowRows))
-	for _, r := range windowRows {
-		if !r.EntryID.Valid || r.EntryID.Int64 <= 0 {
-			continue
-		}
-		if _, dup := seen[r.EntryID.Int64]; dup {
-			continue
-		}
-		seen[r.EntryID.Int64] = struct{}{}
-		entryIDs = append(entryIDs, r.EntryID.Int64)
-	}
-
-	meaningMnemonicByEntry := make(map[int64]*richtext.Document, len(entryIDs))
-	readingMnemonicByEntry := make(map[int64]*richtext.Document, len(entryIDs))
-	synonymsByEntry := make(map[int64][]string, len(entryIDs))
-
-	if len(entryIDs) > 0 {
-		overlays, err := q.ListOwnOverlaysByEntryIDs(ctx, sqlcgen.ListOwnOverlaysByEntryIDsParams{
-			UserID:   userID,
-			EntryIds: entryIDs,
-		})
-		if err != nil {
-			return fmt.Errorf("study: list own overlays: %w", err)
-		}
-		for _, ov := range overlays {
-			mm, err := richtext.ParseStored(ov.MeaningMnemonic)
-			if err != nil {
-				return fmt.Errorf("study: parse own overlay meaning mnemonic: %w", err)
-			}
-			rm, err := richtext.ParseStored(ov.ReadingMnemonic)
-			if err != nil {
-				return fmt.Errorf("study: parse own overlay reading mnemonic: %w", err)
-			}
-			meaningMnemonicByEntry[ov.EntryID] = mm
-			readingMnemonicByEntry[ov.EntryID] = rm
-		}
-
-		// user_overlay_synonyms cascades from user_overlays, so skip the query when no rows exist.
-		if len(overlays) > 0 {
-			synonyms, err := q.ListOwnOverlaySynonymsByEntryIDs(ctx, sqlcgen.ListOwnOverlaySynonymsByEntryIDsParams{
-				UserID:   userID,
-				EntryIds: entryIDs,
-			})
-			if err != nil {
-				return fmt.Errorf("study: list own overlay synonyms: %w", err)
-			}
-			for _, syn := range synonyms {
-				synonymsByEntry[syn.EntryID] = append(synonymsByEntry[syn.EntryID], syn.Synonym)
-			}
-		}
-	}
-
 	if len(cards) != len(windowRows) {
 		return fmt.Errorf("study: hydrate overlay length mismatch: %d cards vs %d rows", len(cards), len(windowRows))
 	}
-	for i := range cards {
-		entryID := int64(0)
+	entryIDs := make([]int64, len(windowRows))
+	payloads := make([]any, len(cards))
+	for i := range windowRows {
 		if windowRows[i].EntryID.Valid {
-			entryID = windowRows[i].EntryID.Int64
+			entryIDs[i] = windowRows[i].EntryID.Int64
 		}
-		switch p := cards[i].Payload.(type) {
-		case RadicalNamingPayload:
-			p.UserSynonyms = nonNilStrings(synonymsByEntry[entryID])
-			p.UserMeaningMnemonic = meaningMnemonicByEntry[entryID]
-			cards[i].Payload = p
-		case KanjiMeaningPayload:
-			p.UserSynonyms = nonNilStrings(synonymsByEntry[entryID])
-			p.UserMeaningMnemonic = meaningMnemonicByEntry[entryID]
-			cards[i].Payload = p
-		case KanjiReadingPayload:
-			p.UserReadingMnemonic = readingMnemonicByEntry[entryID]
-			cards[i].Payload = p
-		case KanjiWritingPayload:
-			p.UserMeaningMnemonic = meaningMnemonicByEntry[entryID]
-			cards[i].Payload = p
-		case VocabMeaningPayload:
-			p.UserSynonyms = nonNilStrings(synonymsByEntry[entryID])
-			p.UserMeaningMnemonic = meaningMnemonicByEntry[entryID]
-			cards[i].Payload = p
-		case VocabReadingPayload:
-			p.UserReadingMnemonic = readingMnemonicByEntry[entryID]
-			cards[i].Payload = p
-		}
+		payloads[i] = cards[i].Payload
+	}
+	hydrated, err := studycard.HydrateCardUserOverlays(ctx, q, userID, entryIDs, payloads)
+	if err != nil {
+		return err
+	}
+	for i := range cards {
+		cards[i].Payload = hydrated[i]
 	}
 	return nil
 }
@@ -1119,7 +1052,7 @@ func mapSessionCard(row sqlcgen.StudySessionCard) (Card, error) {
 		FacetKey:           row.FacetKey,
 		EntryID:            row.EntryPublicID,
 		EntryKind:          entryoverlay.EntryKind(row.EntryKind),
-		SourceCollectionID: nullStringToPtr(row.SourceCollectionPublicID),
+		SourceCollectionID: studycard.NullStringToPtr(row.SourceCollectionPublicID),
 		PayloadVersion:     int(row.PayloadVersion),
 		Payload:            payload,
 		Status:             CardStatus(row.Status),

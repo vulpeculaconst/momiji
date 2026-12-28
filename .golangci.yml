@@ -58,6 +58,7 @@ linters:
             - "**/internal/**/service_*.go"
             - "**/internal/**/components.go"
             - "**/internal/study/cards.go"
+            - "**/internal/studycard/*.go"
             - "!**/internal/**/*_test.go"
           deny:
             - pkg: net/http

@@ -8,6 +8,7 @@ import (
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/internal/studycard"
 )
 
 func TestVocabBuildersAndAutoSkipRules(t *testing.T) {
@@ -458,17 +459,17 @@ func TestVocabSensesLocaleFilteringAndFallback(t *testing.T) {
 	}
 
 	// Unit edge cases: whitespace-only glosses skipped; active base meanings filter; zero glosses returns empty slice.
-	vbBlankAndPrimary := &vocabBundle{
-		senses: []sqlcgen.VocabSense{
+	vbBlankAndPrimary := &studycard.VocabBundle{
+		Senses: []sqlcgen.VocabSense{
 			{ID: 1, SortOrder: 0},
 			{ID: 2, SortOrder: 1},
 		},
-		glosses: []sqlcgen.ListVocabSenseGlossesByVocabIDsRow{
+		Glosses: []sqlcgen.ListVocabSenseGlossesByVocabIDsRow{
 			{SenseID: 1, Locale: "en", Gloss: "   "},
 			{SenseID: 2, Locale: "de", Gloss: "Schule"},
 		},
 	}
-	gotPrimaryFallback := mapVocabSenseRefs(vbBlankAndPrimary, entryoverlay.EffectiveDeckResult{
+	gotPrimaryFallback := studycard.MapVocabSenseRefs(vbBlankAndPrimary, entryoverlay.EffectiveDeckResult{
 		ActiveLocale:          "en",
 		ResolvedMeaningLocale: "de",
 		Meanings: []entryoverlay.EffectiveMeaning{
@@ -478,13 +479,13 @@ func TestVocabSensesLocaleFilteringAndFallback(t *testing.T) {
 	if len(gotPrimaryFallback) != 1 || gotPrimaryFallback[0].Glosses[0] != "Schule" {
 		t.Fatalf("primaryLocale fallback senses = %+v, want [Schule]", gotPrimaryFallback)
 	}
-	vbEmpty := &vocabBundle{
-		senses: []sqlcgen.VocabSense{{ID: 1, SortOrder: 0}},
-		glosses: []sqlcgen.ListVocabSenseGlossesByVocabIDsRow{
+	vbEmpty := &studycard.VocabBundle{
+		Senses: []sqlcgen.VocabSense{{ID: 1, SortOrder: 0}},
+		Glosses: []sqlcgen.ListVocabSenseGlossesByVocabIDsRow{
 			{SenseID: 1, Locale: "en", Gloss: "  "},
 		},
 	}
-	if got := mapVocabSenseRefs(vbEmpty, entryoverlay.EffectiveDeckResult{
+	if got := studycard.MapVocabSenseRefs(vbEmpty, entryoverlay.EffectiveDeckResult{
 		ActiveLocale:          "en",
 		ResolvedMeaningLocale: "en",
 	}); len(got) != 0 {
@@ -880,8 +881,8 @@ func TestVocabReadingAnchorDefaultAndExplicitOverride(t *testing.T) {
 
 func TestSelectVocabAnchorReadingPriority(t *testing.T) {
 	// 1. PrimaryReading column match wins even if another reading has IsPrimary=true.
-	got := selectVocabAnchorReading(
-		&vocabBundle{row: sqlcgen.ListVocabByIDsRow{PrimaryReading: "きょう"}},
+	got := studycard.SelectVocabAnchorReading(
+		&studycard.VocabBundle{Row: sqlcgen.ListVocabByIDsRow{PrimaryReading: "きょう"}},
 		[]entryoverlay.EffectiveReading{
 			{Reading: "こんにち", IsPrimary: true, SortOrder: 0},
 			{Reading: "きょう", IsPrimary: false, SortOrder: 1},
@@ -892,10 +893,10 @@ func TestSelectVocabAnchorReadingPriority(t *testing.T) {
 	}
 
 	// 2. IsPrimary beats IsCommon when PrimaryReading is not in resolved.
-	got = selectVocabAnchorReading(
-		&vocabBundle{
-			row: sqlcgen.ListVocabByIDsRow{PrimaryReading: "missing"},
-			readings: []sqlcgen.VocabReading{
+	got = studycard.SelectVocabAnchorReading(
+		&studycard.VocabBundle{
+			Row: sqlcgen.ListVocabByIDsRow{PrimaryReading: "missing"},
+			Readings: []sqlcgen.VocabReading{
 				{Reading: "こんにち", IsCommon: 1},
 			},
 		},
@@ -909,10 +910,10 @@ func TestSelectVocabAnchorReadingPriority(t *testing.T) {
 	}
 
 	// 3. IsCommon (ignoring search_only) beats non-common when no reading is IsPrimary.
-	got = selectVocabAnchorReading(
-		&vocabBundle{
-			row: sqlcgen.ListVocabByIDsRow{},
-			readings: []sqlcgen.VocabReading{
+	got = studycard.SelectVocabAnchorReading(
+		&studycard.VocabBundle{
+			Row: sqlcgen.ListVocabByIDsRow{},
+			Readings: []sqlcgen.VocabReading{
 				{Reading: "こんち", IsCommon: 1, IsSearchOnly: 1},
 				{Reading: "こんにち", IsCommon: 1, IsSearchOnly: 0},
 			},
@@ -927,8 +928,8 @@ func TestSelectVocabAnchorReadingPriority(t *testing.T) {
 	}
 
 	// 4. Tie-breaks by SortOrder then lexical Reading when none are primary/common.
-	got = selectVocabAnchorReading(
-		&vocabBundle{row: sqlcgen.ListVocabByIDsRow{}},
+	got = studycard.SelectVocabAnchorReading(
+		&studycard.VocabBundle{Row: sqlcgen.ListVocabByIDsRow{}},
 		[]entryoverlay.EffectiveReading{
 			{Reading: "こんじつ", SortOrder: 2},
 			{Reading: "こんち", SortOrder: 1},

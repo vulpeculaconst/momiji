@@ -10,6 +10,7 @@ import (
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/internal/studycard"
 )
 
 func TestDefaultCardTypesAndBuilderRegistryOrder(t *testing.T) {
@@ -30,8 +31,8 @@ func TestDefaultCardTypesAndBuilderRegistryOrder(t *testing.T) {
 		}
 	}
 	reg := DefaultBuilderRegistry()
-	if !slices.Equal(reg.order, want) {
-		t.Fatalf("DefaultBuilderRegistry order = %v, want %v", reg.order, want)
+	if !slices.Equal(reg.Order(), want) {
+		t.Fatalf("DefaultBuilderRegistry order = %v, want %v", reg.Order(), want)
 	}
 }
 
@@ -424,21 +425,21 @@ func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
 	f.addItem(t, col, kSun, 2, f.alice, "", "")
 	f.addItem(t, col, kNoStroke, 3, f.alice, "", "")
 
-	// Verify conditional stroke loading directly via loadKanjiBundles.
+	// Verify conditional stroke loading directly via studycard.LoadKanjiBundles.
 	rq := f.database.ReadQueries()
-	noStrokeBundles, err := loadKanjiBundles(ctx, rq, []int64{kSun}, false)
+	noStrokeBundles, err := studycard.LoadKanjiBundles(ctx, rq, []int64{kSun}, false)
 	if err != nil {
-		t.Fatalf("loadKanjiBundles(false): %v", err)
+		t.Fatalf("LoadKanjiBundles(false): %v", err)
 	}
-	if len(noStrokeBundles[kSun].strokes) != 0 {
-		t.Fatalf("expected 0 strokes loaded when includeStrokes=false, got %v", noStrokeBundles[kSun].strokes)
+	if len(noStrokeBundles[kSun].Strokes) != 0 {
+		t.Fatalf("expected 0 strokes loaded when includeStrokes=false, got %v", noStrokeBundles[kSun].Strokes)
 	}
-	withStrokeBundles, err := loadKanjiBundles(ctx, rq, []int64{kSun}, true)
+	withStrokeBundles, err := studycard.LoadKanjiBundles(ctx, rq, []int64{kSun}, true)
 	if err != nil {
-		t.Fatalf("loadKanjiBundles(true): %v", err)
+		t.Fatalf("LoadKanjiBundles(true): %v", err)
 	}
-	if !slices.Equal(withStrokeBundles[kSun].strokes, []string{"M10,10 L10,90", "M10,10 L90,10"}) {
-		t.Fatalf("unexpected strokes loaded: %v", withStrokeBundles[kSun].strokes)
+	if !slices.Equal(withStrokeBundles[kSun].Strokes, []string{"M10,10 L10,90", "M10,10 L90,10"}) {
+		t.Fatalf("unexpected strokes loaded: %v", withStrokeBundles[kSun].Strokes)
 	}
 
 	src := NewCollectionCardSource(DefaultBuilderRegistry())

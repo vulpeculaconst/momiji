@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/vulpeculaconst/momiji/internal/studycard"
 )
 
 var (
@@ -12,7 +14,7 @@ var (
 	ErrCardNotFound            = errors.New("study card not found")
 	ErrCardNotCurrent          = errors.New("study card is not the current card")
 	ErrCardAlreadyResolved     = errors.New("study card is already resolved")
-	ErrIncompatibleCardPayload = errors.New("incompatible study card payload")
+	ErrIncompatibleCardPayload = studycard.ErrIncompatibleCardPayload
 	ErrUnsupportedSource       = errors.New("unsupported study source")
 )
 

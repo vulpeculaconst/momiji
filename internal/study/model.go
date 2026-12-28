@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
-	"github.com/vulpeculaconst/momiji/pkg/richtext"
+	"github.com/vulpeculaconst/momiji/internal/studycard"
 )
 
 const (
@@ -19,13 +19,13 @@ const (
 	MaxSessionCards            = 500
 	MaxEntriesOption           = 250
 	MaxSubtreeCollections      = 500
-	sqlBatchChunkSize          = 400
-	PayloadVersionV1           = 1
+	sqlBatchChunkSize          = studycard.SQLBatchChunkSize
+	PayloadVersionV1           = studycard.PayloadVersionV1
 	DefaultListLimit           = 20
 	MaxListLimit               = 50
 	MaxAttemptKeyLength        = 64
 	MaxDurationMs              = 86_400_000
-	interleaveWindowSize       = 5
+	interleaveWindowSize       = studycard.InterleaveWindowSize
 )
 
 type SessionKind string
@@ -65,34 +65,18 @@ func (k SourceKind) Valid() bool {
 	return k == SourceCollection
 }
 
-type CardType string
+type CardType = studycard.CardType
 
 const (
-	CardRadicalNaming CardType = "radical_naming"
-	CardKanjiMeaning  CardType = "kanji_meaning"
-	CardKanjiReading  CardType = "kanji_reading"
-	CardKanjiWriting  CardType = "kanji_writing"
-	CardVocabMeaning  CardType = "vocab_meaning"
-	CardVocabReading  CardType = "vocab_reading"
+	CardRadicalNaming = studycard.CardRadicalNaming
+	CardKanjiMeaning  = studycard.CardKanjiMeaning
+	CardKanjiReading  = studycard.CardKanjiReading
+	CardKanjiWriting  = studycard.CardKanjiWriting
+	CardVocabMeaning  = studycard.CardVocabMeaning
+	CardVocabReading  = studycard.CardVocabReading
 )
 
-func (t CardType) Valid() bool {
-	switch t {
-	case CardRadicalNaming, CardKanjiMeaning, CardKanjiReading, CardKanjiWriting, CardVocabMeaning, CardVocabReading:
-		return true
-	default:
-		return false
-	}
-}
-
-var DefaultCardTypes = []CardType{
-	CardRadicalNaming,
-	CardKanjiMeaning,
-	CardKanjiReading,
-	CardKanjiWriting,
-	CardVocabMeaning,
-	CardVocabReading,
-}
+var DefaultCardTypes = studycard.DefaultCardTypes
 
 type CardStatus string
 
@@ -128,21 +112,12 @@ func (o Outcome) Valid() bool {
 	}
 }
 
-type QueueOrder string
+type QueueOrder = studycard.QueueOrder
 
 const (
-	OrderDeckInterleaved     QueueOrder = "deck_interleaved"
-	OrderShuffledInterleaved QueueOrder = "shuffled_interleaved"
+	OrderDeckInterleaved     = studycard.OrderDeckInterleaved
+	OrderShuffledInterleaved = studycard.OrderShuffledInterleaved
 )
-
-func (o QueueOrder) Valid() bool {
-	switch o {
-	case OrderDeckInterleaved, OrderShuffledInterleaved:
-		return true
-	default:
-		return false
-	}
-}
 
 type Modality string
 
@@ -310,187 +285,23 @@ type Card struct {
 	LastOverridden     bool
 }
 
-type MeaningItem struct {
-	Text      string
-	IsPrimary bool
-	Source    entryoverlay.OverlaySource
-}
-
-type ReadingItem struct {
-	Reading   string
-	Okurigana string
-	IsPrimary bool
-	IsJoyo    bool
-	Source    entryoverlay.OverlaySource
-}
-
-type CardComponentRef struct {
-	ComponentID string
-	Kind        entryoverlay.EntryKind
-	Character   *string
-	Slug        *string
-	DisplayName string
-	Role        string
-	Position    *string
-	SortOrder   int
-}
-
-type RadicalOriginKanjiRef struct {
-	EntryID        string
-	Character      string
-	PrimaryMeaning string
-}
-
-type RadicalNamingPayload struct {
-	Character             string
-	Slug                  string
-	JapaneseName          string
-	StrokeCount           int
-	KangxiNumber          *int
-	Positions             []string
-	OriginKanji           *RadicalOriginKanjiRef
-	ActiveLocale          string
-	ResolvedMeaningLocale string
-	Meanings              []MeaningItem
-	UserSynonyms          []string
-	MeaningMnemonic       *richtext.Document
-	MeaningMnemonicLocale string
-	MeaningMnemonicSource entryoverlay.OverlaySource
-	UserMeaningMnemonic   *richtext.Document
-	DeckNote              *richtext.Document
-	SourceCollectionID    string
-	SourceCollectionTitle string
-}
-
-type WritingReadingCue struct {
-	ReadingType entryoverlay.ReadingType
-	Reading     string
-	Okurigana   string
-}
-
-type KanjiWritingPayload struct {
-	Character             string
-	StrokeCount           int
-	StrokePaths           []string
-	ActiveLocale          string
-	ResolvedMeaningLocale string
-	Meanings              []string
-	Readings              []WritingReadingCue
-	MeaningMnemonic       *richtext.Document
-	MeaningMnemonicLocale string
-	MeaningMnemonicSource entryoverlay.OverlaySource
-	UserMeaningMnemonic   *richtext.Document
-	DeckNote              *richtext.Document
-	Components            []CardComponentRef
-	JLPTLevel             *int
-	JoyoGrade             *int
-	SourceCollectionID    string
-	SourceCollectionTitle string
-}
-
-type KanjiMeaningPayload struct {
-	Character             string
-	ActiveLocale          string
-	ResolvedMeaningLocale string
-	Meanings              []MeaningItem
-	UserSynonyms          []string
-	MeaningMnemonic       *richtext.Document
-	MeaningMnemonicLocale string
-	MeaningMnemonicSource entryoverlay.OverlaySource
-	UserMeaningMnemonic   *richtext.Document
-	DeckNote              *richtext.Document
-	Components            []CardComponentRef
-	StrokeCount           int
-	JLPTLevel             *int
-	JoyoGrade             *int
-	SourceCollectionID    string
-	SourceCollectionTitle string
-}
-
-type KanjiReadingPayload struct {
-	Character             string
-	ReadingType           entryoverlay.ReadingType
-	ActiveLocale          string
-	Readings              []ReadingItem
-	ReadingMnemonic       *richtext.Document
-	ReadingMnemonicLocale string
-	ReadingMnemonicSource entryoverlay.OverlaySource
-	UserReadingMnemonic   *richtext.Document
-	Meanings              []string
-	DeckNote              *richtext.Document
-	Components            []CardComponentRef
-	SourceCollectionID    string
-	SourceCollectionTitle string
-}
-
-type FuriganaSegment struct {
-	Text string
-	Ruby string
-}
-
-type VocabSenseRef struct {
-	SortOrder int
-	POS       []string
-	Glosses   []string
-}
-
-type VocabKanjiChipRef struct {
-	EntryID        string
-	Character      string
-	PrimaryMeaning string
-}
-
-type VocabMeaningPayload struct {
-	DisplayForm           string
-	PrimaryReading        string
-	FuriganaSegments      []FuriganaSegment
-	UsuallyKana           bool
-	ActiveLocale          string
-	ResolvedMeaningLocale string
-	Meanings              []MeaningItem
-	UserSynonyms          []string
-	Senses                []VocabSenseRef
-	MeaningMnemonic       *richtext.Document
-	MeaningMnemonicLocale string
-	MeaningMnemonicSource entryoverlay.OverlaySource
-	UserMeaningMnemonic   *richtext.Document
-	DeckNote              *richtext.Document
-	Kanji                 []VocabKanjiChipRef
-	ParentKanjiID         *string
-	SourceCollectionID    string
-	SourceCollectionTitle string
-}
-
-type VocabReadingPayload struct {
-	DisplayForm           string
-	PrimaryReading        string
-	FuriganaSegments      []FuriganaSegment
-	ActiveLocale          string
-	Readings              []ReadingItem
-	ReadingMnemonic       *richtext.Document
-	ReadingMnemonicLocale string
-	ReadingMnemonicSource entryoverlay.OverlaySource
-	UserReadingMnemonic   *richtext.Document
-	Meanings              []string
-	Senses                []VocabSenseRef
-	DeckNote              *richtext.Document
-	Kanji                 []VocabKanjiChipRef
-	ParentKanjiID         *string
-	SourceCollectionID    string
-	SourceCollectionTitle string
-}
-
-type GeneratedCard struct {
-	CardType                 CardType
-	FacetKey                 string
-	EntryID                  int64
-	EntryPublicID            string
-	EntryKind                entryoverlay.EntryKind
-	SourceCollectionID       *int64
-	SourceCollectionPublicID string
-	PayloadVersion           int
-	Payload                  any
-}
+type (
+	MeaningItem           = studycard.MeaningItem
+	ReadingItem           = studycard.ReadingItem
+	CardComponentRef      = studycard.CardComponentRef
+	RadicalOriginKanjiRef = studycard.RadicalOriginKanjiRef
+	RadicalNamingPayload  = studycard.RadicalNamingPayload
+	WritingReadingCue     = studycard.WritingReadingCue
+	KanjiWritingPayload   = studycard.KanjiWritingPayload
+	KanjiMeaningPayload   = studycard.KanjiMeaningPayload
+	KanjiReadingPayload   = studycard.KanjiReadingPayload
+	FuriganaSegment       = studycard.FuriganaSegment
+	VocabSenseRef         = studycard.VocabSenseRef
+	VocabKanjiChipRef     = studycard.VocabKanjiChipRef
+	VocabMeaningPayload   = studycard.VocabMeaningPayload
+	VocabReadingPayload   = studycard.VocabReadingPayload
+	GeneratedCard         = studycard.GeneratedCard
+)
 
 type CollectionSourceRequest struct {
 	CollectionID          string

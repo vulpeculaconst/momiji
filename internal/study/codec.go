@@ -6,20 +6,14 @@ import (
 	"strings"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/internal/studycard"
 	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
-// storedRichDoc encodes canonical RichDoc v1 JSON (or null) and decodes both
-// legacy plain-text string snapshots and RichDoc v1 JSON objects/strings.
+// storedRichDoc decodes both legacy plain-text string snapshots and RichDoc v1 JSON
+// objects/strings from persisted study_session_cards rows.
 type storedRichDoc struct {
 	doc *richtext.Document
-}
-
-func toStoredRichDoc(doc *richtext.Document) *storedRichDoc {
-	if doc == nil {
-		return nil
-	}
-	return &storedRichDoc{doc: doc}
 }
 
 func (s *storedRichDoc) toDoc() *richtext.Document {
@@ -27,13 +21,6 @@ func (s *storedRichDoc) toDoc() *richtext.Document {
 		return nil
 	}
 	return s.doc
-}
-
-func (s *storedRichDoc) MarshalJSON() ([]byte, error) {
-	if s == nil || s.doc == nil {
-		return []byte("null"), nil
-	}
-	return []byte(s.doc.MarshalCanonical()), nil
 }
 
 func (s *storedRichDoc) UnmarshalJSON(data []byte) error {
@@ -253,33 +240,6 @@ type storedVocabReadingPayload struct {
 	SourceCollectionTitle string                     `json:"sourceCollectionTitle,omitempty"`
 }
 
-type vocabFuriganaWireSegment struct {
-	Ruby string `json:"ruby"`
-	Rt   string `json:"rt,omitempty"`
-}
-
-func decodeVocabFuriganaSegments(raw, fallbackDisplayForm string) []FuriganaSegment {
-	if raw != "" {
-		var wire []vocabFuriganaWireSegment
-		if err := json.Unmarshal([]byte(raw), &wire); err == nil && len(wire) > 0 {
-			out := make([]FuriganaSegment, 0, len(wire))
-			for _, w := range wire {
-				if w.Ruby == "" && w.Rt == "" {
-					continue
-				}
-				out = append(out, FuriganaSegment{Text: w.Ruby, Ruby: w.Rt})
-			}
-			if len(out) > 0 {
-				return out
-			}
-		}
-	}
-	if fallbackDisplayForm == "" {
-		return make([]FuriganaSegment, 0)
-	}
-	return []FuriganaSegment{{Text: fallbackDisplayForm}}
-}
-
 func encodeSourceMeta(m SourceMeta) (string, error) {
 	raw, err := json.Marshal(storedSourceMeta(m))
 	if err != nil {
@@ -327,201 +287,11 @@ func decodeSessionConfig(raw string) (SessionConfig, error) {
 }
 
 func encodeCardPayload(cardType CardType, payload any) (string, error) {
-	switch cardType {
-	case CardRadicalNaming:
-		p, ok := payload.(RadicalNamingPayload)
-		if !ok {
-			return "", fmt.Errorf("%w: invalid radical_naming payload type %T", ErrIncompatibleCardPayload, payload)
-		}
-		meanings := make([]storedMeaningItem, 0, len(p.Meanings))
-		for _, m := range p.Meanings {
-			meanings = append(meanings, storedMeaningItem(m))
-		}
-		var origin *storedRadicalOriginKanjiRef
-		if p.OriginKanji != nil {
-			o := storedRadicalOriginKanjiRef(*p.OriginKanji)
-			origin = &o
-		}
-		raw, err := json.Marshal(storedRadicalNamingPayload{
-			Character:             p.Character,
-			Slug:                  p.Slug,
-			JapaneseName:          p.JapaneseName,
-			StrokeCount:           p.StrokeCount,
-			KangxiNumber:          p.KangxiNumber,
-			Positions:             nonNilStrings(p.Positions),
-			OriginKanji:           origin,
-			ActiveLocale:          p.ActiveLocale,
-			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
-			Meanings:              meanings,
-			MeaningMnemonic:       toStoredRichDoc(p.MeaningMnemonic),
-			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
-			MeaningMnemonicSource: p.MeaningMnemonicSource,
-			DeckNote:              toStoredRichDoc(p.DeckNote),
-			SourceCollectionID:    p.SourceCollectionID,
-			SourceCollectionTitle: p.SourceCollectionTitle,
-		})
-		if err != nil {
-			return "", fmt.Errorf("study: marshal radical_naming payload: %w", err)
-		}
-		return string(raw), nil
-	case CardKanjiWriting:
-		p, ok := payload.(KanjiWritingPayload)
-		if !ok {
-			return "", fmt.Errorf("%w: invalid kanji_writing payload type %T", ErrIncompatibleCardPayload, payload)
-		}
-		readings := make([]storedWritingReadingCue, 0, len(p.Readings))
-		for _, r := range p.Readings {
-			readings = append(readings, storedWritingReadingCue(r))
-		}
-		raw, err := json.Marshal(storedKanjiWritingPayload{
-			Character:             p.Character,
-			StrokeCount:           p.StrokeCount,
-			StrokePaths:           nonNilStrings(p.StrokePaths),
-			ActiveLocale:          p.ActiveLocale,
-			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
-			Meanings:              nonNilStrings(p.Meanings),
-			Readings:              readings,
-			MeaningMnemonic:       toStoredRichDoc(p.MeaningMnemonic),
-			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
-			MeaningMnemonicSource: p.MeaningMnemonicSource,
-			DeckNote:              toStoredRichDoc(p.DeckNote),
-			Components:            toStoredComponents(p.Components),
-			JLPTLevel:             p.JLPTLevel,
-			JoyoGrade:             p.JoyoGrade,
-			SourceCollectionID:    p.SourceCollectionID,
-			SourceCollectionTitle: p.SourceCollectionTitle,
-		})
-		if err != nil {
-			return "", fmt.Errorf("study: marshal kanji_writing payload: %w", err)
-		}
-		return string(raw), nil
-	case CardKanjiMeaning:
-		p, ok := payload.(KanjiMeaningPayload)
-		if !ok {
-			return "", fmt.Errorf("%w: invalid kanji_meaning payload type %T", ErrIncompatibleCardPayload, payload)
-		}
-		meanings := make([]storedMeaningItem, 0, len(p.Meanings))
-		for _, m := range p.Meanings {
-			meanings = append(meanings, storedMeaningItem(m))
-		}
-		raw, err := json.Marshal(storedKanjiMeaningPayload{
-			Character:             p.Character,
-			ActiveLocale:          p.ActiveLocale,
-			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
-			Meanings:              meanings,
-			MeaningMnemonic:       toStoredRichDoc(p.MeaningMnemonic),
-			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
-			MeaningMnemonicSource: p.MeaningMnemonicSource,
-			DeckNote:              toStoredRichDoc(p.DeckNote),
-			Components:            toStoredComponents(p.Components),
-			StrokeCount:           p.StrokeCount,
-			JLPTLevel:             p.JLPTLevel,
-			JoyoGrade:             p.JoyoGrade,
-			SourceCollectionID:    p.SourceCollectionID,
-			SourceCollectionTitle: p.SourceCollectionTitle,
-		})
-		if err != nil {
-			return "", fmt.Errorf("study: marshal kanji_meaning payload: %w", err)
-		}
-		return string(raw), nil
-	case CardKanjiReading:
-		p, ok := payload.(KanjiReadingPayload)
-		if !ok {
-			return "", fmt.Errorf("%w: invalid kanji_reading payload type %T", ErrIncompatibleCardPayload, payload)
-		}
-		readings := make([]storedReadingItem, 0, len(p.Readings))
-		for _, r := range p.Readings {
-			readings = append(readings, storedReadingItem(r))
-		}
-		meanings := make([]string, len(p.Meanings))
-		copy(meanings, p.Meanings)
-		raw, err := json.Marshal(storedKanjiReadingPayload{
-			Character:             p.Character,
-			ReadingType:           p.ReadingType,
-			ActiveLocale:          p.ActiveLocale,
-			Readings:              readings,
-			ReadingMnemonic:       toStoredRichDoc(p.ReadingMnemonic),
-			ReadingMnemonicLocale: p.ReadingMnemonicLocale,
-			ReadingMnemonicSource: p.ReadingMnemonicSource,
-			Meanings:              meanings,
-			DeckNote:              toStoredRichDoc(p.DeckNote),
-			Components:            toStoredComponents(p.Components),
-			SourceCollectionID:    p.SourceCollectionID,
-			SourceCollectionTitle: p.SourceCollectionTitle,
-		})
-		if err != nil {
-			return "", fmt.Errorf("study: marshal kanji_reading payload: %w", err)
-		}
-		return string(raw), nil
-	case CardVocabMeaning:
-		p, ok := payload.(VocabMeaningPayload)
-		if !ok {
-			return "", fmt.Errorf("%w: invalid vocab_meaning payload type %T", ErrIncompatibleCardPayload, payload)
-		}
-		meanings := make([]storedMeaningItem, 0, len(p.Meanings))
-		for _, m := range p.Meanings {
-			meanings = append(meanings, storedMeaningItem(m))
-		}
-		raw, err := json.Marshal(storedVocabMeaningPayload{
-			DisplayForm:           p.DisplayForm,
-			PrimaryReading:        p.PrimaryReading,
-			FuriganaSegments:      toStoredFurigana(p.FuriganaSegments),
-			UsuallyKana:           p.UsuallyKana,
-			ActiveLocale:          p.ActiveLocale,
-			ResolvedMeaningLocale: p.ResolvedMeaningLocale,
-			Meanings:              meanings,
-			Senses:                toStoredVocabSenses(p.Senses),
-			MeaningMnemonic:       toStoredRichDoc(p.MeaningMnemonic),
-			MeaningMnemonicLocale: p.MeaningMnemonicLocale,
-			MeaningMnemonicSource: p.MeaningMnemonicSource,
-			DeckNote:              toStoredRichDoc(p.DeckNote),
-			Kanji:                 toStoredVocabKanji(p.Kanji),
-			ParentKanjiID:         p.ParentKanjiID,
-			SourceCollectionID:    p.SourceCollectionID,
-			SourceCollectionTitle: p.SourceCollectionTitle,
-		})
-		if err != nil {
-			return "", fmt.Errorf("study: marshal vocab_meaning payload: %w", err)
-		}
-		return string(raw), nil
-	case CardVocabReading:
-		p, ok := payload.(VocabReadingPayload)
-		if !ok {
-			return "", fmt.Errorf("%w: invalid vocab_reading payload type %T", ErrIncompatibleCardPayload, payload)
-		}
-		readings := make([]storedReadingItem, 0, len(p.Readings))
-		for _, r := range p.Readings {
-			readings = append(readings, storedReadingItem(r))
-		}
-		meanings := make([]string, len(p.Meanings))
-		copy(meanings, p.Meanings)
-		raw, err := json.Marshal(storedVocabReadingPayload{
-			DisplayForm:           p.DisplayForm,
-			PrimaryReading:        p.PrimaryReading,
-			FuriganaSegments:      toStoredFurigana(p.FuriganaSegments),
-			ActiveLocale:          p.ActiveLocale,
-			Readings:              readings,
-			ReadingMnemonic:       toStoredRichDoc(p.ReadingMnemonic),
-			ReadingMnemonicLocale: p.ReadingMnemonicLocale,
-			ReadingMnemonicSource: p.ReadingMnemonicSource,
-			Meanings:              meanings,
-			Senses:                toStoredVocabSenses(p.Senses),
-			DeckNote:              toStoredRichDoc(p.DeckNote),
-			Kanji:                 toStoredVocabKanji(p.Kanji),
-			ParentKanjiID:         p.ParentKanjiID,
-			SourceCollectionID:    p.SourceCollectionID,
-			SourceCollectionTitle: p.SourceCollectionTitle,
-		})
-		if err != nil {
-			return "", fmt.Errorf("study: marshal vocab_reading payload: %w", err)
-		}
-		return string(raw), nil
-	default:
-		return "", fmt.Errorf("%w: unsupported card type %q", ErrIncompatibleCardPayload, cardType)
-	}
+	return studycard.EncodeCardPayload(cardType, payload)
 }
 
-// DecodeCardPayload deserializes a persisted card payload strictly by card type and version.
+// DecodeCardPayload deserializes a persisted study session card payload strictly by card type
+// and version while tolerating legacy plain-text RichDoc snapshots in existing rows.
 func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) {
 	if version != PayloadVersionV1 {
 		return nil, fmt.Errorf("%w: unsupported payload version %d for %s", ErrIncompatibleCardPayload, version, cardType)
@@ -547,7 +317,7 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 			JapaneseName:          s.JapaneseName,
 			StrokeCount:           s.StrokeCount,
 			KangxiNumber:          s.KangxiNumber,
-			Positions:             nonNilStrings(s.Positions),
+			Positions:             studycard.NonNilStrings(s.Positions),
 			OriginKanji:           origin,
 			ActiveLocale:          s.ActiveLocale,
 			ResolvedMeaningLocale: s.ResolvedMeaningLocale,
@@ -571,10 +341,10 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 		return KanjiWritingPayload{
 			Character:             s.Character,
 			StrokeCount:           s.StrokeCount,
-			StrokePaths:           nonNilStrings(s.StrokePaths),
+			StrokePaths:           studycard.NonNilStrings(s.StrokePaths),
 			ActiveLocale:          s.ActiveLocale,
 			ResolvedMeaningLocale: s.ResolvedMeaningLocale,
-			Meanings:              nonNilStrings(s.Meanings),
+			Meanings:              studycard.NonNilStrings(s.Meanings),
 			Readings:              readings,
 			MeaningMnemonic:       s.MeaningMnemonic.toDoc(),
 			MeaningMnemonicLocale: s.MeaningMnemonicLocale,
@@ -696,14 +466,6 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 	}
 }
 
-func toStoredComponents(refs []CardComponentRef) []storedCardComponentRef {
-	out := make([]storedCardComponentRef, 0, len(refs))
-	for _, r := range refs {
-		out = append(out, storedCardComponentRef(r))
-	}
-	return out
-}
-
 func fromStoredComponents(refs []storedCardComponentRef) []CardComponentRef {
 	out := make([]CardComponentRef, 0, len(refs))
 	for _, r := range refs {
@@ -712,34 +474,10 @@ func fromStoredComponents(refs []storedCardComponentRef) []CardComponentRef {
 	return out
 }
 
-func toStoredFurigana(in []FuriganaSegment) []storedFuriganaSegment {
-	out := make([]storedFuriganaSegment, 0, len(in))
-	for _, s := range in {
-		out = append(out, storedFuriganaSegment(s))
-	}
-	return out
-}
-
 func fromStoredFurigana(in []storedFuriganaSegment) []FuriganaSegment {
 	out := make([]FuriganaSegment, 0, len(in))
 	for _, s := range in {
 		out = append(out, FuriganaSegment(s))
-	}
-	return out
-}
-
-func toStoredVocabSenses(in []VocabSenseRef) []storedVocabSenseRef {
-	out := make([]storedVocabSenseRef, 0, len(in))
-	for _, s := range in {
-		pos := make([]string, len(s.POS))
-		copy(pos, s.POS)
-		gl := make([]string, len(s.Glosses))
-		copy(gl, s.Glosses)
-		out = append(out, storedVocabSenseRef{
-			SortOrder: s.SortOrder,
-			POS:       pos,
-			Glosses:   gl,
-		})
 	}
 	return out
 }
@@ -756,14 +494,6 @@ func fromStoredVocabSenses(in []storedVocabSenseRef) []VocabSenseRef {
 			POS:       pos,
 			Glosses:   gl,
 		})
-	}
-	return out
-}
-
-func toStoredVocabKanji(in []VocabKanjiChipRef) []storedVocabKanjiChipRef {
-	out := make([]storedVocabKanjiChipRef, 0, len(in))
-	for _, k := range in {
-		out = append(out, storedVocabKanjiChipRef(k))
 	}
 	return out
 }

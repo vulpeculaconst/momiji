@@ -101,10 +101,10 @@ func TestComputeReinsertUpdates(t *testing.T) {
 		want    []QueuePositionUpdate
 	}{
 		{name: "single card", pending: []int64{10}, current: 10, offset: 3, want: nil},
-		{name: "two cards", pending: []int64{10, 20}, current: 10, offset: 3, want: []QueuePositionUpdate{{20, 0}, {10, 1}}},
-		{name: "three cards", pending: []int64{10, 20, 30}, current: 10, offset: 3, want: []QueuePositionUpdate{{20, 0}, {30, 1}, {10, 2}}},
-		{name: "four cards", pending: []int64{10, 20, 30, 40}, current: 10, offset: 3, want: []QueuePositionUpdate{{20, 0}, {30, 1}, {40, 2}, {10, 3}}},
-		{name: "ten cards", pending: []int64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, current: 1, offset: 3, want: []QueuePositionUpdate{{2, 0}, {3, 1}, {4, 2}, {1, 3}}},
+		{name: "two cards", pending: []int64{10, 20}, current: 10, offset: 3, want: []QueuePositionUpdate{{CardID: 20, QueuePosition: 0}, {CardID: 10, QueuePosition: 1}}},
+		{name: "three cards", pending: []int64{10, 20, 30}, current: 10, offset: 3, want: []QueuePositionUpdate{{CardID: 20, QueuePosition: 0}, {CardID: 30, QueuePosition: 1}, {CardID: 10, QueuePosition: 2}}},
+		{name: "four cards", pending: []int64{10, 20, 30, 40}, current: 10, offset: 3, want: []QueuePositionUpdate{{CardID: 20, QueuePosition: 0}, {CardID: 30, QueuePosition: 1}, {CardID: 40, QueuePosition: 2}, {CardID: 10, QueuePosition: 3}}},
+		{name: "ten cards", pending: []int64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, current: 1, offset: 3, want: []QueuePositionUpdate{{CardID: 2, QueuePosition: 0}, {CardID: 3, QueuePosition: 1}, {CardID: 4, QueuePosition: 2}, {CardID: 1, QueuePosition: 3}}},
 		{name: "non-head noop", pending: []int64{10, 20, 30}, current: 20, offset: 3, want: nil},
 	}
 	for _, tc := range tests {
