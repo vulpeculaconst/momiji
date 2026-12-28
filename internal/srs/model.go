@@ -7,6 +7,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/fsrs"
 	"github.com/vulpeculaconst/momiji/internal/studycard"
+	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
 const (
@@ -37,6 +38,9 @@ const (
 	MaxDurationMs                    = 86_400_000
 	DefaultCardListLimit             = 20
 	MaxCardListLimit                 = 50
+	DefaultLessonListLimit           = 20
+	MaxLessonListLimit               = 50
+	PayloadVersionV1                 = studycard.PayloadVersionV1
 	DefaultReviewQueueLimit          = 20
 	MaxReviewQueueLimit              = 50
 	MaxTriageItems                   = 100
@@ -402,4 +406,359 @@ type GlobalSummary struct {
 	ActiveLessonSessionCount int
 	EnrolledDecks            []DeckCoverageSummary
 	AsOf                     time.Time
+}
+
+// =============================================================================
+// Lesson Triage, Intro Sheets & Lesson Sessions
+// =============================================================================
+
+type TriageAction string
+
+const (
+	TriageMarkKnown TriageAction = "mark_known"
+	TriageSuspend   TriageAction = "suspend"
+)
+
+func (a TriageAction) Valid() bool {
+	switch a {
+	case TriageMarkKnown, TriageSuspend:
+		return true
+	default:
+		return false
+	}
+}
+
+type TriageItemInput struct {
+	EntryID   string
+	FacetKeys []string
+}
+
+type TriageLessonsInput struct {
+	CollectionID     string
+	Items            []TriageItemInput
+	Action           TriageAction
+	IncludeGraduated bool
+}
+
+type TriageResult struct {
+	UpdatedCount          int
+	SkippedGraduatedCount int
+	SkippedMissingCount   int
+}
+
+type VocabKanjiReadingHint struct {
+	KanjiEntryID    string
+	KanjiCharacter  string
+	CharIndex       int
+	ReadingKana     string
+	ReadingType     *entryoverlay.ReadingType
+	IsIrregular     bool
+	ReusedFromKanji bool
+	Source          string
+}
+
+type AttachedVocabPreview struct {
+	EntryID        string
+	DisplayForm    string
+	PrimaryReading string
+	PrimaryMeaning string
+	Readings       []VocabKanjiReadingHint
+}
+
+type RadicalIntroPayload struct {
+	Character             string
+	Slug                  string
+	JapaneseName          string
+	StrokeCount           int
+	KangxiNumber          *int
+	Positions             []string
+	OriginKanji           *studycard.RadicalOriginKanjiRef
+	ActiveLocale          string
+	ResolvedMeaningLocale string
+	Meanings              []studycard.MeaningItem
+	UserSynonyms          []string
+	MeaningMnemonic       *richtext.Document
+	MeaningMnemonicLocale string
+	MeaningMnemonicSource entryoverlay.OverlaySource
+	UserMeaningMnemonic   *richtext.Document
+	DeckNote              *richtext.Document
+	SourceCollectionID    string
+	SourceCollectionTitle string
+}
+
+type KanjiIntroPayload struct {
+	Character             string
+	StrokeCount           int
+	StrokePaths           []string
+	JLPTLevel             *int
+	JoyoGrade             *int
+	Components            []studycard.CardComponentRef
+	ActiveLocale          string
+	ResolvedMeaningLocale string
+	Meanings              []studycard.MeaningItem
+	UserSynonyms          []string
+	Readings              []studycard.ReadingItem
+	MeaningMnemonic       *richtext.Document
+	MeaningMnemonicLocale string
+	MeaningMnemonicSource entryoverlay.OverlaySource
+	UserMeaningMnemonic   *richtext.Document
+	ReadingMnemonic       *richtext.Document
+	ReadingMnemonicLocale string
+	ReadingMnemonicSource entryoverlay.OverlaySource
+	UserReadingMnemonic   *richtext.Document
+	DeckNote              *richtext.Document
+	AttachedVocab         []AttachedVocabPreview
+	SourceCollectionID    string
+	SourceCollectionTitle string
+}
+
+type VocabIntroPayload struct {
+	DisplayForm           string
+	PrimaryReading        string
+	FuriganaSegments      []studycard.FuriganaSegment
+	UsuallyKana           bool
+	ActiveLocale          string
+	ResolvedMeaningLocale string
+	Meanings              []studycard.MeaningItem
+	UserSynonyms          []string
+	Senses                []studycard.VocabSenseRef
+	Readings              []studycard.ReadingItem
+	Kanji                 []studycard.VocabKanjiChipRef
+	KanjiReadingHints     []VocabKanjiReadingHint
+	MeaningMnemonic       *richtext.Document
+	MeaningMnemonicLocale string
+	MeaningMnemonicSource entryoverlay.OverlaySource
+	UserMeaningMnemonic   *richtext.Document
+	ReadingMnemonic       *richtext.Document
+	ReadingMnemonicLocale string
+	ReadingMnemonicSource entryoverlay.OverlaySource
+	UserReadingMnemonic   *richtext.Document
+	DeckNote              *richtext.Document
+	ParentKanjiID         *string
+	SourceCollectionID    string
+	SourceCollectionTitle string
+}
+
+type LessonEntryIntro struct {
+	Position           int
+	EntryID            string
+	EntryKind          entryoverlay.EntryKind
+	OriginCollectionID *string
+	OriginLocale       string
+	PayloadVersion     int
+	Payload            any
+}
+
+type LessonModality string
+
+const (
+	LessonModalityTyped LessonModality = "typed"
+	LessonModalityFlip  LessonModality = "flip"
+)
+
+func (m LessonModality) Valid() bool {
+	switch m {
+	case LessonModalityTyped, LessonModalityFlip:
+		return true
+	default:
+		return false
+	}
+}
+
+type MeaningStrictness string
+
+const (
+	MeaningAnyOne    MeaningStrictness = "any_one"
+	MeaningAllShown  MeaningStrictness = "all_shown"
+	MeaningAllHidden MeaningStrictness = "all_hidden"
+)
+
+func (s MeaningStrictness) Valid() bool {
+	switch s {
+	case MeaningAnyOne, MeaningAllShown, MeaningAllHidden:
+		return true
+	default:
+		return false
+	}
+}
+
+type ReadingStrictness string
+
+const (
+	ReadingCountShown  ReadingStrictness = "count_shown"
+	ReadingCountHidden ReadingStrictness = "count_hidden"
+)
+
+func (s ReadingStrictness) Valid() bool {
+	switch s {
+	case ReadingCountShown, ReadingCountHidden:
+		return true
+	default:
+		return false
+	}
+}
+
+type OkuriganaMode string
+
+const (
+	OkuriganaGuided OkuriganaMode = "guided"
+	OkuriganaStrict OkuriganaMode = "strict"
+)
+
+func (m OkuriganaMode) Valid() bool {
+	switch m {
+	case OkuriganaGuided, OkuriganaStrict:
+		return true
+	default:
+		return false
+	}
+}
+
+type LessonCardStatus string
+
+const (
+	LessonCardPending LessonCardStatus = "pending"
+	LessonCardCleared LessonCardStatus = "cleared"
+)
+
+func (s LessonCardStatus) Valid() bool {
+	switch s {
+	case LessonCardPending, LessonCardCleared:
+		return true
+	default:
+		return false
+	}
+}
+
+type LessonOutcome string
+
+const (
+	LessonOutcomeCorrect   LessonOutcome = "correct"
+	LessonOutcomeIncorrect LessonOutcome = "incorrect"
+	LessonOutcomeDontKnow  LessonOutcome = "dont_know"
+)
+
+func (o LessonOutcome) Valid() bool {
+	switch o {
+	case LessonOutcomeCorrect, LessonOutcomeIncorrect, LessonOutcomeDontKnow:
+		return true
+	default:
+		return false
+	}
+}
+
+type LessonSettings struct {
+	Modality          LessonModality
+	MeaningStrictness MeaningStrictness
+	ReadingStrictness ReadingStrictness
+	OkuriganaMode     OkuriganaMode
+}
+
+func DefaultLessonSettings() LessonSettings {
+	return LessonSettings{
+		Modality:          LessonModalityTyped,
+		MeaningStrictness: MeaningAnyOne,
+		ReadingStrictness: ReadingCountShown,
+		OkuriganaMode:     OkuriganaGuided,
+	}
+}
+
+type UpdateLessonSettingsInput struct {
+	Modality          *LessonModality
+	MeaningStrictness *MeaningStrictness
+	ReadingStrictness *ReadingStrictness
+	OkuriganaMode     *OkuriganaMode
+}
+
+type LessonProgress struct {
+	TotalCards           int
+	ClearedCards         int
+	RemainingCards       int
+	FirstTryCorrectCards int
+	TotalAttempts        int
+}
+
+type LessonCard struct {
+	ID                 string
+	LessonEntryID      int64
+	CardType           studycard.CardType
+	FacetKey           string
+	EntryID            string
+	EntryKind          entryoverlay.EntryKind
+	OriginCollectionID *string
+	PayloadVersion     int
+	Payload            any
+	Status             LessonCardStatus
+	AttemptCount       int
+	WrongCount         int
+	LastOutcome        *LessonOutcome
+	LastOverridden     bool
+}
+
+type GraduatedCardSummary struct {
+	CardID                string
+	EntryID               string
+	FacetKey              string
+	CardType              studycard.CardType
+	DueAt                 *time.Time
+	SkippedAlreadyLearned bool
+}
+
+type LessonGraduationResult struct {
+	GraduatedCount int
+	SkippedCount   int
+	FirstDueAt     *time.Time
+	Cards          []GraduatedCardSummary
+}
+
+type LessonSessionSummary struct {
+	ID                 string
+	Status             LessonSessionStatus
+	Phase              LessonPhase
+	SourceCollectionID *string
+	FacetBudget        int
+	Locale             string
+	IntroIndex         int
+	EntryCount         int
+	Settings           LessonSettings
+	Progress           LessonProgress
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	LastActivityAt     time.Time
+	CompletedAt        *time.Time
+	ExpiresAt          time.Time
+}
+
+type LessonSessionDetail struct {
+	LessonSessionSummary
+	IntroEntries  []LessonEntryIntro
+	CurrentCard   *LessonCard
+	UpcomingCards []LessonCard
+	Graduation    *LessonGraduationResult
+}
+
+type CreateLessonSessionInput struct {
+	CollectionID string
+	FacetBudget  *int
+	EntryIDs     []string
+	Locale       string
+	Settings     *UpdateLessonSettingsInput
+}
+
+type ListLessonSessionsInput struct {
+	Status       string
+	CollectionID string
+	Limit        int
+}
+
+type UpdateLessonSessionInput struct {
+	IntroIndex *int
+	Settings   *UpdateLessonSettingsInput
+}
+
+type RecordLessonCardResultInput struct {
+	Outcome    LessonOutcome
+	Overridden bool
+	DurationMs *int
+	AttemptKey string
 }
