@@ -304,6 +304,160 @@ type Session struct {
 	ExpiresAt     int64
 }
 
+type SrsCard struct {
+	ID                 int64
+	PublicID           string
+	UserID             int64
+	EntryID            int64
+	CardType           string
+	FacetKey           string
+	Status             string
+	FsrsState          string
+	Stability          float64
+	Difficulty         float64
+	ElapsedDays        float64
+	ScheduledDays      float64
+	Reps               int64
+	Lapses             int64
+	Step               int64
+	DueAt              sql.NullInt64
+	LastReviewAt       sql.NullInt64
+	BuriedUntil        sql.NullInt64
+	GraduatedAt        sql.NullInt64
+	CardGeneration     int64
+	Version            int64
+	OriginCollectionID sql.NullInt64
+	OriginLocale       string
+	LearnedTargetsJson string
+	CreatedAt          int64
+	UpdatedAt          int64
+}
+
+type SrsDeckEnrollment struct {
+	UserID              int64
+	RootCollectionID    int64
+	Status              string
+	Priority            int64
+	OverrideCardTypes   int64
+	DailyNewFacetsLimit sql.NullInt64
+	LocaleOverride      sql.NullString
+	CreatedAt           int64
+	UpdatedAt           int64
+}
+
+type SrsDeckEnrollmentCardType struct {
+	UserID            int64
+	RootCollectionID  int64
+	OverrideCardTypes int64
+	CardType          string
+}
+
+type SrsLessonSession struct {
+	ID                 int64
+	PublicID           string
+	UserID             int64
+	Status             string
+	Phase              string
+	SourceCollectionID sql.NullInt64
+	FacetBudget        int64
+	Locale             string
+	IntroIndex         int64
+	Modality           string
+	MeaningStrictness  string
+	ReadingStrictness  string
+	OkuriganaMode      string
+	CreatedAt          int64
+	UpdatedAt          int64
+	LastActivityAt     int64
+	CompletedAt        sql.NullInt64
+	ExpiresAt          int64
+}
+
+type SrsLessonSessionCard struct {
+	ID             int64
+	PublicID       string
+	SessionID      int64
+	LessonEntryID  int64
+	UserID         int64
+	QueuePosition  int64
+	CardType       string
+	FacetKey       string
+	PayloadVersion int64
+	PayloadJson    string
+	Status         string
+	AttemptCount   int64
+	WrongCount     int64
+	LastOutcome    sql.NullString
+	LastOverridden int64
+	LastAttemptKey sql.NullString
+	LastAnsweredAt sql.NullInt64
+	ClearedAt      sql.NullInt64
+}
+
+type SrsLessonSessionEntry struct {
+	ID                 int64
+	SessionID          int64
+	UserID             int64
+	Position           int64
+	EntryID            sql.NullInt64
+	EntryPublicID      string
+	EntryKind          string
+	OriginCollectionID sql.NullInt64
+	OriginLocale       string
+	PayloadVersion     int64
+	IntroPayloadJson   string
+}
+
+type SrsReviewLog struct {
+	ID                 int64
+	PublicID           string
+	SrsCardID          int64
+	UserID             int64
+	CardGeneration     int64
+	Rating             string
+	ElapsedDays        float64
+	ScheduledDays      float64
+	PreState           string
+	PreStability       float64
+	PreDifficulty      float64
+	PreStep            int64
+	PostState          string
+	PostStability      float64
+	PostDifficulty     float64
+	PostStep           int64
+	Overridden         int64
+	Modality           string
+	DurationMs         sql.NullInt64
+	SourceCollectionID sql.NullInt64
+	AttemptKey         sql.NullString
+	ReviewedAt         int64
+}
+
+type SrsUserCardType struct {
+	UserID   int64
+	CardType string
+}
+
+type SrsUserSetting struct {
+	UserID                   int64
+	FsrsVersion              int64
+	FsrsWeightsJson          string
+	WeightsOptimizedAt       sql.NullInt64
+	DesiredRetention         float64
+	MaxIntervalDays          int64
+	EnableFuzz               int64
+	LearningStepMinutes      int64
+	DefaultLessonFacetBudget int64
+	PrereqThresholdDays      float64
+	BurySiblings             int64
+	ShowGradeTuning          int64
+	FlipFourButtons          int64
+	RolloverHour             int64
+	Timezone                 string
+	CreatedAt                int64
+	UpdatedAt                int64
+}
+
 type StudySession struct {
 	ID                   int64
 	PublicID             string
