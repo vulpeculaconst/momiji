@@ -2,7 +2,7 @@
 
 > **Status: Alpha / Initial Design — intentionally evolving, not locked in.**
 >
-> This document captures Momiji's current product thesis, the implemented Layer 1 deck-authoring equivalence rules, and the initial architectural direction for the upcoming SRS / study engine (`internal/study`). For card types, prompts, evaluation rules, and pre-SRS ad-hoc study flow, see [CARD_DESIGN.md](CARD_DESIGN.md) and its per-card specs under `docs/architecture/cards/`. Unlike `BACKEND.md` and `FRONTEND.md`, the study-time sections here are exploratory and expected to evolve as the SRS slice is built.
+> This document captures Momiji's current product thesis, the implemented Layer 1 deck-authoring equivalence rules, and how they connect to the SRS / study engine. For the locked FSRS-6 scheduling, deck enrollment, prerequisite gating, Lesson ("Learn"), and Review specification, see [SRS_DESIGN.md](SRS_DESIGN.md). For card types, prompts, evaluation rules, and pre-SRS ad-hoc study flow, see [CARD_DESIGN.md](CARD_DESIGN.md) and its per-card specs under `docs/architecture/cards/`.
 
 ---
 
@@ -41,8 +41,8 @@ Momiji bridges both:
 - Deck structure organizes *exposure order, notes, and pedagogical overlays*; it does not fragment the learner's memory state into separate isolated clones.
 - **Keep learned items in decks by default**: Personal, course, and book-mining decks intentionally retain already-learned kanji and radicals at authoring time—because SRS deduplicates scheduling canonically, keeping the full list preserves source fidelity and shareability, supports pre-exam cramming over a whole chapter, enables real coverage stats (e.g., *"73% already known, 68 new to learn"*), and keeps reading/meaning deltas and stroke-order writing practice intact. Once `internal/study` exists, two opt-in conveniences can complement this: a non-destructive `"Unlearned only"` deck view filter and an optional `skipLearned` add/import toggle (default `false`, patterned after `skipEarlierItems`) for lean personal scratchpad lists.
 
-### 2.2 Granular Facet Mastery (Planned for `internal/study`)
-Instead of a single opaque "card passed" flag per deck item, learner knowledge in `internal/study` is intended to track canonical character mastery with facet awareness (see [CARD_DESIGN.md](CARD_DESIGN.md) for the exact per-card breakdown):
+### 2.2 Granular Facet Mastery (Specified in [SRS_DESIGN.md](SRS_DESIGN.md))
+Instead of a single opaque "card passed" flag per deck item, learner knowledge in `internal/study` tracks canonical character mastery with independent per-facet FSRS-6 scheduling (see [CARD_DESIGN.md](CARD_DESIGN.md) for the exact per-card breakdown and [SRS_DESIGN.md](SRS_DESIGN.md) for Architecture B phased canonical state):
 - **Meaning & Reading facets**: Knowing `生` from an earlier deck with primary meaning/readings avoids re-introducing it in a book-mining deck that uses the same subset. If a new deck's overlay activates an additional reading or meaning (for example, a specific *kun'yomi* or *nanori* reading not yet studied), the study engine can surface just that **unlearned delta**.
 - **Writing / Stroke-order modality**: Stroke-order drawing practice (especially on tablet/stylus and mobile touch) is treated as a first-class recall facet linked to the canonical character rather than tied to a single deck.
 
@@ -72,31 +72,23 @@ Implemented in `internal/db/queries/lexicon_common.sql`, `internal/collections/c
 5. **`CheckItemPresence` remains exact-entry**:
    - Batch presence checks (`POST /api/v1/collections/{collectionId}/items/presence`) report exact `entryId` presence and earlier-tree coverage without conflating radical and kanji IDs.
 
-### Layer 2: Study-Time & Cross-Deck Equivalence (Planned for `internal/study`)
+### Layer 2: Study-Time & Cross-Deck Equivalence (Specified in [SRS_DESIGN.md](SRS_DESIGN.md))
 Deck-authoring dedup intentionally stays within a single deck or course tree. Cross-deck overlap (for example, subscribing to a community deck containing radical `木` after already mastering kanji `木` in a university deck) belongs in the study engine:
 
-- **Cross-deck canonical satisfaction**: If a learner has already mastered kanji `木` in *any* context, `internal/study` can treat identical-glyph radical `木` as already satisfied (auto-completed or optionally skippable) without mutating the subscribed deck's structure.
-- **Overlay-divergence protection**: If a deck or personal overlay customizes a radical's meaning, name, or mnemonic (for example, giving `月` a distinct *flesh/meat* hook or WaniKani-style mnemonic alias), `internal/study` should **not** suppress it as redundant, because the learner explicitly opted into distinct study semantics.
+- **Cross-deck canonical satisfaction**: If a learner has already mastered kanji `木` in *any* context (meeting the configured `prereq_threshold_days`), the SRS engine treats identical-glyph radical `木` as already satisfied (auto-completed or optionally skippable) without mutating the subscribed deck's structure.
+- **Overlay-divergence protection**: If a deck or personal overlay customizes a radical's meaning, name, or mnemonic (non-empty deck/user `meaning_mnemonic`, custom synonym, or `meaning_selection_mode = 'selected_only'` hiding canonical names), the SRS engine does **not** suppress it as redundant, because the learner explicitly opted into distinct study semantics. See [SRS_DESIGN.md](SRS_DESIGN.md#33-prerequisite-gating-radicals--sub-kanji--kanji--vocab).
 
 ---
 
-## 4. Open Alpha Design Questions (Deferred to `internal/study`)
+## 4. Alpha Design Questions (Resolved & Open Follow-Ups)
 
-The following decisions are intentionally left open until the SRS domain slice is designed and tested:
+SRS, Lesson, and Review decisions (#1–#5 and #8) are now locked in [SRS_DESIGN.md](SRS_DESIGN.md); items #6–#7 remain open follow-ups:
 
-1. **Card/facet granularity in FSRS**: Whether one `kanji` spawns separate FSRS states per modality (meaning, reading, stroke-order writing) or a composite state with per-facet deltas when new deck overlays expand active readings/meanings.
-2. **Facet-level delta detection**: How precisely to represent "already learned readings/meanings vs. newly unlocked readings/meanings in Deck B" (for example, tracking learned `kanji_reading_id` / `kanji_meaning_id` sets or normalized strings across canonical + custom overlays).
-3. **Prerequisite gating policy**: Whether unlearned components/kanji act as a soft study-order preference (recommended default for university/mining flexibility) or an optional strict unlock gate per deck tree.
-4. **Stroke-order grading**: How stroke-count, stroke-direction, and visual accuracy map onto FSRS 4-grade ratings (`Again` / `Hard` / `Good` / `Easy`) or a dedicated writing practice mode.
-5. **Overlay-divergence heuristic**: What constitutes a meaningfully distinct radical overlay in Layer 2 (any non-empty mnemonic/meaning override vs. explicit opt-in flag).
+1. **Resolved — Card/facet granularity in FSRS ([SRS_DESIGN.md](SRS_DESIGN.md#11-card-types--canonical-facet_key-mapping))**: Canonical Architecture B identity `(user_id, entry_id, facet_key)` schedules every active facet (`name`, `meaning`, `reading:on`, `reading:kun`, `reading:nanori`, `writing`, `reading:vocab`) as an independent FSRS-6 card (`open-spaced-repetition/go-fsrs/v4`).
+2. **Resolved — Facet-level delta detection ([SRS_DESIGN.md](SRS_DESIGN.md#13-overlay-resolution-provenance--resilience))**: Slice 1 handles cross-facet additions automatically (distinct `facet_key` / `vocab` entries) and snapshots `learned_targets_json` + `origin_locale` on `srs_cards`; Slice 2 additively layers opt-in intra-facet delta lessons and a multi-deck mnemonic switcher.
+3. **Resolved — Prerequisite gating policy ([SRS_DESIGN.md](SRS_DESIGN.md#33-prerequisite-gating-radicals--sub-kanji--kanji--vocab))**: Deck-present parts default to **Learned-first** (`prereq_threshold_days = 0`), configurable to `N > 0` days of FSRS Stability, with disabled facets non-blocking and manual Lesson Picker bypass.
+4. **Resolved — Stroke-order grading ([SRS_DESIGN.md](SRS_DESIGN.md#52-kanji-writing-auto-grading-policy))**: Kanji Writing stays **ON by default** and auto-grades strictly binary (`Unassisted → Good`, `Assisted / I don't know → Again`)—never auto-`Easy` or auto-`Hard`—with optional post-reveal `Hard`/`Easy` tuning.
+5. **Resolved — Overlay-divergence heuristic ([SRS_DESIGN.md](SRS_DESIGN.md#33-prerequisite-gating-radicals--sub-kanji--kanji--vocab))**: Layer 2 identical-glyph `kanji → radical` satisfaction is skipped whenever the deck or user overlay adds a non-empty `meaning_mnemonic`, a custom synonym, or hides canonical names via `meaning_selection_mode = 'selected_only'`.
 6. **Follow-up — Per-locale personal Lexicon overlays (`user_overlays`)**: Personal `user_overlays` currently store single-column `meaning_mnemonic` / `reading_mnemonic` and non-locale-scoped `user_overlay_synonyms` (while `meaning_rules` are preserved per locale). A dedicated follow-up slice should migrate `user_overlays` to per-locale translations + locale-scoped synonyms matching the `collection_item_overlay_translations` / `collection_item_overlay_synonyms` model so personal Lexicon overlays also support arbitrary locales.
 7. **Follow-up — Dormant disabled-locale retention policy**: Disabled deck locales are currently kept dormant indefinitely so toggling a language off and back on is non-destructive. A future cleanup job can optionally purge dormant `collection_item_overlay_translations` / `collection_item_overlay_synonyms` rows after a configurable retention window (`N` days) if the language is not re-enabled.
-8. **Direction — WaniKani-style stepped Intro ("Learn") progression (deferred to SRS / Lesson slice)**: New items will be introduced via calm, untimed stepped exposure sheets stepping **`Radical → Kanji → Vocab`**:
-   - **Kanji Intro Sheet** (`Components → Meaning → Anchor Reading → Attached Vocab`):
-     - `meaning_mnemonic` covers the **whole kanji** (connecting component radicals into the core meaning).
-     - `reading_mnemonic` targets **only the 1 active anchor reading** (e.g., `セイ` for `生`); omitted if an author sets isolated kanji readings to `0`.
-     - Concludes with a preview of the deck's attached vocab that reinforce additional readings.
-   - **Vocab Intro Sheet** (`Constituent Kanji → Meaning → Reading`):
-     - `meaning_mnemonic` connects the constituent kanji meanings into the word.
-     - For readings reusing already-learned anchor readings (e.g., `学生` = `がく + せい`), the sheet notes that no new mnemonic is needed; when a word introduces a **non-anchor or irregular reading** (e.g., `生まれる` → `う`, `一生` → `しょう`, `今日` → `きょう`), the **Vocab's own `reading_mnemonic`** teaches that reading.
-   - Ad-hoc practice skips intro sheets to stay fast for drilling decks prior to SRS.
+8. **Resolved — Stepped Intro ("Learn") progression ([SRS_DESIGN.md](SRS_DESIGN.md#44-untimed-stepped-intro-learn-sheet))**: Facet-budgeted batch Intro (~10 active facets default) reuses existing RichDoc v1 mnemonics and `deck_note` in adaptive stepped tabs (with progressive-fade guided stroke tracing for Writing and read-only `vocab_kanji_readings` hints), followed by an interleaved retry-until-pass Learn-Check quiz.
