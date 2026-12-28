@@ -51,7 +51,7 @@ func (s *Service) ListEnrollments(ctx context.Context, actor authz.Principal) ([
 		}
 
 		for _, row := range rows {
-			accessible, colMeta, err := checkRootCollectionAccess(ctx, q, actor, row.RootCollectionID)
+			accessible, colMeta, err := checkProjectedRootCollectionAccess(ctx, q, actor, projectedFromListEnrollment(row))
 			if err != nil {
 				return err
 			}
@@ -121,11 +121,11 @@ func (s *Service) UpsertEnrollment(
 			Params: map[string]any{"value": string(status)},
 		})
 	}
-	if input.Priority != nil && *input.Priority < 0 {
+	if input.Priority != nil && (*input.Priority < 0 || *input.Priority > MaxEnrollmentPriority) {
 		issues = append(issues, ValidationIssue{
 			Field:  "priority",
 			Code:   "srs.enrollment.out_of_range",
-			Params: map[string]any{"min": 0},
+			Params: map[string]any{"min": 0, "max": MaxEnrollmentPriority},
 		})
 	}
 	if input.DailyNewFacetsLimit != nil && (*input.DailyNewFacetsLimit < 0 || *input.DailyNewFacetsLimit > MaxDailyNewFacetsLimit) {
@@ -149,6 +149,11 @@ func (s *Service) UpsertEnrollment(
 		ct, ctIssues := normalizeAndValidateCardTypes(input.EnabledCardTypes, "enabledCardTypes")
 		issues = append(issues, ctIssues...)
 		normalizedCardTypes = ct
+	} else if len(input.EnabledCardTypes) > 0 {
+		issues = append(issues, ValidationIssue{
+			Field: "enabledCardTypes",
+			Code:  "srs.enrollment.override_required",
+		})
 	}
 	if len(issues) > 0 {
 		return DeckEnrollment{}, newValidationError(issues...)
@@ -194,7 +199,11 @@ func (s *Service) UpsertEnrollment(
 			if err != nil {
 				return fmt.Errorf("srs: get max enrollment priority: %w", err)
 			}
-			priority = maxP + 1
+			if maxP < MaxEnrollmentPriority {
+				priority = maxP + 1
+			} else {
+				priority = MaxEnrollmentPriority
+			}
 		}
 
 		createdAt := nowUnix
@@ -280,7 +289,6 @@ func (s *Service) UpsertEnrollment(
 	}
 
 	s.log(ctx, slog.LevelInfo, "upserted srs deck enrollment",
-		slog.Int64("user_id", userID),
 		slog.String("collection_id", result.RootCollectionID),
 		slog.String("status", string(result.Status)),
 	)
@@ -309,11 +317,11 @@ func (s *Service) PatchEnrollment(
 		}
 	}
 	if input.Priority.Set {
-		if input.Priority.Null || input.Priority.Value < 0 {
+		if input.Priority.Null || input.Priority.Value < 0 || input.Priority.Value > MaxEnrollmentPriority {
 			issues = append(issues, ValidationIssue{
 				Field:  "priority",
 				Code:   "srs.enrollment.out_of_range",
-				Params: map[string]any{"min": 0},
+				Params: map[string]any{"min": 0, "max": MaxEnrollmentPriority},
 			})
 		}
 	}
@@ -527,7 +535,6 @@ func (s *Service) PatchEnrollment(
 	}
 
 	s.log(ctx, slog.LevelInfo, "patched srs deck enrollment",
-		slog.Int64("user_id", userID),
 		slog.String("collection_id", result.RootCollectionID),
 		slog.String("status", string(result.Status)),
 	)
@@ -554,10 +561,11 @@ func (s *Service) DeleteEnrollment(ctx context.Context, actor authz.Principal, c
 			}
 			return fmt.Errorf("srs: get collection by public id: %w", err)
 		}
-		if _, err := q.GetOwnSRSEnrollment(ctx, sqlcgen.GetOwnSRSEnrollmentParams{
+		enr, err := q.GetOwnSRSEnrollment(ctx, sqlcgen.GetOwnSRSEnrollmentParams{
 			UserID:           userID,
 			RootCollectionID: colRow.ID,
-		}); err != nil {
+		})
+		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrEnrollmentNotFound
 			}
@@ -565,6 +573,14 @@ func (s *Service) DeleteEnrollment(ctx context.Context, actor authz.Principal, c
 		}
 
 		if suspendUnique {
+			// Guard against probing a revoked private deck's live subtree membership.
+			accessible, err := canViewProjectedRootCollection(actor, projectedFromGetEnrollment(enr))
+			if err != nil {
+				return err
+			}
+			if !accessible {
+				return authz.ErrForbidden
+			}
 			targetEntryIDs, err := collectSubtreeEntryIDSet(ctx, q, colRow.ID)
 			if err != nil {
 				return err
@@ -607,7 +623,6 @@ func (s *Service) DeleteEnrollment(ctx context.Context, actor authz.Principal, c
 	}
 
 	s.log(ctx, slog.LevelInfo, "deleted srs deck enrollment",
-		slog.Int64("user_id", userID),
 		slog.String("collection_id", collectionPublicID),
 		slog.Bool("suspend_unique", suspendUnique),
 		slog.Int64("suspended_cards", suspendedCount),
@@ -621,6 +636,93 @@ type rootCollectionMeta struct {
 	Title          string
 	PrimaryLocale  string
 	EnabledLocales []string
+}
+
+type projectedRootCollection struct {
+	ID                 int64
+	PublicID           string
+	Title              string
+	PrimaryLocale      sql.NullString
+	Visibility         sql.NullString
+	OwnerUserID        int64
+	ParentCollectionID sql.NullInt64
+	MemberRole         string
+}
+
+func projectedFromListEnrollment(row sqlcgen.ListOwnSRSEnrollmentsRow) projectedRootCollection {
+	return projectedRootCollection{
+		ID:                 row.RootCollectionID,
+		PublicID:           row.RootCollectionPublicID,
+		Title:              row.RootCollectionTitle,
+		PrimaryLocale:      row.RootCollectionPrimaryLocale,
+		Visibility:         row.RootCollectionVisibility,
+		OwnerUserID:        row.OwnerUserID,
+		ParentCollectionID: row.ParentCollectionID,
+		MemberRole:         row.MemberRole,
+	}
+}
+
+func projectedFromGetEnrollment(row sqlcgen.GetOwnSRSEnrollmentRow) projectedRootCollection {
+	return projectedRootCollection{
+		ID:                 row.RootCollectionID,
+		PublicID:           row.RootCollectionPublicID,
+		Title:              row.RootCollectionTitle,
+		PrimaryLocale:      row.RootCollectionPrimaryLocale,
+		Visibility:         row.RootCollectionVisibility,
+		OwnerUserID:        row.OwnerUserID,
+		ParentCollectionID: row.ParentCollectionID,
+		MemberRole:         row.MemberRole,
+	}
+}
+
+func canViewProjectedRootCollection(actor authz.Principal, proj projectedRootCollection) (bool, error) {
+	if proj.ParentCollectionID.Valid {
+		return false, nil
+	}
+	ownerUID, err := db.NewUserID(proj.OwnerUserID)
+	if err != nil {
+		return false, fmt.Errorf("srs: invalid collection owner user id: %w", err)
+	}
+	memberRole := authz.CollectionRoleNone
+	if proj.MemberRole != "" {
+		memberRole = authz.CollectionMemberRole(proj.MemberRole)
+	}
+	access := authz.ResolveEffectiveRoot(authz.CollectionNode{
+		OwnerUserID: ownerUID,
+		Kind:        authz.CollectionKindDeck,
+		Visibility:  authz.CollectionVisibility(proj.Visibility.String),
+	}, nil, memberRole)
+	return authz.CanViewCollection(actor, access) == nil, nil
+}
+
+func checkProjectedRootCollectionAccess(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	actor authz.Principal,
+	proj projectedRootCollection,
+) (bool, rootCollectionMeta, error) {
+	accessible, err := canViewProjectedRootCollection(actor, proj)
+	if err != nil || !accessible {
+		return false, rootCollectionMeta{}, err
+	}
+	locales, err := q.ListCollectionLocales(ctx, proj.ID)
+	if err != nil {
+		return false, rootCollectionMeta{}, fmt.Errorf("srs: list collection locales: %w", err)
+	}
+	primaryLocale := proj.PrimaryLocale.String
+	if primaryLocale == "" {
+		primaryLocale = "en"
+	}
+	if len(locales) == 0 {
+		locales = []string{primaryLocale}
+	}
+	return true, rootCollectionMeta{
+		ID:             proj.ID,
+		PublicID:       proj.PublicID,
+		Title:          proj.Title,
+		PrimaryLocale:  primaryLocale,
+		EnabledLocales: locales,
+	}, nil
 }
 
 func checkRootCollectionAccess(
@@ -748,7 +850,7 @@ func collectOtherActiveAccessibleEntryIDSet(
 		if enr.RootCollectionID == excludeRootID || EnrollmentStatus(enr.Status) != EnrollmentActive {
 			continue
 		}
-		accessible, _, err := checkRootCollectionAccess(ctx, q, actor, enr.RootCollectionID)
+		accessible, err := canViewProjectedRootCollection(actor, projectedFromListEnrollment(enr))
 		if err != nil {
 			return nil, err
 		}

@@ -61,6 +61,7 @@ WHERE user_id = ?3
   AND entry_id = ?4
   AND id != ?5
   AND due_at <= CAST(?6 AS INTEGER)
+  AND (buried_until IS NULL OR buried_until < CAST(?1 AS INTEGER))
 `
 
 type BuryOwnSiblingSRSCardsParams struct {
@@ -242,6 +243,37 @@ func (q *Queries) CountOwnDueSRSCardsByEntryIDs(ctx context.Context, arg CountOw
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const countOwnDueSRSCardsByState = `-- name: CountOwnDueSRSCardsByState :one
+SELECT
+    CAST(COALESCE(SUM(CASE WHEN fsrs_state = 'learning' THEN 1 ELSE 0 END), 0) AS INTEGER) AS learning_count,
+    CAST(COALESCE(SUM(CASE WHEN fsrs_state = 'relearning' THEN 1 ELSE 0 END), 0) AS INTEGER) AS relearning_count,
+    CAST(COALESCE(SUM(CASE WHEN fsrs_state = 'review' THEN 1 ELSE 0 END), 0) AS INTEGER) AS review_count
+FROM srs_cards
+WHERE user_id = ?1
+  AND status = 'active'
+  AND graduated_at IS NOT NULL
+  AND due_at <= CAST(?2 AS INTEGER)
+  AND (buried_until IS NULL OR buried_until <= CAST(?2 AS INTEGER))
+`
+
+type CountOwnDueSRSCardsByStateParams struct {
+	UserID int64
+	Now    int64
+}
+
+type CountOwnDueSRSCardsByStateRow struct {
+	LearningCount   int64
+	RelearningCount int64
+	ReviewCount     int64
+}
+
+func (q *Queries) CountOwnDueSRSCardsByState(ctx context.Context, arg CountOwnDueSRSCardsByStateParams) (CountOwnDueSRSCardsByStateRow, error) {
+	row := q.db.QueryRowContext(ctx, countOwnDueSRSCardsByState, arg.UserID, arg.Now)
+	var i CountOwnDueSRSCardsByStateRow
+	err := row.Scan(&i.LearningCount, &i.RelearningCount, &i.ReviewCount)
+	return i, err
 }
 
 const countOwnGraduatedFacetsSince = `-- name: CountOwnGraduatedFacetsSince :one
@@ -1084,6 +1116,9 @@ SELECT
     c.title AS root_collection_title,
     c.primary_locale AS root_collection_primary_locale,
     c.visibility AS root_collection_visibility,
+    c.owner_user_id,
+    c.parent_collection_id,
+    CAST(COALESCE(cm.role, '') AS TEXT) AS member_role,
     e.status,
     e.priority,
     e.override_card_types,
@@ -1093,6 +1128,7 @@ SELECT
     e.updated_at
 FROM srs_deck_enrollments e
 JOIN collections c ON c.id = e.root_collection_id
+LEFT JOIN collection_members cm ON cm.collection_id = c.id AND cm.user_id = e.user_id
 WHERE e.user_id = ?1
   AND e.root_collection_id = ?2
 `
@@ -1109,6 +1145,9 @@ type GetOwnSRSEnrollmentRow struct {
 	RootCollectionTitle         string
 	RootCollectionPrimaryLocale sql.NullString
 	RootCollectionVisibility    sql.NullString
+	OwnerUserID                 int64
+	ParentCollectionID          sql.NullInt64
+	MemberRole                  string
 	Status                      string
 	Priority                    int64
 	OverrideCardTypes           int64
@@ -1128,6 +1167,9 @@ func (q *Queries) GetOwnSRSEnrollment(ctx context.Context, arg GetOwnSRSEnrollme
 		&i.RootCollectionTitle,
 		&i.RootCollectionPrimaryLocale,
 		&i.RootCollectionVisibility,
+		&i.OwnerUserID,
+		&i.ParentCollectionID,
+		&i.MemberRole,
 		&i.Status,
 		&i.Priority,
 		&i.OverrideCardTypes,
@@ -2652,6 +2694,9 @@ SELECT
     c.title AS root_collection_title,
     c.primary_locale AS root_collection_primary_locale,
     c.visibility AS root_collection_visibility,
+    c.owner_user_id,
+    c.parent_collection_id,
+    CAST(COALESCE(cm.role, '') AS TEXT) AS member_role,
     e.status,
     e.priority,
     e.override_card_types,
@@ -2661,6 +2706,7 @@ SELECT
     e.updated_at
 FROM srs_deck_enrollments e
 JOIN collections c ON c.id = e.root_collection_id
+LEFT JOIN collection_members cm ON cm.collection_id = c.id AND cm.user_id = e.user_id
 WHERE e.user_id = ?1
 ORDER BY e.priority ASC, e.created_at ASC, e.root_collection_id ASC
 `
@@ -2672,6 +2718,9 @@ type ListOwnSRSEnrollmentsRow struct {
 	RootCollectionTitle         string
 	RootCollectionPrimaryLocale sql.NullString
 	RootCollectionVisibility    sql.NullString
+	OwnerUserID                 int64
+	ParentCollectionID          sql.NullInt64
+	MemberRole                  string
 	Status                      string
 	Priority                    int64
 	OverrideCardTypes           int64
@@ -2700,6 +2749,9 @@ func (q *Queries) ListOwnSRSEnrollments(ctx context.Context, userID int64) ([]Li
 			&i.RootCollectionTitle,
 			&i.RootCollectionPrimaryLocale,
 			&i.RootCollectionVisibility,
+			&i.OwnerUserID,
+			&i.ParentCollectionID,
+			&i.MemberRole,
 			&i.Status,
 			&i.Priority,
 			&i.OverrideCardTypes,

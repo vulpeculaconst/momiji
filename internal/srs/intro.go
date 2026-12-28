@@ -160,6 +160,16 @@ func buildDeckGroupIntroAndCards(
 	if err != nil {
 		return nil, nil, err
 	}
+	if len(orderedCols) > MaxSubtreeCollections {
+		return nil, nil, newValidationError(ValidationIssue{
+			Field: "collectionId",
+			Code:  "srs.deck.too_large",
+			Params: map[string]any{
+				"collections": len(orderedCols),
+				"max":         MaxSubtreeCollections,
+			},
+		})
+	}
 	colIDs := make([]int64, len(orderedCols))
 	colByID := make(map[int64]studycard.CollectionNodeInfo, len(orderedCols))
 	for _, c := range orderedCols {

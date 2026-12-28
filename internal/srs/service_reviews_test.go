@@ -552,14 +552,25 @@ func TestGradeReviewCardProgressionIdempotencyAndConcurrency(t *testing.T) {
 	// Validation errors.
 	badDur := -5
 	badVer := 0
-	if _, err := svc.GradeReviewCard(ctx, f.alice, cardPub, GradeReviewInput{
+	_, err = svc.GradeReviewCard(ctx, f.alice, cardPub, GradeReviewInput{
 		Rating:          fsrs.Rating("great"),
 		Modality:        ReviewModality("voice"),
 		DurationMs:      &badDur,
 		AttemptKey:      "   ",
 		ExpectedVersion: &badVer,
-	}); err == nil {
-		t.Fatalf("expected validation error")
+	})
+	var vErr *ValidationError
+	if !errors.As(err, &vErr) {
+		t.Fatalf("expected *ValidationError, got %v", err)
+	}
+	gotFields := make(map[string]bool, len(vErr.Issues))
+	for _, issue := range vErr.Issues {
+		gotFields[issue.Field] = true
+	}
+	for _, wantField := range []string{"rating", "modality", "durationMs", "attemptKey", "expectedVersion"} {
+		if !gotFields[wantField] {
+			t.Fatalf("missing validation issue for field %q in %+v", wantField, vErr.Issues)
+		}
 	}
 
 	// Stale expectedVersion mismatch returns ErrCardStale.
@@ -627,7 +638,8 @@ func TestGradeReviewCardProgressionIdempotencyAndConcurrency(t *testing.T) {
 		t.Fatalf("expected fractional scheduled_days=%g on relearning step, got %g", wantScheduledRelearn, resAgain.ScheduledDays)
 	}
 
-	// Replay attempt-good-1 STILL succeeds after subsequent grades incremented version!
+	// Replay attempt-good-1 STILL succeeds after subsequent grades incremented version,
+	// returning the strictly historical logged receipt DueAt (never leaking resAgain.DueAt).
 	replayOld, err := svc.GradeReviewCard(ctx, f.alice, cardPub, GradeReviewInput{
 		Rating:     fsrs.RatingGood,
 		Modality:   ModalityTyped,
@@ -635,6 +647,14 @@ func TestGradeReviewCardProgressionIdempotencyAndConcurrency(t *testing.T) {
 	})
 	if err != nil || !replayOld.Replayed || replayOld.ReviewLogID != res1.ReviewLogID {
 		t.Fatalf("expected old attemptKey replay to succeed, got res=%+v err=%v", replayOld, err)
+	}
+	wantReplayDue := replayOld.LastReviewAt.Add(time.Duration(math.Round(replayOld.ScheduledDays*86400)) * time.Second)
+	if !replayOld.DueAt.Equal(wantReplayDue) {
+		t.Fatalf("replayOld.DueAt = %v, want historical %v (lastReviewAt=%v scheduledDays=%g)",
+			replayOld.DueAt, wantReplayDue, replayOld.LastReviewAt, replayOld.ScheduledDays)
+	}
+	if replayOld.DueAt.Equal(resAgain.DueAt) {
+		t.Fatalf("replayOld.DueAt leaked later grade DueAt %v", resAgain.DueAt)
 	}
 
 	// Grade Easy from relearning -> jumps straight back to review.
@@ -771,6 +791,18 @@ func TestGradeReviewCardSiblingBuryingToggle(t *testing.T) {
 	}
 	if res.BuriedSiblingCount != 1 {
 		t.Fatalf("expected BuriedSiblingCount=1, got %d", res.BuriedSiblingCount)
+	}
+
+	// Reviewing a second unburied sibling when the first sibling is already buried must return 0.
+	resSib2, err := svc.GradeReviewCard(ctx, f.alice, f.mustGetCard(t, f.alice, k, "reading:kun").PublicID, GradeReviewInput{
+		Rating:   fsrs.RatingGood,
+		Modality: ModalityTyped,
+	})
+	if err != nil {
+		t.Fatalf("GradeReviewCard(sibling #2): %v", err)
+	}
+	if resSib2.BuriedSiblingCount != 0 {
+		t.Fatalf("expected BuriedSiblingCount=0 when sibling is already buried, got %d", resSib2.BuriedSiblingCount)
 	}
 
 	onCard := f.mustGetCard(t, f.alice, k, "reading:on")

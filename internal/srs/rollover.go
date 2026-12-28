@@ -61,16 +61,21 @@ func NextRolloverBoundary(now time.Time, rolloverHour int, loc *time.Location) t
 }
 
 // localRolloverTime constructs the local wall-clock rollover boundary for (year, month, day, hour).
-// During a DST spring-forward gap where hour does not exist locally, Go's time.Date adjusts the
-// instant backward; advancing to the first valid instant after the gap guarantees a single,
-// forward-moving boundary per calendar day.
+// During a DST spring-forward gap where hour does not exist locally (including midnight jumps
+// such as America/Havana or sub-hour jumps such as Australia/Lord_Howe), Go's time.Date adjusts
+// the instant backward; stepping forward in minute increments to the first valid local instant at
+// or after (year, month, day, hour:00) guarantees a single, forward-moving boundary per day.
 // During a DST fall-back overlap where hour occurs twice, Go's time.Date picks the
 // standard-time (later) occurrence, yielding a single 25-hour local day ending at
 // that boundary (e.g. Oct 24 02:00 CEST -> Oct 25 02:00 CET in Europe/Berlin).
 func localRolloverTime(year int, month time.Month, day, hour int, loc *time.Location) time.Time {
 	t := time.Date(year, month, day, hour, 0, 0, 0, loc)
-	if t.Hour() < hour {
-		t = t.Add(time.Duration(hour-t.Hour()) * time.Hour)
+	for range 180 {
+		ty, tm, td := t.Date()
+		if ty > year || (ty == year && (tm > month || (tm == month && (td > day || (td == day && t.Hour() >= hour))))) {
+			break
+		}
+		t = t.Add(time.Minute)
 	}
 	return t
 }

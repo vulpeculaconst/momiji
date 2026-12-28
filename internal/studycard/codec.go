@@ -1,8 +1,10 @@
 package studycard
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/pkg/richtext"
@@ -403,6 +405,21 @@ func EncodeCardPayload(cardType CardType, payload any) (string, error) {
 	}
 }
 
+func decodeStrictJSON(raw []byte, dst any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return err
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		if err == nil {
+			return fmt.Errorf("trailing JSON data")
+		}
+		return err
+	}
+	return nil
+}
+
 // DecodeCardPayload strictly deserializes a canonical RichDoc v1 card payload by card type and version.
 func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) {
 	if version != PayloadVersionV1 {
@@ -411,7 +428,7 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 	switch cardType {
 	case CardRadicalNaming:
 		var s storedRadicalNamingPayload
-		if err := json.Unmarshal(raw, &s); err != nil {
+		if err := decodeStrictJSON(raw, &s); err != nil {
 			return nil, fmt.Errorf("%w: decode radical_naming payload: %w", ErrIncompatibleCardPayload, err)
 		}
 		meanings := make([]MeaningItem, 0, len(s.Meanings))
@@ -443,7 +460,7 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 		}, nil
 	case CardKanjiWriting:
 		var s storedKanjiWritingPayload
-		if err := json.Unmarshal(raw, &s); err != nil {
+		if err := decodeStrictJSON(raw, &s); err != nil {
 			return nil, fmt.Errorf("%w: decode kanji_writing payload: %w", ErrIncompatibleCardPayload, err)
 		}
 		readings := make([]WritingReadingCue, 0, len(s.Readings))
@@ -470,7 +487,7 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 		}, nil
 	case CardKanjiMeaning:
 		var s storedKanjiMeaningPayload
-		if err := json.Unmarshal(raw, &s); err != nil {
+		if err := decodeStrictJSON(raw, &s); err != nil {
 			return nil, fmt.Errorf("%w: decode kanji_meaning payload: %w", ErrIncompatibleCardPayload, err)
 		}
 		meanings := make([]MeaningItem, 0, len(s.Meanings))
@@ -495,7 +512,7 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 		}, nil
 	case CardKanjiReading:
 		var s storedKanjiReadingPayload
-		if err := json.Unmarshal(raw, &s); err != nil {
+		if err := decodeStrictJSON(raw, &s); err != nil {
 			return nil, fmt.Errorf("%w: decode kanji_reading payload: %w", ErrIncompatibleCardPayload, err)
 		}
 		readings := make([]ReadingItem, 0, len(s.Readings))
@@ -519,7 +536,7 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 		}, nil
 	case CardVocabMeaning:
 		var s storedVocabMeaningPayload
-		if err := json.Unmarshal(raw, &s); err != nil {
+		if err := decodeStrictJSON(raw, &s); err != nil {
 			return nil, fmt.Errorf("%w: decode vocab_meaning payload: %w", ErrIncompatibleCardPayload, err)
 		}
 		meanings := make([]MeaningItem, 0, len(s.Meanings))
@@ -546,7 +563,7 @@ func DecodeCardPayload(cardType CardType, version int, raw []byte) (any, error) 
 		}, nil
 	case CardVocabReading:
 		var s storedVocabReadingPayload
-		if err := json.Unmarshal(raw, &s); err != nil {
+		if err := decodeStrictJSON(raw, &s); err != nil {
 			return nil, fmt.Errorf("%w: decode vocab_reading payload: %w", ErrIncompatibleCardPayload, err)
 		}
 		readings := make([]ReadingItem, 0, len(s.Readings))

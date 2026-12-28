@@ -194,8 +194,13 @@ func TestUpdateCardIdempotencyStatePreservationAndResetGeneration(t *testing.T) 
 	if _, err := svc.UpdateCard(ctx, f.bob, cardPub, UpdateCardInput{Action: CardActionSuspend}); !errors.Is(err, ErrCardNotFound) {
 		t.Fatalf("expected ErrCardNotFound for bob, got %v", err)
 	}
-	if _, err := svc.UpdateCard(ctx, f.alice, cardPub, UpdateCardInput{Action: CardAction("archive")}); err == nil {
-		t.Fatalf("expected validation error for invalid action")
+	_, err := svc.UpdateCard(ctx, f.alice, cardPub, UpdateCardInput{Action: CardAction("archive")})
+	var vErr *ValidationError
+	if !errors.As(err, &vErr) {
+		t.Fatalf("expected *ValidationError for invalid action, got %v", err)
+	}
+	if len(vErr.Issues) != 1 || vErr.Issues[0].Code != "srs.card.invalid_action" {
+		t.Fatalf("expected srs.card.invalid_action, got %+v", vErr.Issues)
 	}
 
 	// Grade once under generation 1 so historical review log exists.

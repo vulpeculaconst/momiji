@@ -19,7 +19,20 @@ func (s *Service) GetSettings(ctx context.Context, actor authz.Principal) (UserS
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return UserSettings{}, err
 	}
-	return s.loadUserSettings(ctx, s.db.ReadQueries(), actor.UserID.Int64())
+	userID := actor.UserID.Int64()
+	var out UserSettings
+	err := s.db.ReadTx(ctx, func(q *sqlcgen.Queries) error {
+		settings, err := s.loadUserSettings(ctx, q, userID)
+		if err != nil {
+			return err
+		}
+		out = settings
+		return nil
+	})
+	if err != nil {
+		return UserSettings{}, err
+	}
+	return out, nil
 }
 
 // UpdateSettings validates and applies a partial update to the authenticated
@@ -37,7 +50,7 @@ func (s *Service) UpdateSettings(ctx context.Context, actor authz.Principal, inp
 			issues = append(issues, ValidationIssue{
 				Field:  "fsrsWeights",
 				Code:   "srs.settings.invalid_weights",
-				Params: map[string]any{"reason": err.Error()},
+				Params: map[string]any{"expectedLength": fsrs.WeightsLen},
 			})
 		}
 	}
@@ -111,7 +124,7 @@ func (s *Service) UpdateSettings(ctx context.Context, actor authz.Principal, inp
 			issues = append(issues, ValidationIssue{
 				Field:  "timezone",
 				Code:   "srs.settings.invalid_timezone",
-				Params: map[string]any{"reason": err.Error()},
+				Params: map[string]any{"max": MaxTimezoneLength},
 			})
 		}
 	}
@@ -228,8 +241,6 @@ func (s *Service) UpdateSettings(ctx context.Context, actor authz.Principal, inp
 		return UserSettings{}, err
 	}
 
-	s.log(ctx, slog.LevelInfo, "updated srs user settings",
-		slog.Int64("user_id", userID),
-	)
+	s.log(ctx, slog.LevelInfo, "updated srs user settings")
 	return result, nil
 }

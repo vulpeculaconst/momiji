@@ -3,6 +3,7 @@ package srs
 import (
 	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -295,7 +296,7 @@ func TestPrereqRadicalKanjiVocabOrderAndLearnedFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetLessonCandidates step 3: %v", err)
 	}
-	if res.EligibleEntryCount != 1 || res.RecommendedBatch[0].EntryID != "kan_bright00001" || len(res.RecommendedBatch[0].Facets) != 1 || res.RecommendedBatch[0].Facets[0].FacetKey != "reading:on" {
+	if res.EligibleEntryCount != 1 || len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "kan_bright00001" || len(res.RecommendedBatch[0].Facets) != 1 || res.RecommendedBatch[0].Facets[0].FacetKey != "reading:on" {
 		t.Fatalf("step 3 expected only reading:on left on kanji, got %+v", res.RecommendedBatch)
 	}
 	if res.LockedEntryCount != 2 {
@@ -400,6 +401,9 @@ func TestPrereqStabilityGating(t *testing.T) {
 	if res.LockedEntryCount != 0 {
 		t.Fatalf("known core facet should unlock dependent vocab regardless of stability, got %+v", res.LockedEntries)
 	}
+	if !slices.Contains(candidateIDs(res.RecommendedBatch), "voc_stabknown01") {
+		t.Fatalf("expected voc_stabknown01 eligible in RecommendedBatch after marking kan2 known, got %v", candidateIDs(res.RecommendedBatch))
+	}
 }
 
 func TestPrereqDisabledAndSuspendedCoreFacetNoDeadlock(t *testing.T) {
@@ -440,7 +444,7 @@ func TestPrereqDisabledAndSuspendedCoreFacetNoDeadlock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetLessonCandidates disabled radical: %v", err)
 	}
-	if res.EligibleEntryCount != 1 || res.RecommendedBatch[0].EntryID != "kan_dis00000001" {
+	if res.EligibleEntryCount != 1 || len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "kan_dis00000001" {
 		t.Fatalf("disabled radical should not deadlock kanji, got %+v", res)
 	}
 
@@ -474,7 +478,7 @@ func TestPrereqDisabledAndSuspendedCoreFacetNoDeadlock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetLessonCandidates all suspended: %v", err)
 	}
-	if res.LockedEntryCount != 0 || res.EligibleEntryCount != 1 || res.RecommendedBatch[0].EntryID != "voc_dis00000001" {
+	if res.LockedEntryCount != 0 || res.EligibleEntryCount != 1 || len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "voc_dis00000001" {
 		t.Fatalf("all-suspended kanji should not deadlock vocab, got %+v", res)
 	}
 }
@@ -503,7 +507,7 @@ func TestPrereqCyclicComponentGraphTerminates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetLessonCandidates cycle: %v", err)
 	}
-	if res.EligibleEntryCount != 1 || res.RecommendedBatch[0].EntryID != "kan_cyc_c000001" {
+	if res.EligibleEntryCount != 1 || len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "kan_cyc_c000001" {
 		t.Fatalf("expected only acyclic kan_cyc_c000001 eligible, got %+v", res)
 	}
 	if res.LockedEntryCount != 2 || len(res.LockedEntries) != 2 {
@@ -550,7 +554,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates: %v", err)
 		}
-		if res.EligibleEntryCount != 1 || res.LockedEntryCount != 0 || res.RecommendedBatch[0].EntryID != "kan_l2forest001" {
+		if res.EligibleEntryCount != 1 || res.LockedEntryCount != 0 || len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "kan_l2forest001" {
 			t.Fatalf("expected radical skipped and kanji forest unlocked, got %+v", res)
 		}
 		gs, err := svc.GetSummary(ctx, f.alice)
@@ -584,7 +588,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates empty richdoc: %v", err)
 		}
-		if res.EligibleEntryCount != 1 || res.RecommendedBatch[0].EntryID != "kan_l2forest001" || res.LockedEntryCount != 0 {
+		if res.EligibleEntryCount != 1 || len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "kan_l2forest001" || res.LockedEntryCount != 0 {
 			t.Fatalf("empty valid RichDoc must not count as divergent, got %+v", res)
 		}
 
@@ -604,7 +608,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates non-empty deck mnemonic: %v", err)
 		}
-		if res.EligibleEntryCount != 1 || res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
+		if res.EligibleEntryCount != 1 || len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
 			t.Fatalf("non-empty deck mnemonic must keep radical & lock dependent kanji, got %+v", res)
 		}
 	})
@@ -628,7 +632,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates deck synonym: %v", err)
 		}
-		if res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
+		if len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
 			t.Fatalf("deck synonym must block Layer 2 auto-satisfy, got %+v", res)
 		}
 	})
@@ -655,7 +659,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates empty user overlay: %v", err)
 		}
-		if res.RecommendedBatch[0].EntryID != "kan_l2forest001" || res.LockedEntryCount != 0 {
+		if len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "kan_l2forest001" || res.LockedEntryCount != 0 {
 			t.Fatalf("empty user overlay RichDoc must not diverge, got %+v", res)
 		}
 
@@ -674,7 +678,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates user synonym: %v", err)
 		}
-		if res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
+		if len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
 			t.Fatalf("user synonym must block Layer 2 auto-satisfy, got %+v", res)
 		}
 
@@ -699,7 +703,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates user mnemonic: %v", err)
 		}
-		if res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
+		if len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
 			t.Fatalf("user meaning_mnemonic must block Layer 2 auto-satisfy, got %+v", res)
 		}
 	})
@@ -742,7 +746,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates deck selected_only: %v", err)
 		}
-		if res.RecommendedBatch[0].EntryID != "rad_l2sel000001" || res.LockedEntryCount != 1 {
+		if len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "rad_l2sel000001" || res.LockedEntryCount != 1 {
 			t.Fatalf("deck selected_only hiding canonical name must diverge, got %+v", res)
 		}
 
@@ -756,7 +760,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates deck selected_only kept: %v", err)
 		}
-		if res.RecommendedBatch[0].EntryID != "kan_l2selfor001" || res.LockedEntryCount != 0 {
+		if len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "kan_l2selfor001" || res.LockedEntryCount != 0 {
 			t.Fatalf("deck selected_only keeping canonical name must not diverge, got %+v", res)
 		}
 
@@ -775,7 +779,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates user selected_only: %v", err)
 		}
-		if res.RecommendedBatch[0].EntryID != "rad_l2sel000001" || res.LockedEntryCount != 1 {
+		if len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "rad_l2sel000001" || res.LockedEntryCount != 1 {
 			t.Fatalf("user selected_only hiding canonical name must diverge, got %+v", res)
 		}
 
@@ -794,7 +798,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates user selected_only kept: %v", err)
 		}
-		if res.RecommendedBatch[0].EntryID != "kan_l2selfor001" || res.LockedEntryCount != 0 {
+		if len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "kan_l2selfor001" || res.LockedEntryCount != 0 {
 			t.Fatalf("user selected_only keeping canonical names must not diverge, got %+v", res)
 		}
 	})
@@ -808,7 +812,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates reverse: %v", err)
 		}
-		if res.EligibleEntryCount != 1 || res.RecommendedBatch[0].EntryID != "kan_l2tree00001" {
+		if res.EligibleEntryCount != 1 || len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "kan_l2tree00001" {
 			t.Fatalf("learning radical must NEVER satisfy or skip identical-glyph kanji, got %+v", res)
 		}
 	})
@@ -827,7 +831,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates low stability: %v", err)
 		}
-		if res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
+		if len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
 			t.Fatalf("identical kanji below threshold must not skip radical, got %+v", res)
 		}
 
@@ -851,7 +855,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetLessonCandidates suspended kanji: %v", err)
 		}
-		if res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
+		if len(res.RecommendedBatch) == 0 || res.RecommendedBatch[0].EntryID != "rad_l2tree00001" || res.LockedEntryCount != 1 {
 			t.Fatalf("suspended identical kanji must not skip radical, got %+v", res)
 		}
 	})
@@ -1093,5 +1097,54 @@ func TestLessonCandidatesPrivateDeckConcealmentAndValidation(t *testing.T) {
 	got := res.RecommendedBatch[0]
 	if got.Display != "月" || got.PrimaryMeaning != "Mond" || got.OriginLocale != "de" || got.EntryKind != entryoverlay.EntryKindKanji {
 		t.Fatalf("unexpected candidate metadata: %+v", got)
+	}
+}
+
+func TestLessonCandidatesGlobalKeepsDivergentIdenticalGlyphRadicalFromLowerPriorityDeck(t *testing.T) {
+	f := newSRSFixture(t)
+	ctx := t.Context()
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	svc := NewService(f.database, nil, WithClock(func() time.Time { return now }))
+
+	// Both decks contain identical-glyph radical 木 and kanji 木; Deck A has no divergence
+	// (so Layer 2 covers 木 in Deck A), while Deck B adds a deck synonym on radical 木.
+	radTree := f.seedRadical(t, "rad_glbl2tree01", "glb-tree", "木", "tree", "")
+	kanTree := f.seedKanji(t, seedKanjiSpec{pub: "kan_glbl2tree01", char: "木", meaningEn: "tree", on: "モク"})
+
+	colA := f.seedRootCollection(t, f.alice, "col_glbl2a00001", "Deck A", "private", "en", []string{"en"})
+	colB := f.seedRootCollection(t, f.alice, "col_glbl2b00001", "Deck B", "private", "en", []string{"en"})
+	f.addItem(t, colA, radTree, 0, f.alice)
+	f.addItem(t, colB, radTree, 0, f.alice)
+	f.seedGraduatedCardWithStability(t, f.alice, kanTree, studycard.CardKanjiMeaning, "meaning", 5.0, now.Add(-time.Hour), &colA)
+
+	if err := f.database.WriteQueries().InsertCollectionItemOverlaySynonym(ctx, sqlcgen.InsertCollectionItemOverlaySynonymParams{
+		CollectionID: colB,
+		EntryID:      radTree,
+		Locale:       "en",
+		SynonymNorm:  "timber",
+		Synonym:      "timber",
+		SortOrder:    0,
+		CreatedAt:    now.Unix(),
+	}); err != nil {
+		t.Fatalf("insert deck B synonym: %v", err)
+	}
+
+	prioA, prioB := 1, 2
+	if _, err := svc.UpsertEnrollment(ctx, f.alice, "col_glbl2a00001", UpsertEnrollmentInput{Status: EnrollmentActive, Priority: &prioA}); err != nil {
+		t.Fatalf("enroll Deck A: %v", err)
+	}
+	if _, err := svc.UpsertEnrollment(ctx, f.alice, "col_glbl2b00001", UpsertEnrollmentInput{Status: EnrollmentActive, Priority: &prioB}); err != nil {
+		t.Fatalf("enroll Deck B: %v", err)
+	}
+
+	res, err := svc.GetLessonCandidates(ctx, f.alice, GetLessonCandidatesInput{})
+	if err != nil {
+		t.Fatalf("GetLessonCandidates global: %v", err)
+	}
+	if len(res.RecommendedBatch) != 1 || res.RecommendedBatch[0].EntryID != "rad_glbl2tree01" {
+		t.Fatalf("expected Deck B divergent radical in global batch, got %+v", res.RecommendedBatch)
+	}
+	if res.RecommendedBatch[0].OriginCollectionID != "col_glbl2b00001" {
+		t.Fatalf("expected origin col_glbl2b00001, got %s", res.RecommendedBatch[0].OriginCollectionID)
 	}
 }

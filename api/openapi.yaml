@@ -5205,7 +5205,7 @@ components:
             - integer
             - "null"
         enabledCardTypes:
-          description: Non-empty unique per-deck card type override list.
+          description: Non-empty unique per-deck card type override list, or null to clear the override (sets overrideCardTypes to false).
           items:
             type: string
           type:
@@ -5220,7 +5220,7 @@ components:
           description: Whether to override user default card types.
           type: boolean
         priority:
-          description: Non-negative global lesson priority.
+          description: Non-negative global lesson priority (0..1000000).
           format: int64
           type: integer
         status:
@@ -9729,7 +9729,7 @@ components:
             - integer
             - "null"
         enabledCardTypes:
-          description: Required non-empty unique card types when overrideCardTypes is true.
+          description: Required non-empty unique card types when overrideCardTypes is true; rejected when overrideCardTypes is false.
           items:
             enum:
               - radical_naming
@@ -9750,11 +9750,12 @@ components:
             - string
             - "null"
         overrideCardTypes:
-          description: Enable per-deck card type overrides.
+          description: Enable per-deck card type overrides. Must be true when enabledCardTypes is non-empty.
           type: boolean
         priority:
-          description: Non-negative priority (defaults to existing or appended).
+          description: Non-negative priority (0..1000000). When omitted, preserves the existing priority on PUT or appends for a new enrollment.
           format: int64
+          maximum: 1000000
           minimum: 0
           type: integer
         status:

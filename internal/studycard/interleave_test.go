@@ -61,6 +61,17 @@ func TestSeparateSiblings(t *testing.T) {
 		if len(got) != len(in) {
 			t.Fatalf("len(got) = %d, want %d", len(got), len(in))
 		}
+		wantCounts := make(map[item]int, len(in))
+		gotCounts := make(map[item]int, len(got))
+		for _, x := range in {
+			wantCounts[x]++
+		}
+		for _, x := range got {
+			gotCounts[x]++
+		}
+		if !reflect.DeepEqual(gotCounts, wantCounts) {
+			t.Fatalf("multiset mismatch: got %+v, want %+v", got, in)
+		}
 		for i := 1; i < len(got); i++ {
 			if got[i].key == got[i-1].key {
 				t.Fatalf("adjacent duplicate key %q in %+v", got[i].key, got)

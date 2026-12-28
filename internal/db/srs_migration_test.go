@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/pressly/goose/v3"
@@ -322,6 +323,73 @@ func TestSRSMigrationRoundTripAndConstraints(t *testing.T) {
 		t.Fatalf("GetOwnNextDueSRSCardAtByEntryIDs = (%+v, %v), want (2000, nil)", nextDue, err)
 	}
 
+	// Verify CountOwnDueSRSCardsByState matches the seeded due cards.
+	dueByState, err := wq.CountOwnDueSRSCardsByState(ctx, sqlcgen.CountOwnDueSRSCardsByStateParams{
+		UserID: user1.ID,
+		Now:    2100,
+	})
+	if err != nil {
+		t.Fatalf("CountOwnDueSRSCardsByState: %v", err)
+	}
+	if dueByState.LearningCount != 1 || dueByState.RelearningCount != 0 || dueByState.ReviewCount != 2 {
+		t.Fatalf("CountOwnDueSRSCardsByState = %+v, want {LearningCount:1 RelearningCount:0 ReviewCount:2}", dueByState)
+	}
+
+	// Verify ListOwnSRSEnrollments and GetOwnSRSEnrollment project owner_user_id, parent_collection_id, and member_role.
+	ownerEnrollments, err := wq.ListOwnSRSEnrollments(ctx, user1.ID)
+	if err != nil {
+		t.Fatalf("ListOwnSRSEnrollments(user1): %v", err)
+	}
+	if len(ownerEnrollments) != 2 {
+		t.Fatalf("ListOwnSRSEnrollments(user1) len = %d, want 2", len(ownerEnrollments))
+	}
+	if ownerEnrollments[0].OwnerUserID != user1.ID || ownerEnrollments[0].ParentCollectionID.Valid || ownerEnrollments[0].MemberRole != "" {
+		t.Fatalf("owner enrollment projection = %+v, want owner=%d parent=NULL member_role=\"\"", ownerEnrollments[0], user1.ID)
+	}
+	ownerEnr, err := wq.GetOwnSRSEnrollment(ctx, sqlcgen.GetOwnSRSEnrollmentParams{
+		UserID:           user1.ID,
+		RootCollectionID: rootColID,
+	})
+	if err != nil {
+		t.Fatalf("GetOwnSRSEnrollment(user1): %v", err)
+	}
+	if ownerEnr.OwnerUserID != user1.ID || ownerEnr.ParentCollectionID.Valid || ownerEnr.MemberRole != "" {
+		t.Fatalf("GetOwnSRSEnrollment(user1) = %+v, want owner=%d parent=NULL member_role=\"\"", ownerEnr, user1.ID)
+	}
+	if _, err := database.writer.ExecContext(ctx, `
+		INSERT INTO collection_members (collection_id, user_id, role, added_by_user_id, created_at, updated_at)
+		VALUES (?, ?, 'editor', ?, 1000, 1000)`, rootColID, user2.ID, user1.ID); err != nil {
+		t.Fatalf("insert collection_members(user2): %v", err)
+	}
+	if _, err := wq.UpsertOwnSRSEnrollment(ctx, sqlcgen.UpsertOwnSRSEnrollmentParams{
+		UserID:            user2.ID,
+		RootCollectionID:  rootColID,
+		Status:            "active",
+		Priority:          0,
+		OverrideCardTypes: 0,
+		CreatedAt:         1000,
+		UpdatedAt:         1000,
+	}); err != nil {
+		t.Fatalf("UpsertOwnSRSEnrollment(user2): %v", err)
+	}
+	memberEnrollments, err := wq.ListOwnSRSEnrollments(ctx, user2.ID)
+	if err != nil {
+		t.Fatalf("ListOwnSRSEnrollments(user2): %v", err)
+	}
+	if len(memberEnrollments) != 1 || memberEnrollments[0].OwnerUserID != user1.ID || memberEnrollments[0].ParentCollectionID.Valid || memberEnrollments[0].MemberRole != "editor" {
+		t.Fatalf("ListOwnSRSEnrollments(user2) = %+v, want 1 row with owner=%d parent=NULL member_role=editor", memberEnrollments, user1.ID)
+	}
+	memberEnr, err := wq.GetOwnSRSEnrollment(ctx, sqlcgen.GetOwnSRSEnrollmentParams{
+		UserID:           user2.ID,
+		RootCollectionID: rootColID,
+	})
+	if err != nil {
+		t.Fatalf("GetOwnSRSEnrollment(user2): %v", err)
+	}
+	if memberEnr.OwnerUserID != user1.ID || memberEnr.ParentCollectionID.Valid || memberEnr.MemberRole != "editor" {
+		t.Fatalf("GetOwnSRSEnrollment(user2) = %+v, want owner=%d parent=NULL member_role=editor", memberEnr, user1.ID)
+	}
+
 	// Review logs: 1 with attempt_key + 2 with NULL attempt_key (both allowed).
 	if _, err := wq.InsertOwnSRSReviewLog(ctx, sqlcgen.InsertOwnSRSReviewLogParams{
 		PublicID:           "srlog00000000001",
@@ -519,6 +587,150 @@ func TestSRSMigrationRoundTripAndConstraints(t *testing.T) {
 			ReviewedAt:     1501,
 		}); err == nil {
 			t.Fatal("expected UNIQUE failure for duplicate (user_id, srs_card_id, attempt_key)")
+		}
+	})
+
+	t.Run("invalid lesson session card last_attempt_key rejected", func(t *testing.T) {
+		badKeys := []string{
+			"",
+			"   ",
+			" padded",
+			"padded ",
+			strings.Repeat("a", 65),
+		}
+		for _, bad := range badKeys {
+			if _, err := database.writer.ExecContext(ctx, `
+				UPDATE srs_lesson_session_cards
+				SET last_attempt_key = ?
+				WHERE public_id = 'slcrd00000000001'`, bad); err == nil {
+				t.Fatalf("expected CHECK failure for srs_lesson_session_cards.last_attempt_key = %q", bad)
+			}
+		}
+	})
+
+	t.Run("CountOwnDueSRSCardsByState and BuryOwnSiblingSRSCards idempotency", func(t *testing.T) {
+		if rows, err := wq.UpsertOwnSRSCardOnGraduation(ctx, sqlcgen.UpsertOwnSRSCardOnGraduationParams{
+			PublicID:           "scardVocabMean01",
+			UserID:             user1.ID,
+			EntryID:            vocabEntry.ID,
+			CardType:           "vocab_meaning",
+			FacetKey:           "meaning",
+			FsrsState:          "review",
+			Stability:          1.5,
+			Difficulty:         4.5,
+			ElapsedDays:        0,
+			ScheduledDays:      1.5,
+			Reps:               1,
+			Lapses:             0,
+			Step:               0,
+			DueAt:              sql.NullInt64{Int64: 2050, Valid: true},
+			GraduatedAt:        sql.NullInt64{Int64: 1000, Valid: true},
+			OriginCollectionID: sql.NullInt64{Int64: rootColID, Valid: true},
+			OriginLocale:       "en",
+			LearnedTargetsJson: `{}`,
+			Now:                1000,
+		}); err != nil || rows != 1 {
+			t.Fatalf("UpsertOwnSRSCardOnGraduation(vocab_meaning) = (%d, %v), want (1, nil)", rows, err)
+		}
+		if rows, err := wq.UpsertOwnSRSCardOnGraduation(ctx, sqlcgen.UpsertOwnSRSCardOnGraduationParams{
+			PublicID:           "scardKanjiRlrn01",
+			UserID:             user1.ID,
+			EntryID:            kanjiEntry.ID,
+			CardType:           "kanji_reading",
+			FacetKey:           "reading:kun",
+			FsrsState:          "relearning",
+			Stability:          0.8,
+			Difficulty:         5.5,
+			ElapsedDays:        0,
+			ScheduledDays:      0,
+			Reps:               2,
+			Lapses:             1,
+			Step:               0,
+			DueAt:              sql.NullInt64{Int64: 1980, Valid: true},
+			GraduatedAt:        sql.NullInt64{Int64: 1000, Valid: true},
+			OriginCollectionID: sql.NullInt64{Int64: rootColID, Valid: true},
+			OriginLocale:       "en",
+			LearnedTargetsJson: `{}`,
+			Now:                1000,
+		}); err != nil || rows != 1 {
+			t.Fatalf("UpsertOwnSRSCardOnGraduation(kanji_reading relearning) = (%d, %v), want (1, nil)", rows, err)
+		}
+		vocabReadCard, err := wq.GetOwnSRSCardByPublicID(ctx, sqlcgen.GetOwnSRSCardByPublicIDParams{
+			UserID:   user1.ID,
+			PublicID: "scardGradVocab01",
+		})
+		if err != nil {
+			t.Fatalf("GetOwnSRSCardByPublicID(scardGradVocab01): %v", err)
+		}
+
+		counts, err := wq.CountOwnDueSRSCardsByState(ctx, sqlcgen.CountOwnDueSRSCardsByStateParams{
+			UserID: user1.ID,
+			Now:    2100,
+		})
+		if err != nil {
+			t.Fatalf("CountOwnDueSRSCardsByState: %v", err)
+		}
+		if counts.LearningCount != 1 || counts.RelearningCount != 1 || counts.ReviewCount != 3 {
+			t.Fatalf("CountOwnDueSRSCardsByState(before bury) = %+v, want {1, 1, 3}", counts)
+		}
+
+		buried, err := wq.BuryOwnSiblingSRSCards(ctx, sqlcgen.BuryOwnSiblingSRSCardsParams{
+			BuriedUntil:   sql.NullInt64{Int64: 5000, Valid: true},
+			UpdatedAt:     2100,
+			UserID:        user1.ID,
+			EntryID:       vocabEntry.ID,
+			ExcludeCardID: vocabReadCard.ID,
+			DueBefore:     2100,
+		})
+		if err != nil || buried != 1 {
+			t.Fatalf("BuryOwnSiblingSRSCards(first) = (%d, %v), want (1, nil)", buried, err)
+		}
+
+		buriedRepeat, err := wq.BuryOwnSiblingSRSCards(ctx, sqlcgen.BuryOwnSiblingSRSCardsParams{
+			BuriedUntil:   sql.NullInt64{Int64: 5000, Valid: true},
+			UpdatedAt:     2101,
+			UserID:        user1.ID,
+			EntryID:       vocabEntry.ID,
+			ExcludeCardID: vocabReadCard.ID,
+			DueBefore:     2100,
+		})
+		if err != nil || buriedRepeat != 0 {
+			t.Fatalf("BuryOwnSiblingSRSCards(repeat same buried_until) = (%d, %v), want (0, nil)", buriedRepeat, err)
+		}
+
+		buriedEarlier, err := wq.BuryOwnSiblingSRSCards(ctx, sqlcgen.BuryOwnSiblingSRSCardsParams{
+			BuriedUntil:   sql.NullInt64{Int64: 4000, Valid: true},
+			UpdatedAt:     2102,
+			UserID:        user1.ID,
+			EntryID:       vocabEntry.ID,
+			ExcludeCardID: vocabReadCard.ID,
+			DueBefore:     2100,
+		})
+		if err != nil || buriedEarlier != 0 {
+			t.Fatalf("BuryOwnSiblingSRSCards(earlier buried_until) = (%d, %v), want (0, nil)", buriedEarlier, err)
+		}
+
+		countsAfterBury, err := wq.CountOwnDueSRSCardsByState(ctx, sqlcgen.CountOwnDueSRSCardsByStateParams{
+			UserID: user1.ID,
+			Now:    2100,
+		})
+		if err != nil {
+			t.Fatalf("CountOwnDueSRSCardsByState(after bury): %v", err)
+		}
+		if countsAfterBury.LearningCount != 1 || countsAfterBury.RelearningCount != 1 || countsAfterBury.ReviewCount != 2 {
+			t.Fatalf("CountOwnDueSRSCardsByState(after bury) = %+v, want {1, 1, 2}", countsAfterBury)
+		}
+
+		buriedLater, err := wq.BuryOwnSiblingSRSCards(ctx, sqlcgen.BuryOwnSiblingSRSCardsParams{
+			BuriedUntil:   sql.NullInt64{Int64: 6000, Valid: true},
+			UpdatedAt:     2103,
+			UserID:        user1.ID,
+			EntryID:       vocabEntry.ID,
+			ExcludeCardID: vocabReadCard.ID,
+			DueBefore:     2100,
+		})
+		if err != nil || buriedLater != 1 {
+			t.Fatalf("BuryOwnSiblingSRSCards(later buried_until) = (%d, %v), want (1, nil)", buriedLater, err)
 		}
 	})
 

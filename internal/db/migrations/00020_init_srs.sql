@@ -320,7 +320,10 @@ CREATE TABLE IF NOT EXISTS srs_lesson_session_cards (
     wrong_count INTEGER NOT NULL DEFAULT 0 CHECK (wrong_count >= 0),
     last_outcome TEXT CHECK (last_outcome IS NULL OR last_outcome IN ('correct', 'incorrect', 'dont_know')),
     last_overridden INTEGER NOT NULL DEFAULT 0 CHECK (last_overridden IN (0, 1)),
-    last_attempt_key TEXT,
+    last_attempt_key TEXT CHECK (
+        last_attempt_key IS NULL
+        OR (length(trim(last_attempt_key)) BETWEEN 1 AND 64 AND last_attempt_key = trim(last_attempt_key))
+    ),
     last_answered_at INTEGER,
     cleared_at INTEGER,
     CHECK (wrong_count <= attempt_count),

@@ -124,6 +124,9 @@ SELECT
     c.title AS root_collection_title,
     c.primary_locale AS root_collection_primary_locale,
     c.visibility AS root_collection_visibility,
+    c.owner_user_id,
+    c.parent_collection_id,
+    CAST(COALESCE(cm.role, '') AS TEXT) AS member_role,
     e.status,
     e.priority,
     e.override_card_types,
@@ -133,6 +136,7 @@ SELECT
     e.updated_at
 FROM srs_deck_enrollments e
 JOIN collections c ON c.id = e.root_collection_id
+LEFT JOIN collection_members cm ON cm.collection_id = c.id AND cm.user_id = e.user_id
 WHERE e.user_id = sqlc.arg('user_id')
 ORDER BY e.priority ASC, e.created_at ASC, e.root_collection_id ASC;
 
@@ -144,6 +148,9 @@ SELECT
     c.title AS root_collection_title,
     c.primary_locale AS root_collection_primary_locale,
     c.visibility AS root_collection_visibility,
+    c.owner_user_id,
+    c.parent_collection_id,
+    CAST(COALESCE(cm.role, '') AS TEXT) AS member_role,
     e.status,
     e.priority,
     e.override_card_types,
@@ -153,6 +160,7 @@ SELECT
     e.updated_at
 FROM srs_deck_enrollments e
 JOIN collections c ON c.id = e.root_collection_id
+LEFT JOIN collection_members cm ON cm.collection_id = c.id AND cm.user_id = e.user_id
 WHERE e.user_id = sqlc.arg('user_id')
   AND e.root_collection_id = sqlc.arg('root_collection_id');
 
@@ -456,6 +464,18 @@ ORDER BY
 
 -- name: CountOwnDueSRSCards :one
 SELECT CAST(COUNT(*) AS INTEGER) AS count
+FROM srs_cards
+WHERE user_id = sqlc.arg('user_id')
+  AND status = 'active'
+  AND graduated_at IS NOT NULL
+  AND due_at <= CAST(sqlc.arg('now') AS INTEGER)
+  AND (buried_until IS NULL OR buried_until <= CAST(sqlc.arg('now') AS INTEGER));
+
+-- name: CountOwnDueSRSCardsByState :one
+SELECT
+    CAST(COALESCE(SUM(CASE WHEN fsrs_state = 'learning' THEN 1 ELSE 0 END), 0) AS INTEGER) AS learning_count,
+    CAST(COALESCE(SUM(CASE WHEN fsrs_state = 'relearning' THEN 1 ELSE 0 END), 0) AS INTEGER) AS relearning_count,
+    CAST(COALESCE(SUM(CASE WHEN fsrs_state = 'review' THEN 1 ELSE 0 END), 0) AS INTEGER) AS review_count
 FROM srs_cards
 WHERE user_id = sqlc.arg('user_id')
   AND status = 'active'
@@ -893,7 +913,8 @@ WHERE user_id = sqlc.arg('user_id')
   AND fsrs_state = 'review'
   AND entry_id = sqlc.arg('entry_id')
   AND id != sqlc.arg('exclude_card_id')
-  AND due_at <= CAST(sqlc.arg('due_before') AS INTEGER);
+  AND due_at <= CAST(sqlc.arg('due_before') AS INTEGER)
+  AND (buried_until IS NULL OR buried_until < CAST(sqlc.arg('buried_until') AS INTEGER));
 
 -- name: SuspendOwnUniqueSRSCardsByEntryIDs :execrows
 UPDATE srs_cards

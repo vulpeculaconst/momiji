@@ -113,9 +113,9 @@ type ListSRSEnrollmentsResponseDTO struct {
 // UpsertSRSEnrollmentRequestDTO performs an idempotent full-replace PUT of a deck enrollment.
 type UpsertSRSEnrollmentRequestDTO struct {
 	Status              string   `json:"status,omitempty" enum:"active,paused" doc:"Enrollment status (defaults to active)."`
-	Priority            *int     `json:"priority,omitempty" minimum:"0" doc:"Non-negative priority (defaults to existing or appended)."`
-	OverrideCardTypes   bool     `json:"overrideCardTypes,omitempty" doc:"Enable per-deck card type overrides."`
-	EnabledCardTypes    []string `json:"enabledCardTypes,omitempty" nullable:"false" minItems:"1" maxItems:"6" uniqueItems:"true" enum:"radical_naming,kanji_meaning,kanji_reading,kanji_writing,vocab_meaning,vocab_reading" doc:"Required non-empty unique card types when overrideCardTypes is true."`
+	Priority            *int     `json:"priority,omitempty" minimum:"0" maximum:"1000000" doc:"Non-negative priority (0..1000000). When omitted, preserves the existing priority on PUT or appends for a new enrollment."`
+	OverrideCardTypes   bool     `json:"overrideCardTypes,omitempty" doc:"Enable per-deck card type overrides. Must be true when enabledCardTypes is non-empty."`
+	EnabledCardTypes    []string `json:"enabledCardTypes,omitempty" nullable:"false" minItems:"1" maxItems:"6" uniqueItems:"true" enum:"radical_naming,kanji_meaning,kanji_reading,kanji_writing,vocab_meaning,vocab_reading" doc:"Required non-empty unique card types when overrideCardTypes is true; rejected when overrideCardTypes is false."`
 	DailyNewFacetsLimit *int     `json:"dailyNewFacetsLimit,omitempty" nullable:"true" minimum:"0" maximum:"500" doc:"Optional daily new-facet cap (0..500), or null when uncapped."`
 	LocaleOverride      *string  `json:"localeOverride,omitempty" nullable:"true" maxLength:"16" doc:"Optional locale override (e.g. en, de), or null to clear."`
 }
@@ -126,9 +126,9 @@ type UpsertSRSEnrollmentRequestDTO struct {
 // are validated explicitly in Go.
 type PatchSRSEnrollmentRequestDTO struct {
 	Status              server.PatchValue[string] `json:"status,omitzero" doc:"Enrollment status (active or paused)."`
-	Priority            server.PatchValue[int]    `json:"priority,omitzero" doc:"Non-negative global lesson priority."`
+	Priority            server.PatchValue[int]    `json:"priority,omitzero" doc:"Non-negative global lesson priority (0..1000000)."`
 	OverrideCardTypes   server.PatchValue[bool]   `json:"overrideCardTypes,omitzero" doc:"Whether to override user default card types."`
-	EnabledCardTypes    server.Optional[[]string] `json:"enabledCardTypes,omitzero" doc:"Non-empty unique per-deck card type override list."`
+	EnabledCardTypes    server.Optional[[]string] `json:"enabledCardTypes,omitzero" doc:"Non-empty unique per-deck card type override list, or null to clear the override (sets overrideCardTypes to false)."`
 	DailyNewFacetsLimit server.Optional[int]      `json:"dailyNewFacetsLimit,omitzero" doc:"Daily new-facet cap (0..500), or null to clear."`
 	LocaleOverride      server.Optional[string]   `json:"localeOverride,omitzero" doc:"Locale override (max 16 chars), or null to clear."`
 }
@@ -986,7 +986,10 @@ type GradeSRSReviewRequestDTO struct {
 	ExpectedVersion    *int   `json:"expectedVersion,omitempty" minimum:"1" doc:"Optional optimistic-concurrency card version guard."`
 }
 
-// GradeSRSReviewResponseDTO returns the updated FSRS-6 state after grading a review card.
+// GradeSRSReviewResponseDTO returns the FSRS-6 receipt after grading a review card.
+// When replayed is true, fsrsState, stability, difficulty, elapsedDays, scheduledDays,
+// step, lastReviewAt, and dueAt reflect the historical logged review receipt while reps,
+// lapses, and version reflect the current card snapshot.
 type GradeSRSReviewResponseDTO struct {
 	CardID             string     `json:"cardId" doc:"Opaque SRS card public ID."`
 	ReviewLogID        string     `json:"reviewLogId" doc:"Opaque review log public ID."`
@@ -1332,7 +1335,12 @@ func parseUpdateSettingsRequest(dto UpdateSRSSettingsRequestDTO) (UpdateSettings
 func parseUpsertEnrollmentRequest(dto UpsertSRSEnrollmentRequestDTO) (UpsertEnrollmentInput, []ValidationIssue) {
 	var issues []ValidationIssue
 	var cts []studycard.CardType
-	if dto.OverrideCardTypes || len(dto.EnabledCardTypes) > 0 {
+	if !dto.OverrideCardTypes && len(dto.EnabledCardTypes) > 0 {
+		issues = append(issues, ValidationIssue{
+			Field: "enabledCardTypes",
+			Code:  "srs.enrollment.override_required",
+		})
+	} else if dto.OverrideCardTypes {
 		var ctIssues []ValidationIssue
 		cts, ctIssues = parseStrictCardTypes(dto.EnabledCardTypes, "enabledCardTypes")
 		issues = append(issues, ctIssues...)

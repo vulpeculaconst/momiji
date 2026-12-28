@@ -198,3 +198,14 @@ func TestDecodeCardPayloadRejectsUnsupportedVersionAndType(t *testing.T) {
 		t.Fatalf("encode type error = %v, want ErrUnsupportedCardType", err)
 	}
 }
+
+func TestDecodeCardPayloadRejectsUnknownFieldsAndTrailingJSON(t *testing.T) {
+	unknown := []byte(`{"character":"日","activeLocale":"en","resolvedMeaningLocale":"en","meanings":[],"meaningMnemonic":null,"meaningMnemonicLocale":"en","meaningMnemonicSource":"base","components":[],"strokeCount":4,"unexpected":true}`)
+	if _, err := DecodeCardPayload(CardKanjiMeaning, PayloadVersionV1, unknown); !errors.Is(err, ErrIncompatibleCardPayload) {
+		t.Fatalf("unknown field error = %v, want ErrIncompatibleCardPayload", err)
+	}
+	trailing := []byte(`{"character":"日","activeLocale":"en","resolvedMeaningLocale":"en","meanings":[],"meaningMnemonic":null,"meaningMnemonicLocale":"en","meaningMnemonicSource":"base","components":[],"strokeCount":4}{"extra":1}`)
+	if _, err := DecodeCardPayload(CardKanjiMeaning, PayloadVersionV1, trailing); !errors.Is(err, ErrIncompatibleCardPayload) {
+		t.Fatalf("trailing JSON error = %v, want ErrIncompatibleCardPayload", err)
+	}
+}

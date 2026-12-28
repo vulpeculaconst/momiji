@@ -357,11 +357,13 @@
       "enrollment": {
         "invalid_locale": "Unsupported deck language.",
         "invalid_status": "Enrollment status must be active or paused.",
-        "out_of_range": "Value is outside the allowed range."
+        "out_of_range": "Value is outside the allowed range.",
+        "override_required": "Card type override must be enabled to specify custom card types."
       },
       "lesson": {
         "attempt_key_too_long": "Attempt key must be {{max}} characters or fewer.",
         "intro_index_out_of_range": "Lesson introduction index is out of range.",
+        "invalid_attempt_key": "Invalid attempt key.",
         "invalid_entry_id": "Invalid lexicon entry identifier.",
         "invalid_locale": "Unsupported display language.",
         "invalid_outcome": "Invalid lesson outcome.",

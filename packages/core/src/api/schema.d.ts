@@ -4545,7 +4545,7 @@ export interface components {
              * @description Daily new-facet cap (0..500), or null to clear.
              */
             dailyNewFacetsLimit?: number | null;
-            /** @description Non-empty unique per-deck card type override list. */
+            /** @description Non-empty unique per-deck card type override list, or null to clear the override (sets overrideCardTypes to false). */
             enabledCardTypes?: string[] | null;
             /** @description Locale override (max 16 chars), or null to clear. */
             localeOverride?: string | null;
@@ -4553,7 +4553,7 @@ export interface components {
             overrideCardTypes?: boolean;
             /**
              * Format: int64
-             * @description Non-negative global lesson priority.
+             * @description Non-negative global lesson priority (0..1000000).
              */
             priority?: number;
             /** @description Enrollment status (active or paused). */
@@ -7279,15 +7279,15 @@ export interface components {
              * @description Optional daily new-facet cap (0..500), or null when uncapped.
              */
             dailyNewFacetsLimit?: number | null;
-            /** @description Required non-empty unique card types when overrideCardTypes is true. */
+            /** @description Required non-empty unique card types when overrideCardTypes is true; rejected when overrideCardTypes is false. */
             enabledCardTypes?: ("radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading")[];
             /** @description Optional locale override (e.g. en, de), or null to clear. */
             localeOverride?: string | null;
-            /** @description Enable per-deck card type overrides. */
+            /** @description Enable per-deck card type overrides. Must be true when enabledCardTypes is non-empty. */
             overrideCardTypes?: boolean;
             /**
              * Format: int64
-             * @description Non-negative priority (defaults to existing or appended).
+             * @description Non-negative priority (0..1000000). When omitted, preserves the existing priority on PUT or appends for a new enrollment.
              */
             priority?: number;
             /**

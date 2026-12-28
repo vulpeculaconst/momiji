@@ -345,6 +345,24 @@ func TestHandlerSRSFullLifecycle(t *testing.T) {
 		t.Fatalf("PATCH enabledCardTypes:null did not clear override cleanly: %+v", clearedEnr)
 	}
 
+	// Re-apply override then verify standalone PATCH {"enabledCardTypes":null} clears it.
+	if rec := doJSONReq(t, srv, http.MethodPatch, "/api/v1/srs/enrollments/col_httpsrsa001",
+		`{"overrideCardTypes":true,"enabledCardTypes":["kanji_meaning"]}`, "alice-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("PATCH re-enable override for standalone null test = %d %s", rec.Code, rec.Body.String())
+	}
+	standaloneClearRec := doJSONReq(t, srv, http.MethodPatch, "/api/v1/srs/enrollments/col_httpsrsa001",
+		`{"enabledCardTypes":null}`, "alice-tok", "")
+	if standaloneClearRec.Code != http.StatusOK {
+		t.Fatalf("PATCH standalone enabledCardTypes:null = %d %s, want 200", standaloneClearRec.Code, standaloneClearRec.Body.String())
+	}
+	var standaloneCleared SRSEnrollmentDTO
+	if err := json.Unmarshal(standaloneClearRec.Body.Bytes(), &standaloneCleared); err != nil {
+		t.Fatalf("unmarshal standalone cleared enrollment: %v", err)
+	}
+	if standaloneCleared.OverrideCardTypes || len(standaloneCleared.EnabledCardTypes) != 0 || len(standaloneCleared.EffectiveCardTypes) != 6 {
+		t.Fatalf("standalone PATCH enabledCardTypes:null did not clear override: %+v", standaloneCleared)
+	}
+
 	// Re-apply override then clear using explicit overrideCardTypes:false + enabledCardTypes:null.
 	if rec := doJSONReq(t, srv, http.MethodPatch, "/api/v1/srs/enrollments/col_httpsrsa001",
 		`{"overrideCardTypes":true,"enabledCardTypes":["kanji_meaning"]}`, "alice-tok", ""); rec.Code != http.StatusOK {
@@ -771,10 +789,18 @@ func TestHandlerSRSFullLifecycle(t *testing.T) {
 		t.Fatalf("unique card status = %q, want suspended", radCard.Status)
 	}
 
-	// Verify structured logs carry request_id and leak zero PII/answers.
+	// Verify structured logs carry request_id, opaque user_id (PublicID, never numeric PK), and leak zero PII/answers.
 	logs := logBuf.String()
 	if !strings.Contains(logs, `"request_id"`) {
 		t.Fatalf("expected request_id in structured logs:\n%s", logs)
+	}
+	wantUserAttr := fmt.Sprintf(`"user_id":%q`, f.alice.PublicID)
+	if !strings.Contains(logs, wantUserAttr) {
+		t.Fatalf("expected opaque %s in structured logs:\n%s", wantUserAttr, logs)
+	}
+	numericUserAttr := fmt.Sprintf(`"user_id":%d`, f.alice.UserID.Int64())
+	if strings.Contains(logs, numericUserAttr) {
+		t.Fatalf("structured logs leaked numeric DB PK %s:\n%s", numericUserAttr, logs)
 	}
 	for _, forbidden := range []string{`"alice"`, `"mountain"`, `"やま"`, `"attemptKey"`, `"l-miss-1"`, `"g-1"`} {
 		if strings.Contains(logs, forbidden) {
@@ -886,6 +912,7 @@ func TestHandlerSRSSecurityAndErrorMatrix(t *testing.T) {
 		{http.MethodPut, "/api/v1/srs/enrollments/col_secpriv0001", `{"status":"active"}`},
 		{http.MethodPatch, "/api/v1/srs/enrollments/col_secpriv0001", `{"status":"paused"}`},
 		{http.MethodDelete, "/api/v1/srs/enrollments/col_secpriv0001", ""},
+		{http.MethodGet, "/api/v1/srs/lessons/sessions?collectionId=col_secpriv0001", ""},
 		{http.MethodGet, "/api/v1/srs/lessons/sessions/" + aliceSess.ID, ""},
 		{http.MethodPost, "/api/v1/srs/reviews/" + aliceCard.PublicID + "/grade", `{"rating":"good","modality":"typed"}`},
 		{http.MethodPatch, "/api/v1/srs/cards/" + aliceCard.PublicID, `{"action":"suspend"}`},
@@ -894,6 +921,18 @@ func TestHandlerSRSSecurityAndErrorMatrix(t *testing.T) {
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("bob %s %s = %d %s, want 404", tc.method, tc.path, rec.Code, rec.Body.String())
 		}
+	}
+
+	// 403 DELETE /enrollments/<revoked>?suspendUnique=true (never probes revoked deck membership).
+	sharedRevCol := f.seedRootCollection(t, f.alice, "col_secrev00001", "Alice Shared Then Revoked", "private", "en", []string{"en"})
+	f.addItem(t, sharedRevCol, k1ID, 0, f.alice)
+	f.addMember(t, sharedRevCol, f.bob, "viewer")
+	if rec := doJSONReq(t, srv, http.MethodPut, "/api/v1/srs/enrollments/col_secrev00001", `{"status":"active"}`, "bob-tok", ""); rec.Code != http.StatusOK {
+		t.Fatalf("bob enroll shared deck = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	f.removeMember(t, sharedRevCol, f.bob)
+	if rec := doJSONReq(t, srv, http.MethodDelete, "/api/v1/srs/enrollments/col_secrev00001?suspendUnique=true", "", "bob-tok", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("bob DELETE revoked?suspendUnique=true = %d %s, want 403", rec.Code, rec.Body.String())
 	}
 
 	// 415 unsupported media type.
@@ -920,6 +959,8 @@ func TestHandlerSRSSecurityAndErrorMatrix(t *testing.T) {
 		{"fsrsWeights out of bounds", http.MethodPatch, "/api/v1/me/settings/srs", `{"fsrsWeights":[-1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}`},
 		{"timezone Local rejected", http.MethodPatch, "/api/v1/me/settings/srs", `{"timezone":"Local"}`},
 		{"overrideCardTypes true with null enabledCardTypes", http.MethodPatch, "/api/v1/srs/enrollments/col_secpriv0001", `{"overrideCardTypes":true,"enabledCardTypes":null}`},
+		{"overrideCardTypes false with enabledCardTypes", http.MethodPut, "/api/v1/srs/enrollments/col_secpriv0001", `{"overrideCardTypes":false,"enabledCardTypes":["kanji_meaning"]}`},
+		{"enrollment priority above cap", http.MethodPut, "/api/v1/srs/enrollments/col_secpriv0001", `{"priority":1000001}`},
 		{"mutually exclusive facetBudget and entryIds", http.MethodPost, "/api/v1/srs/lessons/sessions", `{"facetBudget":10,"entryIds":["rad_sec00000001"]}`},
 		{"bad cursor", http.MethodGet, "/api/v1/srs/cards?cursor=not-a-valid-cursor!", ""},
 	} {

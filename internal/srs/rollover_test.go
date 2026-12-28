@@ -139,4 +139,81 @@ func TestRolloverEuropeBerlinDSTSpringForwardAndFallBack(t *testing.T) {
 	if dur := fallNextDay.Sub(fallBoundary); dur != 24*time.Hour {
 		t.Fatalf("post fall-back day length = %v, want 24h", dur)
 	}
+
+	// Second fall-back hour (2026-10-25 02:30 CET = 01:30 UTC): CurrentRolloverStart is 01:00 UTC.
+	secondFallHour := time.Date(2026, 10, 25, 1, 30, 0, 0, time.UTC)
+	if got := CurrentRolloverStart(secondFallHour, 2, berlin); !got.Equal(wantFallBoundary) {
+		t.Fatalf("second fall-back hour start = %v, want %v", got, wantFallBoundary)
+	}
+	if got := NextRolloverBoundary(secondFallHour, 2, berlin); !got.Equal(wantFallNextDay) {
+		t.Fatalf("second fall-back hour next = %v, want %v", got, wantFallNextDay)
+	}
+}
+
+func TestRolloverMidnightAndSubHourDSTSpringForward(t *testing.T) {
+	t.Run("America/Havana midnight spring-forward", func(t *testing.T) {
+		havana, err := ValidateTimezone("America/Havana")
+		if err != nil {
+			t.Fatalf("ValidateTimezone(America/Havana): %v", err)
+		}
+		// 2026-03-08 00:00 CST (-05:00) jumps to 01:00 CDT (-04:00) = 05:00 UTC.
+		before := time.Date(2026, 3, 8, 4, 30, 0, 0, time.UTC) // 2026-03-07 23:30 CST
+		wantPrev := time.Date(2026, 3, 7, 5, 0, 0, 0, time.UTC)
+		wantNext := time.Date(2026, 3, 8, 5, 0, 0, 0, time.UTC)
+		if got := CurrentRolloverStart(before, 0, havana); !got.Equal(wantPrev) {
+			t.Fatalf("Havana start = %v, want %v", got, wantPrev)
+		}
+		if got := NextRolloverBoundary(before, 0, havana); !got.Equal(wantNext) {
+			t.Fatalf("Havana next = %v, want %v", got, wantNext)
+		}
+		if got := CurrentRolloverStart(wantNext, 0, havana); !got.Equal(wantNext) {
+			t.Fatalf("Havana at exact spring boundary = %v, want %v", got, wantNext)
+		}
+		if dur := NextRolloverBoundary(wantNext, 0, havana).Sub(wantNext); dur != 23*time.Hour {
+			t.Fatalf("Havana spring-forward day length = %v, want 23h", dur)
+		}
+	})
+
+	t.Run("America/Santiago midnight spring-forward", func(t *testing.T) {
+		santiago, err := ValidateTimezone("America/Santiago")
+		if err != nil {
+			t.Fatalf("ValidateTimezone(America/Santiago): %v", err)
+		}
+		// 2026-09-06 00:00 CLT (-04:00) jumps to 01:00 CLST (-03:00) = 04:00 UTC.
+		before := time.Date(2026, 9, 6, 3, 30, 0, 0, time.UTC) // 2026-09-05 23:30 CLT
+		wantPrev := time.Date(2026, 9, 5, 4, 0, 0, 0, time.UTC)
+		wantNext := time.Date(2026, 9, 6, 4, 0, 0, 0, time.UTC)
+		if got := CurrentRolloverStart(before, 0, santiago); !got.Equal(wantPrev) {
+			t.Fatalf("Santiago start = %v, want %v", got, wantPrev)
+		}
+		if got := NextRolloverBoundary(before, 0, santiago); !got.Equal(wantNext) {
+			t.Fatalf("Santiago next = %v, want %v", got, wantNext)
+		}
+		if got := CurrentRolloverStart(wantNext, 0, santiago); !got.Equal(wantNext) {
+			t.Fatalf("Santiago at exact spring boundary = %v, want %v", got, wantNext)
+		}
+		if dur := NextRolloverBoundary(wantNext, 0, santiago).Sub(wantNext); dur != 23*time.Hour {
+			t.Fatalf("Santiago spring-forward day length = %v, want 23h", dur)
+		}
+	})
+
+	t.Run("Australia/Lord_Howe 30-minute spring-forward", func(t *testing.T) {
+		lordHowe, err := ValidateTimezone("Australia/Lord_Howe")
+		if err != nil {
+			t.Fatalf("ValidateTimezone(Australia/Lord_Howe): %v", err)
+		}
+		// 2026-10-04 02:00 LHST (+10:30) jumps to 02:30 LHDT (+11:00) = 2026-10-03 15:30 UTC.
+		before := time.Date(2026, 10, 3, 15, 0, 0, 0, time.UTC) // 2026-10-04 01:30 LHST
+		wantNext := time.Date(2026, 10, 3, 15, 30, 0, 0, time.UTC)
+		gotNext := NextRolloverBoundary(before, 2, lordHowe)
+		if !gotNext.Equal(wantNext) {
+			t.Fatalf("Lord Howe next = %v (%s), want %v (02:30+11:00)", gotNext, gotNext.In(lordHowe), wantNext)
+		}
+		if got := CurrentRolloverStart(wantNext, 2, lordHowe); !got.Equal(wantNext) {
+			t.Fatalf("Lord Howe at exact 02:30 boundary = %v, want %v", got, wantNext)
+		}
+		if dur := NextRolloverBoundary(wantNext, 2, lordHowe).Sub(wantNext); dur != 23*time.Hour+30*time.Minute {
+			t.Fatalf("Lord Howe spring-forward day length = %v, want 23h30m", dur)
+		}
+	})
 }

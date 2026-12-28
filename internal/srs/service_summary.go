@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"time"
 
@@ -62,33 +61,44 @@ func (s *Service) GetDeckSummary(ctx context.Context, actor authz.Principal, col
 			dailyLimit       *int
 			localeOverride   string
 		)
-		if !colRow.ParentCollectionID.Valid {
-			enr, err := q.GetOwnSRSEnrollment(ctx, sqlcgen.GetOwnSRSEnrollmentParams{
-				UserID:           userID,
-				RootCollectionID: colRow.ID,
-			})
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("srs: get enrollment: %w", err)
+		enrollmentRootID := colRow.ID
+		if colRow.ParentCollectionID.Valid {
+			ancestors, err := q.ListCollectionAncestors(ctx, colCtx.TargetID)
+			if err != nil {
+				return fmt.Errorf("srs: list collection ancestors: %w", err)
 			}
-			if err == nil {
+			if len(ancestors) == 0 {
+				return authz.ErrNotFound
+			}
+			enrollmentRootID = ancestors[len(ancestors)-1].ID
+		}
+		enr, err := q.GetOwnSRSEnrollment(ctx, sqlcgen.GetOwnSRSEnrollmentParams{
+			UserID:           userID,
+			RootCollectionID: enrollmentRootID,
+		})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("srs: get enrollment: %w", err)
+		}
+		if err == nil {
+			overrideTypes = enr.OverrideCardTypes != 0
+			localeOverride = enr.LocaleOverride.String
+			if overrideTypes {
+				rawTypes, err := q.ListOwnSRSEnrollmentCardTypes(ctx, sqlcgen.ListOwnSRSEnrollmentCardTypesParams{
+					UserID:           userID,
+					RootCollectionID: enrollmentRootID,
+				})
+				if err != nil {
+					return fmt.Errorf("srs: list enrollment card types: %w", err)
+				}
+				for _, raw := range rawTypes {
+					enrollmentTypes = append(enrollmentTypes, studycard.CardType(raw))
+				}
+			}
+			if !colRow.ParentCollectionID.Valid {
 				enrolled = true
 				st := EnrollmentStatus(enr.Status)
 				enrollmentStatus = &st
-				overrideTypes = enr.OverrideCardTypes != 0
 				dailyLimit = studycard.NullInt64ToPtr(enr.DailyNewFacetsLimit)
-				localeOverride = enr.LocaleOverride.String
-				if overrideTypes {
-					rawTypes, err := q.ListOwnSRSEnrollmentCardTypes(ctx, sqlcgen.ListOwnSRSEnrollmentCardTypesParams{
-						UserID:           userID,
-						RootCollectionID: colRow.ID,
-					})
-					if err != nil {
-						return fmt.Errorf("srs: list enrollment card types: %w", err)
-					}
-					for _, raw := range rawTypes {
-						enrollmentTypes = append(enrollmentTypes, studycard.CardType(raw))
-					}
-				}
 			}
 		}
 
@@ -173,12 +183,12 @@ func (s *Service) GetSummary(ctx context.Context, actor authz.Principal) (Global
 			return fmt.Errorf("srs: count card status totals: %w", err)
 		}
 
-		dueTotal, err := q.CountOwnDueSRSCards(ctx, sqlcgen.CountOwnDueSRSCardsParams{
+		dueCounts, err := q.CountOwnDueSRSCardsByState(ctx, sqlcgen.CountOwnDueSRSCardsByStateParams{
 			UserID: userID,
 			Now:    nowUnix,
 		})
 		if err != nil {
-			return fmt.Errorf("srs: count due cards: %w", err)
+			return fmt.Errorf("srs: count due cards by state: %w", err)
 		}
 		buriedDue, err := q.CountOwnBuriedDueSRSCards(ctx, sqlcgen.CountOwnBuriedDueSRSCardsParams{
 			UserID: userID,
@@ -188,27 +198,10 @@ func (s *Service) GetSummary(ctx context.Context, actor authz.Principal) (Global
 			return fmt.Errorf("srs: count buried due cards: %w", err)
 		}
 
-		var dueLearning, dueRelearning, dueReview int
-		if dueTotal > 0 {
-			dueRows, err := q.ListOwnDueSRSCards(ctx, sqlcgen.ListOwnDueSRSCardsParams{
-				UserID: userID,
-				Now:    nowUnix,
-				Limit:  math.MaxInt32,
-			})
-			if err != nil {
-				return fmt.Errorf("srs: list due cards for breakdown: %w", err)
-			}
-			for _, row := range dueRows {
-				switch fsrs.State(row.FsrsState) {
-				case fsrs.StateLearning:
-					dueLearning++
-				case fsrs.StateRelearning:
-					dueRelearning++
-				case fsrs.StateReview:
-					dueReview++
-				}
-			}
-		}
+		dueLearning := int(dueCounts.LearningCount)
+		dueRelearning := int(dueCounts.RelearningCount)
+		dueReview := int(dueCounts.ReviewCount)
+		dueTotal := dueLearning + dueRelearning + dueReview
 
 		nextDueNull, err := q.GetOwnNextDueSRSCardAt(ctx, sqlcgen.GetOwnNextDueSRSCardAtParams{
 			UserID: userID,
@@ -282,7 +275,7 @@ func (s *Service) GetSummary(ctx context.Context, actor authz.Principal) (Global
 			allEntryIDSet := make(map[int64]struct{})
 
 			for _, enr := range enrollments {
-				accessible, meta, err := checkRootCollectionAccess(ctx, q, actor, enr.RootCollectionID)
+				accessible, meta, err := checkProjectedRootCollectionAccess(ctx, q, actor, projectedFromListEnrollment(enr))
 				if err != nil {
 					return err
 				}
@@ -398,7 +391,7 @@ func (s *Service) GetSummary(ctx context.Context, actor authz.Principal) (Global
 
 		out = GlobalSummary{
 			AvailableLessonsCount:    availableLessonsCount,
-			DueReviewsCount:          int(dueTotal),
+			DueReviewsCount:          dueTotal,
 			BuriedDueCount:           int(buriedDue),
 			DueLearningCount:         dueLearning,
 			DueRelearningCount:       dueRelearning,

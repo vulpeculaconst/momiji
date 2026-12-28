@@ -49,6 +49,7 @@ const (
 	MaxTimezoneLength                = 64
 	MaxLocaleOverrideLength          = 16
 	MaxSubtreeCollections            = 500
+	MaxEnrollmentPriority            = 1_000_000
 	sqlBatchChunkSize                = studycard.SQLBatchChunkSize
 )
 

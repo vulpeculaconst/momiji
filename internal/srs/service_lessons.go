@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -306,7 +307,6 @@ func (s *Service) TriageLessons(
 	}
 
 	s.log(ctx, slog.LevelInfo, "srs lessons triaged",
-		slog.Int64("user_id", userID),
 		slog.String("action", string(input.Action)),
 		slog.Bool("include_graduated", input.IncludeGraduated),
 		slog.Int("updated_count", result.UpdatedCount),
@@ -649,6 +649,10 @@ func (s *Service) CreateLessonSession(
 	)
 
 	err = s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		// Re-verify collection visibility inside WriteTx to close the ReadTx -> WriteTx TOCTOU window.
+		if err := verifyCreateLessonCollectionsAccess(ctx, q, actor, sourceColID, built.entries); err != nil {
+			return err
+		}
 		sess, err := q.CreateOwnSRSLessonSession(ctx, sqlcgen.CreateOwnSRSLessonSessionParams{
 			PublicID:           sessionPub,
 			UserID:             userID,
@@ -734,7 +738,6 @@ func (s *Service) CreateLessonSession(
 	}
 
 	s.log(ctx, slog.LevelInfo, "srs lesson session created",
-		slog.Int64("user_id", userID),
 		slog.String("session_id", createdSess.PublicID),
 		slog.Int("entry_count", len(built.entries)),
 		slog.Int("card_count", len(plannedCards)),
@@ -789,54 +792,47 @@ func (s *Service) ListLessonSessions(
 		var sourceColFilter sql.NullInt64
 		if input.CollectionID != "" {
 			if !publicid.IsValid(input.CollectionID) {
-				return nil
+				return authz.ErrNotFound
 			}
 			colCtx, err := studycard.ResolveAccessibleCollection(ctx, q, actor, input.CollectionID)
 			if err != nil {
-				if errors.Is(err, authz.ErrNotFound) {
-					return nil
-				}
 				return err
 			}
 			sourceColFilter = sql.NullInt64{Int64: colCtx.TargetID, Valid: true}
 		}
 
+		// Sessions per user are tightly bounded (active <= 5, terminal <= 20); fetch all
+		// matching rows so access filtering yields an exact total without LIMIT displacement.
 		rows, err := q.ListOwnSRSLessonSessions(ctx, sqlcgen.ListOwnSRSLessonSessionsParams{
 			UserID:             userID,
 			Now:                nowUnix,
 			Status:             statusFilter,
 			SourceCollectionID: sourceColFilter,
-			Limit:              int64(limit),
+			Limit:              math.MaxInt32,
 		})
 		if err != nil {
 			return fmt.Errorf("srs: list lesson sessions: %w", err)
 		}
-		cnt, err := q.CountOwnSRSLessonSessions(ctx, sqlcgen.CountOwnSRSLessonSessionsParams{
-			UserID:             userID,
-			Now:                nowUnix,
-			Status:             statusFilter,
-			SourceCollectionID: sourceColFilter,
-		})
-		if err != nil {
-			return fmt.Errorf("srs: count lesson sessions: %w", err)
-		}
-		total = int(cnt)
 
+		colAccessCache := make(map[int64]bool)
 		colPubCache := make(map[int64]*string)
 		for _, row := range rows {
-			if err := verifyLessonSourceCollectionAccess(ctx, q, actor, row.SourceCollectionID); err != nil {
+			if err := verifyLessonSourceCollectionAccessCached(ctx, q, actor, row.SourceCollectionID, colAccessCache); err != nil {
 				if errors.Is(err, ErrLessonSessionNotFound) {
-					total = max(0, total-1)
 					continue
 				}
 				return err
 			}
-			entries, err := q.ListOwnSRSLessonSessionEntries(ctx, sqlcgen.ListOwnSRSLessonSessionEntriesParams{
-				SessionID: row.ID,
-				UserID:    userID,
-			})
+			entries, err := verifyLessonEntriesAccess(ctx, q, actor, row.ID, colAccessCache)
 			if err != nil {
-				return fmt.Errorf("srs: list lesson session entries for summary: %w", err)
+				if errors.Is(err, ErrLessonSessionNotFound) {
+					continue
+				}
+				return err
+			}
+			total++
+			if len(items) >= limit {
+				continue
 			}
 			cards, err := q.ListOwnSRSLessonSessionCards(ctx, sqlcgen.ListOwnSRSLessonSessionCardsParams{
 				SessionID: row.ID,
@@ -892,6 +888,9 @@ func (s *Service) GetLessonSession(
 			return ErrLessonSessionNotFound
 		}
 		if err := verifyLessonSourceCollectionAccess(ctx, q, actor, row.SourceCollectionID); err != nil {
+			return err
+		}
+		if _, err := verifyLessonEntriesAccess(ctx, q, actor, row.ID, nil); err != nil {
 			return err
 		}
 		detail, err = loadLessonSessionDetail(ctx, q, userID, row, nil)
@@ -955,16 +954,12 @@ func (s *Service) UpdateLessonSession(
 		if err := verifyLessonSourceCollectionAccess(ctx, q, actor, row.SourceCollectionID); err != nil {
 			return err
 		}
+		entries, err := verifyLessonEntriesAccess(ctx, q, actor, row.ID, nil)
+		if err != nil {
+			return err
+		}
 		if row.Status != string(LessonSessionActive) {
 			return ErrLessonSessionNotActive
-		}
-
-		entries, err := q.ListOwnSRSLessonSessionEntries(ctx, sqlcgen.ListOwnSRSLessonSessionEntriesParams{
-			SessionID: row.ID,
-			UserID:    userID,
-		})
-		if err != nil {
-			return fmt.Errorf("srs: list lesson session entries for update: %w", err)
 		}
 		introIndex := int(row.IntroIndex)
 		if input.IntroIndex != nil {
@@ -1061,6 +1056,9 @@ func (s *Service) StartLessonQuiz(
 		if err := verifyLessonSourceCollectionAccess(ctx, q, actor, row.SourceCollectionID); err != nil {
 			return err
 		}
+		if _, err := verifyLessonEntriesAccess(ctx, q, actor, row.ID, nil); err != nil {
+			return err
+		}
 		if row.Status != string(LessonSessionActive) {
 			return ErrLessonSessionNotActive
 		}
@@ -1135,6 +1133,9 @@ func (s *Service) AbandonLessonSession(
 		if err := verifyLessonSourceCollectionAccess(ctx, q, actor, row.SourceCollectionID); err != nil {
 			return err
 		}
+		if _, err := verifyLessonEntriesAccess(ctx, q, actor, row.ID, nil); err != nil {
+			return err
+		}
 		if row.Status != string(LessonSessionActive) {
 			return ErrLessonSessionNotActive
 		}
@@ -1177,7 +1178,6 @@ func (s *Service) AbandonLessonSession(
 	}
 
 	s.log(ctx, slog.LevelInfo, "srs lesson session abandoned",
-		slog.Int64("user_id", userID),
 		slog.String("session_id", sessionPublicID),
 	)
 	return detail, nil
@@ -1217,7 +1217,6 @@ func (s *Service) DeleteLessonSession(
 	}
 
 	s.log(ctx, slog.LevelInfo, "srs lesson session deleted",
-		slog.Int64("user_id", userID),
 		slog.String("session_id", sessionPublicID),
 	)
 	return nil
@@ -1275,6 +1274,9 @@ func (s *Service) RecordLessonCardResult(
 			return ErrLessonSessionNotFound
 		}
 		if err := verifyLessonSourceCollectionAccess(ctx, q, actor, sess.SourceCollectionID); err != nil {
+			return err
+		}
+		if _, err := verifyLessonEntriesAccess(ctx, q, actor, sess.ID, nil); err != nil {
 			return err
 		}
 
@@ -1553,7 +1555,6 @@ func (s *Service) RecordLessonCardResult(
 
 	if gradResult != nil {
 		s.log(ctx, slog.LevelInfo, "srs lesson session graduated",
-			slog.Int64("user_id", userID),
 			slog.String("session_id", sessionPublicID),
 			slog.Int("graduated_count", gradResult.GraduatedCount),
 			slog.Int("skipped_count", gradResult.SkippedCount),
@@ -1652,7 +1653,7 @@ func loadActiveAccessibleDeckEntries(
 
 	decks := make([]activeLessonDeck, 0, len(activeEnrollments))
 	for _, enr := range activeEnrollments {
-		accessible, meta, err := checkRootCollectionAccess(ctx, q, actor, enr.RootCollectionID)
+		accessible, meta, err := checkProjectedRootCollectionAccess(ctx, q, actor, projectedFromListEnrollment(enr))
 		if err != nil {
 			return nil, err
 		}
@@ -1891,7 +1892,12 @@ func validateLessonResultInput(input RecordLessonCardResultInput) (string, error
 		})
 	}
 	attemptKey := strings.TrimSpace(input.AttemptKey)
-	if len(attemptKey) > MaxAttemptKeyLength {
+	if input.AttemptKey != "" && attemptKey == "" {
+		issues = append(issues, ValidationIssue{
+			Field: "attemptKey",
+			Code:  "srs.lesson.invalid_attempt_key",
+		})
+	} else if len(attemptKey) > MaxAttemptKeyLength {
 		issues = append(issues, ValidationIssue{
 			Field:  "attemptKey",
 			Code:   "srs.lesson.attempt_key_too_long",
@@ -1912,21 +1918,123 @@ func verifyLessonSourceCollectionAccess(
 	actor authz.Principal,
 	sourceColID sql.NullInt64,
 ) error {
-	if !sourceColID.Valid {
+	return verifyLessonSourceCollectionAccessCached(ctx, q, actor, sourceColID, nil)
+}
+
+func verifyLessonSourceCollectionAccessCached(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	actor authz.Principal,
+	colID sql.NullInt64,
+	cache map[int64]bool,
+) error {
+	if !colID.Valid {
 		return nil
 	}
-	colRow, err := q.GetCollectionByID(ctx, sourceColID.Int64)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+	if cache != nil {
+		if ok, cached := cache[colID.Int64]; cached {
+			if !ok {
+				return ErrLessonSessionNotFound
+			}
 			return nil
 		}
-		return fmt.Errorf("srs: verify lesson source collection: %w", err)
+	}
+	colRow, err := q.GetCollectionByID(ctx, colID.Int64)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			if cache != nil {
+				cache[colID.Int64] = true
+			}
+			return nil
+		}
+		return fmt.Errorf("srs: verify lesson collection access: %w", err)
 	}
 	if _, err := studycard.ResolveAccessibleCollection(ctx, q, actor, colRow.PublicID); err != nil {
 		if errors.Is(err, authz.ErrNotFound) {
+			if cache != nil {
+				cache[colID.Int64] = false
+			}
 			return ErrLessonSessionNotFound
 		}
 		return err
+	}
+	if cache != nil {
+		cache[colID.Int64] = true
+	}
+	return nil
+}
+
+// verifyLessonEntriesAccess loads a lesson session's entries and verifies CanViewCollection
+// on every distinct non-NULL origin_collection_id so global sessions cannot leak entries from
+// a deck whose access has since been revoked.
+func verifyLessonEntriesAccess(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	actor authz.Principal,
+	sessionID int64,
+	cache map[int64]bool,
+) ([]sqlcgen.SrsLessonSessionEntry, error) {
+	entries, err := q.ListOwnSRSLessonSessionEntries(ctx, sqlcgen.ListOwnSRSLessonSessionEntriesParams{
+		SessionID: sessionID,
+		UserID:    actor.UserID.Int64(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("srs: list lesson session entries for access check: %w", err)
+	}
+	checked := make(map[int64]struct{})
+	for _, entry := range entries {
+		if !entry.OriginCollectionID.Valid {
+			continue
+		}
+		if _, dup := checked[entry.OriginCollectionID.Int64]; dup {
+			continue
+		}
+		checked[entry.OriginCollectionID.Int64] = struct{}{}
+		if err := verifyLessonSourceCollectionAccessCached(ctx, q, actor, entry.OriginCollectionID, cache); err != nil {
+			return nil, err
+		}
+	}
+	return entries, nil
+}
+
+// verifyCreateLessonCollectionsAccess re-checks CanViewCollection inside WriteTx for the
+// session source collection and every distinct non-NULL entry origin_collection_id.
+func verifyCreateLessonCollectionsAccess(
+	ctx context.Context,
+	q *sqlcgen.Queries,
+	actor authz.Principal,
+	sourceColID sql.NullInt64,
+	entries []builtLessonEntry,
+) error {
+	checked := make(map[int64]struct{})
+	check := func(colID int64) error {
+		if _, dup := checked[colID]; dup {
+			return nil
+		}
+		checked[colID] = struct{}{}
+		colRow, err := q.GetCollectionByID(ctx, colID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return authz.ErrNotFound
+			}
+			return fmt.Errorf("srs: re-verify lesson collection access: %w", err)
+		}
+		if _, err := studycard.ResolveAccessibleCollection(ctx, q, actor, colRow.PublicID); err != nil {
+			return err
+		}
+		return nil
+	}
+	if sourceColID.Valid {
+		if err := check(sourceColID.Int64); err != nil {
+			return err
+		}
+	}
+	for _, entry := range entries {
+		if entry.originCollectionInternalID != nil && *entry.originCollectionInternalID > 0 {
+			if err := check(*entry.originCollectionInternalID); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

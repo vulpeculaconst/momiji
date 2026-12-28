@@ -431,7 +431,6 @@ func (s *Service) UpdateCard(
 	}
 
 	s.log(ctx, slog.LevelInfo, "srs card updated",
-		slog.Int64("user_id", userID),
 		slog.String("card_id", cardPub),
 		slog.String("action", string(input.Action)),
 		slog.Int("card_generation", summary.CardGeneration),

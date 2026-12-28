@@ -357,11 +357,13 @@
       "enrollment": {
         "invalid_locale": "Nicht unterstützte Stapelsprache.",
         "invalid_status": "Der Aktivierungsstatus muss aktiv oder pausiert sein.",
-        "out_of_range": "Wert liegt außerhalb des erlaubten Bereichs."
+        "out_of_range": "Wert liegt außerhalb des erlaubten Bereichs.",
+        "override_required": "Das Überschreiben der Kartentypen muss aktiviert sein, um eigene Kartentypen festzulegen."
       },
       "lesson": {
         "attempt_key_too_long": "Der Versuchsschlüssel darf höchstens {{max}} Zeichen lang sein.",
         "intro_index_out_of_range": "Der Einführungsindex der Lektion liegt außerhalb des gültigen Bereichs.",
+        "invalid_attempt_key": "Ungültiger Versuchsschlüssel.",
         "invalid_entry_id": "Ungültige Lexikon-Eintrags-Kennung.",
         "invalid_locale": "Nicht unterstützte Anzeigesprache.",
         "invalid_outcome": "Ungültiges Lektionsergebnis.",

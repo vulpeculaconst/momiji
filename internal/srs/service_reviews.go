@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -392,10 +393,7 @@ func (s *Service) GradeReviewCard(
 					return fmt.Errorf("srs: get next due after replay: %w", err)
 				}
 				reviewedAt := time.Unix(logRow.ReviewedAt, 0).UTC()
-				dueAt := reviewedAt.Add(time.Duration(logRow.ScheduledDays * 86400 * float64(time.Second))).UTC()
-				if card.DueAt.Valid {
-					dueAt = time.Unix(card.DueAt.Int64, 0).UTC()
-				}
+				dueAt := reviewedAt.Add(time.Duration(math.Round(logRow.ScheduledDays*86400)) * time.Second)
 				result = GradeReviewResult{
 					CardID:             card.PublicID,
 					ReviewLogID:        logRow.PublicID,
@@ -573,7 +571,6 @@ func (s *Service) GradeReviewCard(
 	}
 
 	s.log(ctx, slog.LevelDebug, "srs review card graded",
-		slog.Int64("user_id", userID),
 		slog.String("card_id", cardPub),
 		slog.String("rating", string(input.Rating)),
 		slog.String("post_state", string(result.FSRSState)),
@@ -796,7 +793,6 @@ func (s *Service) resolveReviewWindowCards(
 	for i, card := range window {
 		if !hasPayload[i] {
 			s.log(ctx, slog.LevelWarn, "srs review card payload unavailable in deck and canonical sources",
-				slog.Int64("user_id", userID),
 				slog.String("card_id", card.publicID),
 				slog.String("entry_id", card.entryPublicID),
 				slog.String("card_type", string(card.cardType)),
@@ -888,6 +884,16 @@ func loadAccessibleDeckOverlayTree(
 	orderedCols, err := studycard.CollectOrderedCollections(ctx, q, colCtx, true)
 	if err != nil {
 		return nil, err
+	}
+	if len(orderedCols) > MaxSubtreeCollections {
+		return nil, newValidationError(ValidationIssue{
+			Field: "collectionId",
+			Code:  "srs.deck.too_large",
+			Params: map[string]any{
+				"collections": len(orderedCols),
+				"max":         MaxSubtreeCollections,
+			},
+		})
 	}
 	colIDs := make([]int64, len(orderedCols))
 	colByID := make(map[int64]studycard.CollectionNodeInfo, len(orderedCols))

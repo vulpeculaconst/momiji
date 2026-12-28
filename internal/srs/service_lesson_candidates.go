@@ -227,7 +227,7 @@ func (s *Service) computeLessonCandidatesTx(
 				return LessonCandidatesResult{}, err
 			}
 			for _, enr := range activeEnrollments {
-				accessible, meta, err := checkRootCollectionAccess(ctx, q, actor, enr.RootCollectionID)
+				accessible, meta, err := checkProjectedRootCollectionAccess(ctx, q, actor, projectedFromListEnrollment(enr))
 				if err != nil {
 					return LessonCandidatesResult{}, err
 				}
@@ -396,13 +396,15 @@ func evaluateMultiDeckLessonCandidates(
 			if len(unlearnedFacets) == 0 {
 				continue
 			}
-			seenEntry[entry.EntryID] = struct{}{}
 
 			covered := entry.EntryKind == entryoverlay.EntryKindRadical && ev.coveredByIdenticalKanji[entry.EntryID]
 			if covered {
 				// Auto-satisfied identical-glyph radicals are skipped from auto-recommended lessons.
+				// Mark seen only after this check so a non-divergent radical in one deck does not
+				// suppress a divergent identical-glyph radical in a lower-priority deck.
 				continue
 			}
+			seenEntry[entry.EntryID] = struct{}{}
 
 			missing := ev.missingByEntry[entry.EntryID]
 			cand := LessonCandidateEntry{

@@ -148,3 +148,52 @@ func TestGlobalSummarySkipsRevokedEnrollmentGracefully(t *testing.T) {
 		t.Fatalf("unexpected learned/today counts: total=%d today=%d", gs.TotalLearnedCards, gs.LessonsTodayCount)
 	}
 }
+
+func TestGetDeckSummaryChildInheritsRootEnrollmentOverrides(t *testing.T) {
+	f := newSRSFixture(t)
+	ctx := t.Context()
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	svc := NewService(f.database, nil, WithClock(func() time.Time { return now }))
+
+	k1 := f.seedKanji(t, seedKanjiSpec{
+		pub:       "kan_chsum000001",
+		char:      "星",
+		meaningEn: "star",
+		meaningDe: "Stern",
+		on:        "セイ",
+		kun:       "ほし",
+		strokes:   []string{"M10,10 L20,20"},
+	})
+	rootID := f.seedRootCollection(t, f.alice, "col_chroot00001", "Root Deck", "private", "en", []string{"en", "de"})
+	childID := f.seedChildCollection(t, f.alice, rootID, 0, "col_chchild0001", "Chapter 1")
+	f.addItem(t, childID, k1, 0, f.alice)
+
+	loc := "de"
+	if _, err := svc.UpsertEnrollment(ctx, f.alice, "col_chroot00001", UpsertEnrollmentInput{
+		Status:            EnrollmentActive,
+		OverrideCardTypes: true,
+		EnabledCardTypes:  []studycard.CardType{studycard.CardKanjiMeaning},
+		LocaleOverride:    &loc,
+	}); err != nil {
+		t.Fatalf("enroll root deck: %v", err)
+	}
+
+	ds, err := svc.GetDeckSummary(ctx, f.alice, "col_chchild0001")
+	if err != nil {
+		t.Fatalf("GetDeckSummary(child): %v", err)
+	}
+	cands, err := svc.GetLessonCandidates(ctx, f.alice, GetLessonCandidatesInput{CollectionID: "col_chchild0001"})
+	if err != nil {
+		t.Fatalf("GetLessonCandidates(child): %v", err)
+	}
+	if ds.ActiveLocale != "de" {
+		t.Fatalf("child GetDeckSummary ActiveLocale = %q, want de", ds.ActiveLocale)
+	}
+	if ds.TotalActiveFacets != 1 || ds.TotalActiveFacets != cands.EligibleFacetCount {
+		t.Fatalf("child GetDeckSummary facets = %d, GetLessonCandidates eligible facets = %d, want both 1",
+			ds.TotalActiveFacets, cands.EligibleFacetCount)
+	}
+	if len(cands.RecommendedBatch) != 1 || cands.RecommendedBatch[0].OriginLocale != ds.ActiveLocale || cands.RecommendedBatch[0].PrimaryMeaning != "Stern" {
+		t.Fatalf("child summary/candidates locale mismatch: ds=%+v cands=%+v", ds, cands.RecommendedBatch)
+	}
+}

@@ -221,3 +221,79 @@ func TestDeleteEnrollmentSuspendUniqueOnly(t *testing.T) {
 		t.Fatalf("shared card status = %q, want active", sharedCard.Status)
 	}
 }
+
+func TestDeleteEnrollmentSuspendUniqueRevokedForbidden(t *testing.T) {
+	f := newSRSFixture(t)
+	ctx := t.Context()
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	svc := NewService(f.database, nil, WithClock(func() time.Time { return now }))
+
+	k1 := f.seedKanji(t, seedKanjiSpec{pub: "kan_revdel00001", char: "林", meaningEn: "grove", on: "リン"})
+	sharedCol := f.seedRootCollection(t, f.alice, "col_revdel00001", "Alice Private Shared", "private", "en", []string{"en"})
+	f.addItem(t, sharedCol, k1, 0, f.alice)
+	f.addMember(t, sharedCol, f.bob, "viewer")
+
+	if _, err := svc.UpsertEnrollment(ctx, f.bob, "col_revdel00001", UpsertEnrollmentInput{Status: EnrollmentActive}); err != nil {
+		t.Fatalf("bob enroll: %v", err)
+	}
+	due := now.Add(24 * time.Hour)
+	f.seedGraduatedCard(t, f.bob, k1, studycard.CardKanjiMeaning, "meaning", "review", due, now, nil, &sharedCol)
+
+	f.removeMember(t, sharedCol, f.bob)
+
+	// suspendUnique=true must fail with authz.ErrForbidden without touching bob's cards or enrollment.
+	if err := svc.DeleteEnrollment(ctx, f.bob, "col_revdel00001", true); !errors.Is(err, authz.ErrForbidden) {
+		t.Fatalf("DeleteEnrollment(revoked, suspendUnique=true) = %v, want authz.ErrForbidden", err)
+	}
+	cardRow := f.mustGetCard(t, f.bob, k1, "meaning")
+	if cardRow.Status != string(CardActive) {
+		t.Fatalf("bob card status = %q, want active after forbidden suspendUnique", cardRow.Status)
+	}
+	// suspendUnique=false must still succeed so learners can un-enroll.
+	if err := svc.DeleteEnrollment(ctx, f.bob, "col_revdel00001", false); err != nil {
+		t.Fatalf("DeleteEnrollment(revoked, suspendUnique=false) = %v, want nil", err)
+	}
+}
+
+func TestEnrollmentValidationPriorityCapAndOverrideMismatch(t *testing.T) {
+	f := newSRSFixture(t)
+	ctx := t.Context()
+	svc := NewService(f.database, nil)
+	f.seedRootCollection(t, f.alice, "col_enrval00001", "Val Deck", "private", "en", []string{"en"})
+
+	// overrideCardTypes=false with non-empty enabledCardTypes rejected.
+	_, err := svc.UpsertEnrollment(ctx, f.alice, "col_enrval00001", UpsertEnrollmentInput{
+		Status:            EnrollmentActive,
+		OverrideCardTypes: false,
+		EnabledCardTypes:  []studycard.CardType{studycard.CardKanjiMeaning},
+	})
+	var vErr *ValidationError
+	if !errors.As(err, &vErr) || len(vErr.Issues) == 0 || vErr.Issues[0].Code != "srs.enrollment.override_required" {
+		t.Fatalf("UpsertEnrollment override=false with card types = %v, want srs.enrollment.override_required", err)
+	}
+
+	// priority > MaxEnrollmentPriority rejected on PUT.
+	tooHigh := MaxEnrollmentPriority + 1
+	_, err = svc.UpsertEnrollment(ctx, f.alice, "col_enrval00001", UpsertEnrollmentInput{
+		Status:   EnrollmentActive,
+		Priority: &tooHigh,
+	})
+	if !errors.As(err, &vErr) || len(vErr.Issues) == 0 || vErr.Issues[0].Field != "priority" {
+		t.Fatalf("UpsertEnrollment priority too high = %v, want priority validation error", err)
+	}
+
+	// Valid enroll at MaxEnrollmentPriority succeeds; PATCH above cap rejected.
+	maxP := MaxEnrollmentPriority
+	if _, err := svc.UpsertEnrollment(ctx, f.alice, "col_enrval00001", UpsertEnrollmentInput{
+		Status:   EnrollmentActive,
+		Priority: &maxP,
+	}); err != nil {
+		t.Fatalf("UpsertEnrollment at MaxEnrollmentPriority: %v", err)
+	}
+	_, err = svc.PatchEnrollment(ctx, f.alice, "col_enrval00001", PatchEnrollmentInput{
+		Priority: FieldPatch[int]{Set: true, Value: tooHigh},
+	})
+	if !errors.As(err, &vErr) || len(vErr.Issues) == 0 || vErr.Issues[0].Field != "priority" {
+		t.Fatalf("PatchEnrollment priority too high = %v, want priority validation error", err)
+	}
+}

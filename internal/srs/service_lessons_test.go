@@ -989,3 +989,160 @@ func TestLessonQuizRetryGraduationAndIdempotency(t *testing.T) {
 		t.Fatalf("expected StateReview inter-day due when learning_step_minutes=0, got state=%s due=%v", k3Card.FsrsState, k3Card.DueAt)
 	}
 }
+
+func TestGlobalLessonSessionConcealedWhenAnyEntryDeckRevoked(t *testing.T) {
+	f := newSRSFixture(t)
+	ctx := t.Context()
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	svc := NewService(f.database, nil, WithClock(func() time.Time { return now }))
+
+	kA := f.seedKanji(t, seedKanjiSpec{pub: "kan_revsesa0001", char: "日", meaningEn: "sun", on: "ニチ"})
+	kB := f.seedKanji(t, seedKanjiSpec{pub: "kan_revsesb0001", char: "月", meaningEn: "moon", on: "ゲツ"})
+	kC := f.seedKanji(t, seedKanjiSpec{pub: "kan_revsesc0001", char: "火", meaningEn: "fire", on: "カ"})
+
+	colA := f.seedRootCollection(t, f.bob, "col_revsesa0001", "Bob Deck A", "private", "en", []string{"en"})
+	colB := f.seedRootCollection(t, f.alice, "col_revsesb0001", "Alice Shared B", "private", "en", []string{"en"})
+	colC := f.seedRootCollection(t, f.alice, "col_revsesc0001", "Alice Public C", "published", "en", []string{"en"})
+	f.addItem(t, colA, kA, 0, f.bob)
+	f.addItem(t, colB, kB, 0, f.alice)
+	f.addItem(t, colC, kC, 0, f.alice)
+	f.addMember(t, colB, f.bob, "viewer")
+
+	for i, pub := range []string{"col_revsesa0001", "col_revsesb0001", "col_revsesc0001"} {
+		prio := i + 1
+		if _, err := svc.UpsertEnrollment(ctx, f.bob, pub, UpsertEnrollmentInput{
+			Status:   EnrollmentActive,
+			Priority: &prio,
+		}); err != nil {
+			t.Fatalf("bob enroll %s: %v", pub, err)
+		}
+	}
+
+	// Global session spanning Deck A (bob owned) + Deck B (shared private member).
+	revSess, err := svc.CreateLessonSession(ctx, f.bob, CreateLessonSessionInput{
+		EntryIDs: []string{"kan_revsesa0001", "kan_revsesb0001"},
+	})
+	if err != nil {
+		t.Fatalf("CreateLessonSession(revSess): %v", err)
+	}
+	revSess, err = svc.StartLessonQuiz(ctx, f.bob, revSess.ID)
+	if err != nil {
+		t.Fatalf("StartLessonQuiz(revSess): %v", err)
+	}
+	cardID := revSess.CurrentCard.ID
+
+	// Also create a second global session referencing only Deck A and Deck C (accessible),
+	// and a third session referencing Deck C only so we verify List total & LIMIT accuracy.
+	okSess, err := svc.CreateLessonSession(ctx, f.bob, CreateLessonSessionInput{
+		EntryIDs: []string{"kan_revsesa0001"},
+	})
+	if err != nil {
+		t.Fatalf("CreateLessonSession(okSess): %v", err)
+	}
+	unpubSess, err := svc.CreateLessonSession(ctx, f.bob, CreateLessonSessionInput{
+		EntryIDs: []string{"kan_revsesc0001"},
+	})
+	if err != nil {
+		t.Fatalf("CreateLessonSession(unpubSess): %v", err)
+	}
+
+	// Revoke Deck B by removing bob's membership and unpublish Deck C to private.
+	f.removeMember(t, colB, f.bob)
+	if _, err := f.database.WriteQueries().UpdateCollection(ctx, sqlcgen.UpdateCollectionParams{
+		ID:                       colC,
+		Title:                    "Alice Now Private C",
+		Description:              "",
+		Visibility:               sql.NullString{String: "private", Valid: true},
+		PublishedAt:              sql.NullInt64{},
+		DefaultIncludeComponents: sql.NullString{String: "none", Valid: true},
+		DefaultSkipEarlierItems:  sql.NullInt64{Int64: 1, Valid: true},
+		PrimaryLocale:            sql.NullString{String: "en", Valid: true},
+		UpdatedAt:                now.Unix(),
+	}); err != nil {
+		t.Fatalf("unpublish colC: %v", err)
+	}
+
+	// ListLessonSessions with limit=1 must return ONLY okSess and exact total=1 (neither revoked session counted).
+	listed, total, err := svc.ListLessonSessions(ctx, f.bob, ListLessonSessionsInput{Limit: 1})
+	if err != nil {
+		t.Fatalf("ListLessonSessions: %v", err)
+	}
+	if total != 1 || len(listed) != 1 || listed[0].ID != okSess.ID {
+		t.Fatalf("ListLessonSessions = (total=%d, items=%+v), want total=1 [%s]", total, listed, okSess.ID)
+	}
+
+	// Invalid/private collectionId filter must return authz.ErrNotFound.
+	if _, _, err := svc.ListLessonSessions(ctx, f.bob, ListLessonSessionsInput{CollectionID: "col_revsesb0001"}); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("ListLessonSessions private collectionId = %v, want authz.ErrNotFound", err)
+	}
+
+	// Both member-removed (revSess) and unpublished (unpubSess) global sessions must return ErrLessonSessionNotFound across every route.
+	introIdx := 0
+	for _, tc := range []struct {
+		name string
+		id   string
+		card string
+	}{
+		{"member_removed", revSess.ID, cardID},
+		{"unpublished", unpubSess.ID, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := svc.GetLessonSession(ctx, f.bob, tc.id); !errors.Is(err, ErrLessonSessionNotFound) {
+				t.Fatalf("GetLessonSession = %v, want ErrLessonSessionNotFound", err)
+			}
+			if _, err := svc.UpdateLessonSession(ctx, f.bob, tc.id, UpdateLessonSessionInput{IntroIndex: &introIdx}); !errors.Is(err, ErrLessonSessionNotFound) {
+				t.Fatalf("UpdateLessonSession = %v, want ErrLessonSessionNotFound", err)
+			}
+			if _, err := svc.StartLessonQuiz(ctx, f.bob, tc.id); !errors.Is(err, ErrLessonSessionNotFound) {
+				t.Fatalf("StartLessonQuiz = %v, want ErrLessonSessionNotFound", err)
+			}
+			if _, err := svc.AbandonLessonSession(ctx, f.bob, tc.id); !errors.Is(err, ErrLessonSessionNotFound) {
+				t.Fatalf("AbandonLessonSession = %v, want ErrLessonSessionNotFound", err)
+			}
+			if tc.card != "" {
+				if _, err := svc.RecordLessonCardResult(ctx, f.bob, tc.id, tc.card, RecordLessonCardResultInput{Outcome: LessonOutcomeCorrect}); !errors.Is(err, ErrLessonSessionNotFound) {
+					t.Fatalf("RecordLessonCardResult = %v, want ErrLessonSessionNotFound", err)
+				}
+			}
+		})
+	}
+}
+
+func TestRecordLessonCardResultValidation(t *testing.T) {
+	f := newSRSFixture(t)
+	ctx := t.Context()
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	svc := NewService(f.database, nil, WithClock(func() time.Time { return now }))
+
+	k1 := f.seedKanji(t, seedKanjiSpec{pub: "kan_lval0000001", char: "水", meaningEn: "water", on: "スイ"})
+	colA := f.seedRootCollection(t, f.alice, "col_lval0000001", "Val Deck", "private", "en", []string{"en"})
+	f.addItem(t, colA, k1, 0, f.alice)
+	sess, err := svc.CreateLessonSession(ctx, f.alice, CreateLessonSessionInput{
+		CollectionID: "col_lval0000001",
+		EntryIDs:     []string{"kan_lval0000001"},
+	})
+	if err != nil {
+		t.Fatalf("CreateLessonSession: %v", err)
+	}
+	sess, err = svc.StartLessonQuiz(ctx, f.alice, sess.ID)
+	if err != nil {
+		t.Fatalf("StartLessonQuiz: %v", err)
+	}
+
+	// Whitespace-only attemptKey rejected with 422 srs.lesson.invalid_attempt_key.
+	_, err = svc.RecordLessonCardResult(ctx, f.alice, sess.ID, sess.CurrentCard.ID, RecordLessonCardResultInput{
+		Outcome:    LessonOutcomeCorrect,
+		AttemptKey: "   ",
+	})
+	var vErr *ValidationError
+	if !errors.As(err, &vErr) || len(vErr.Issues) == 0 || vErr.Issues[0].Code != "srs.lesson.invalid_attempt_key" {
+		t.Fatalf("whitespace attemptKey err = %v, want srs.lesson.invalid_attempt_key", err)
+	}
+
+	// Malformed cardId returns ErrLessonCardNotFound (never ErrCardNotFound).
+	if _, err := svc.RecordLessonCardResult(ctx, f.alice, sess.ID, "not-a-valid-card-id", RecordLessonCardResultInput{
+		Outcome: LessonOutcomeCorrect,
+	}); !errors.Is(err, ErrLessonCardNotFound) {
+		t.Fatalf("malformed cardId err = %v, want ErrLessonCardNotFound", err)
+	}
+}
