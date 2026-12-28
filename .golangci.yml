@@ -60,12 +60,25 @@ linters:
             - "**/internal/study/cards.go"
             - "**/internal/studycard/*.go"
             - "**/internal/fsrs/*.go"
+            - "**/internal/srs/{model,errors,codec,rollover,eligibility,prereq,intro,service,service_*}.go"
             - "!**/internal/**/*_test.go"
           deny:
             - pkg: net/http
               desc: "Domain layer (model.go/service.go/service_*.go/components.go/cards.go) must not import net/http."
             - pkg: github.com/danielgtaylor/huma
               desc: "Domain layer (model.go/service.go/service_*.go/cards.go) must not import huma."
+        study-srs-isolation-study:
+          files:
+            - "**/internal/study/**/*.go"
+          deny:
+            - pkg: github.com/vulpeculaconst/momiji/internal/srs
+              desc: "internal/study must not import internal/srs; share pure logic via internal/studycard."
+        study-srs-isolation-srs:
+          files:
+            - "**/internal/srs/**/*.go"
+          deny:
+            - pkg: github.com/vulpeculaconst/momiji/internal/study
+              desc: "internal/srs must not import internal/study; share pure logic via internal/studycard."
         authz-purity:
           files:
             - "**/internal/authz/*.go"
