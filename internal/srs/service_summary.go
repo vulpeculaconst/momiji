@@ -252,7 +252,7 @@ func (s *Service) GetSummary(ctx context.Context, actor authz.Principal) (Global
 		}
 
 		deckSummaries := make([]DeckCoverageSummary, 0, len(enrollments))
-		availableLessonFacets := make(map[entryFacetKey]struct{})
+		availableLessonsCount := 0
 
 		if len(enrollments) > 0 {
 			rootIDs := make([]int64, len(enrollments))
@@ -342,6 +342,7 @@ func (s *Service) GetSummary(ctx context.Context, actor authz.Principal) (Global
 				}
 			}
 
+			activeDecks := make([]activeLessonDeck, 0, len(accessibleDecks))
 			for _, d := range accessibleDecks {
 				uniqueActiveCards := 0
 				for _, entry := range d.entries {
@@ -366,40 +367,37 @@ func (s *Service) GetSummary(ctx context.Context, actor authz.Principal) (Global
 				)
 				deckSummaries = append(deckSummaries, ds)
 
-				// Preliminary unlearned facet count honoring daily new-facet caps;
-				// Slice 5 refines this with full prerequisite eligibility.
 				if d.status == EnrollmentActive {
-					budget := math.MaxInt
-					if ds.DailyNewFacetsRemaining != nil {
-						budget = *ds.DailyNewFacetsRemaining
-					}
-					added := 0
-					for _, entry := range d.entries {
-						if added >= budget {
-							break
-						}
-						for _, f := range entry.Facets {
-							if added >= budget {
-								break
-							}
-							k := entryFacetKey{entryID: entry.EntryID, facetKey: f.FacetKey}
-							card, exists := cardsByKey[k]
-							if exists && (CardStatus(card.Status) != CardActive || card.GraduatedAt.Valid) {
-								continue
-							}
-							if _, seen := availableLessonFacets[k]; seen {
-								continue
-							}
-							availableLessonFacets[k] = struct{}{}
-							added++
-						}
-					}
+					activeDecks = append(activeDecks, activeLessonDeck{
+						rootID:            d.rootID,
+						rootPublicID:      d.colCtx.TargetPublicID,
+						enabledLocales:    d.colCtx.EnabledLocales,
+						activeLocale:      d.locale,
+						dailyNewFacetsRem: ds.DailyNewFacetsRemaining,
+						entries:           d.entries,
+					})
 				}
 			}
+
+			eval, err := evaluateMultiDeckLessonCandidates(
+				ctx,
+				q,
+				userID,
+				activeDecks,
+				settings.PrereqThresholdDays,
+				0,
+				false,
+				cardsByKey,
+				allEntryIDSet,
+			)
+			if err != nil {
+				return err
+			}
+			availableLessonsCount = eval.availableLessonFacets
 		}
 
 		out = GlobalSummary{
-			AvailableLessonsCount:    len(availableLessonFacets),
+			AvailableLessonsCount:    availableLessonsCount,
 			DueReviewsCount:          int(dueTotal),
 			BuriedDueCount:           int(buriedDue),
 			DueLearningCount:         dueLearning,

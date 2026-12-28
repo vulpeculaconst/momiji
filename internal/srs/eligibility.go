@@ -162,7 +162,12 @@ func loadDeckEligibleEntries(
 		hasDivergence := deckOv != nil && !deckOv.IsEmpty(colCtx.EnabledLocales...)
 
 		kind := entryoverlay.EntryKind(item.EntryKind)
-		var facets []FacetDescriptor
+		var (
+			facets                   []FacetDescriptor
+			primaryMeaning           string
+			hasRadicalDeckDiv        bool
+			radicalCanonicalMeanings []entryoverlay.CanonicalMeaning
+		)
 		switch kind {
 		case entryoverlay.EntryKindRadical:
 			info, ok := radicals[item.EntryID]
@@ -173,6 +178,9 @@ func loadDeckEligibleEntries(
 				}
 				resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.PrimaryLocale, colCtx.EnabledLocales)
 				facets = eligibleRadicalFacets(info.character, resolved.Meanings, enabledCardTypes)
+				primaryMeaning = entryoverlay.PrimaryDisplayMeaning(resolved.Meanings)
+				hasRadicalDeckDiv = hasRadicalDeckOverlayDivergence(deckOv, info.meanings, colCtx.EnabledLocales)
+				radicalCanonicalMeanings = info.meanings
 			}
 		case entryoverlay.EntryKindKanji:
 			info, ok := kanji[item.EntryID]
@@ -184,6 +192,7 @@ func loadDeckEligibleEntries(
 				}
 				resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.PrimaryLocale, colCtx.EnabledLocales)
 				facets = eligibleKanjiFacets(resolved, hasStrokes[item.EntryID], enabledCardTypes)
+				primaryMeaning = entryoverlay.PrimaryDisplayMeaning(resolved.Meanings)
 			}
 		case entryoverlay.EntryKindVocab:
 			info, ok := vocab[item.EntryID]
@@ -195,6 +204,7 @@ func loadDeckEligibleEntries(
 				}
 				resolved := entryoverlay.ResolveDeck(canonical, deckOv, activeLocale, colCtx.PrimaryLocale, colCtx.EnabledLocales)
 				facets = eligibleVocabFacets(info.displayForm, info.usuallyKana, resolved, enabledCardTypes)
+				primaryMeaning = entryoverlay.PrimaryDisplayMeaning(resolved.Meanings)
 			}
 		}
 
@@ -212,8 +222,11 @@ func loadDeckEligibleEntries(
 			ParentEntryID:            parentEntryID,
 			ParentRole:               item.ParentRole.String,
 			ActiveLocale:             activeLocale,
+			PrimaryMeaning:           primaryMeaning,
 			Facets:                   facets,
 			HasDeckOverlayDivergence: hasDivergence,
+			HasRadicalDeckDivergence: hasRadicalDeckDiv,
+			radicalCanonicalMeanings: radicalCanonicalMeanings,
 		})
 	}
 	return out, nil
@@ -517,6 +530,71 @@ func hasNonEmptyMeaning(meanings []entryoverlay.EffectiveMeaning) bool {
 func containsHan(s string) bool {
 	for _, r := range s {
 		if unicode.Is(unicode.Han, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasRadicalDeckOverlayDivergence reports whether a radical's deck overlay carries
+// semantic divergence that blocks Layer 2 identical-glyph equivalence (kanji -> radical):
+// non-empty meaning_mnemonic, any synonym, or selected_only hiding a canonical name.
+func hasRadicalDeckOverlayDivergence(
+	deckOv *entryoverlay.DeckOverlay,
+	canonicalMeanings []entryoverlay.CanonicalMeaning,
+	enabledLocales []string,
+) bool {
+	if deckOv == nil {
+		return false
+	}
+	locales := enabledLocales
+	if len(locales) == 0 {
+		locales = make([]string, 0, len(deckOv.Translations))
+		for loc := range deckOv.Translations {
+			locales = append(locales, loc)
+		}
+	}
+	for _, loc := range locales {
+		tr, ok := deckOv.Translations[loc]
+		if !ok {
+			continue
+		}
+		if tr.MeaningMnemonic != nil {
+			return true
+		}
+		for _, syn := range tr.Synonyms {
+			if entryoverlay.NormalizeKey(syn) != "" {
+				return true
+			}
+		}
+		if tr.MeaningSelectionMode == entryoverlay.SelectionSelectedOnly &&
+			selectedOnlyHidesCanonical(canonicalMeanings, loc, tr.MeaningRules) {
+			return true
+		}
+	}
+	return false
+}
+
+func selectedOnlyHidesCanonical(
+	canonicalMeanings []entryoverlay.CanonicalMeaning,
+	locale string,
+	rules []string,
+) bool {
+	allowed := make(map[string]struct{}, len(rules))
+	for _, r := range rules {
+		if k := entryoverlay.NormalizeKey(r); k != "" {
+			allowed[k] = struct{}{}
+		}
+	}
+	for _, m := range canonicalMeanings {
+		if strings.TrimSpace(m.Locale) != locale {
+			continue
+		}
+		norm := entryoverlay.NormalizeKey(m.Meaning)
+		if norm == "" {
+			continue
+		}
+		if _, ok := allowed[norm]; !ok {
 			return true
 		}
 	}

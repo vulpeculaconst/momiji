@@ -283,8 +283,81 @@ type DeckEligibleEntry struct {
 	ParentEntryID            *int64
 	ParentRole               string
 	ActiveLocale             string
+	PrimaryMeaning           string
 	Facets                   []FacetDescriptor
 	HasDeckOverlayDivergence bool
+	HasRadicalDeckDivergence bool
+	radicalCanonicalMeanings []entryoverlay.CanonicalMeaning
+}
+
+// PrereqMissingReason explains why a prerequisite entry is not yet satisfied.
+type PrereqMissingReason string
+
+const (
+	PrereqUnlearned      PrereqMissingReason = "unlearned"
+	PrereqBelowStability PrereqMissingReason = "below_stability"
+)
+
+// MissingPrerequisite describes an unsatisfied prerequisite blocking a lesson candidate.
+type MissingPrerequisite struct {
+	EntryID           string
+	EntryKind         entryoverlay.EntryKind
+	Display           string
+	Reason            PrereqMissingReason
+	CurrentStability  *float64
+	RequiredStability *float64
+}
+
+// LessonCandidateFacet describes a single active unlearned facet belonging to a lesson candidate.
+type LessonCandidateFacet struct {
+	CardType studycard.CardType
+	FacetKey string
+	Status   CardStatus
+}
+
+// LessonCandidateEntry represents an entry with one or more active unlearned facets
+// evaluated against deck-present prerequisites and Layer 2 identical-glyph equivalence.
+type LessonCandidateEntry struct {
+	EntryID                    string
+	EntryInternalID            int64
+	EntryKind                  entryoverlay.EntryKind
+	Display                    string
+	PrimaryMeaning             string
+	OriginCollectionID         string
+	OriginCollectionInternalID int64
+	OriginLocale               string
+	Facets                     []LessonCandidateFacet
+	Locked                     bool
+	MissingPrerequisites       []MissingPrerequisite
+	CoveredByIdenticalKanji    bool
+}
+
+// GetLessonCandidatesInput configures lesson candidate selection.
+type GetLessonCandidatesInput struct {
+	CollectionID  string
+	FacetBudget   *int
+	IncludeLocked bool
+	Locale        string
+}
+
+// LessonCandidatesResult holds prerequisite-filtered, whole-entry facet-budgeted
+// lesson candidates along with scope totals.
+//
+// DailyNewFacetsRemaining is nil when uncapped: in single-deck mode when the deck is
+// unenrolled or has no daily_new_facets_limit; in global mode when there are zero active
+// enrolled decks or when any active accessible enrolled deck is uncapped. When capped,
+// it is the deck's remaining daily new facets (single-deck) or the sum of remaining daily
+// new facets across all active accessible enrolled decks (global).
+type LessonCandidatesResult struct {
+	RecommendedBatch        []LessonCandidateEntry
+	RecommendedFacetCount   int
+	EligibleEntryCount      int
+	EligibleFacetCount      int
+	LockedEntryCount        int
+	LockedEntries           []LessonCandidateEntry
+	FacetBudget             int
+	DailyNewFacetsRemaining *int
+	AsOf                    time.Time
 }
 
 type DeckCoverageSummary struct {
