@@ -38,6 +38,7 @@ const (
 	MaxDurationMs                    = 86_400_000
 	DefaultCardListLimit             = 20
 	MaxCardListLimit                 = 50
+	MaxCardCursorLength              = 128
 	DefaultLessonListLimit           = 20
 	MaxLessonListLimit               = 50
 	PayloadVersionV1                 = studycard.PayloadVersionV1
@@ -761,4 +762,134 @@ type RecordLessonCardResultInput struct {
 	Overridden bool
 	DurationMs *int
 	AttemptKey string
+}
+
+// =============================================================================
+// Review Queue, Grading & Card Management
+// =============================================================================
+
+// GetReviewQueueInput configures due SRS review queue retrieval.
+type GetReviewQueueInput struct {
+	CollectionID string
+	Limit        int
+	Locale       string
+}
+
+// ReviewCard represents a single due graduated SRS card hydrated with its
+// resolved card payload, provenance metadata, and 4-rating FSRS-6 previews.
+type ReviewCard struct {
+	CardID                   string
+	EntryID                  string
+	EntryKind                entryoverlay.EntryKind
+	CardType                 studycard.CardType
+	FacetKey                 string
+	PayloadVersion           int
+	Payload                  any
+	FSRSState                fsrs.State
+	Stability                float64
+	Difficulty               float64
+	Reps                     int
+	Lapses                   int
+	Step                     int
+	DueAt                    time.Time
+	LastReviewAt             *time.Time
+	BuriedUntil              *time.Time
+	Version                  int
+	OriginCollectionID       *string
+	OriginLocale             string
+	ResolvedFromCollectionID *string
+	IntervalPreviews         fsrs.PreviewSet
+}
+
+// ReviewQueueResult holds a sibling-separated window of due review cards plus
+// scope-accurate counts and the earliest future due timestamp.
+type ReviewQueueResult struct {
+	Items       []ReviewCard
+	Total       int
+	BuriedCount int
+	NextDueAt   *time.Time
+	AsOf        time.Time
+}
+
+// GradeReviewInput configures FSRS-6 grading of a graduated active review card.
+type GradeReviewInput struct {
+	Rating             fsrs.Rating
+	Modality           ReviewModality
+	Overridden         bool
+	DurationMs         *int
+	AttemptKey         string
+	SourceCollectionID string
+	ExpectedVersion    *int
+}
+
+// GradeReviewResult returns the updated FSRS-6 scheduling state, review log ID,
+// sibling-burying count, and whether the response was replayed via AttemptKey.
+type GradeReviewResult struct {
+	CardID             string
+	ReviewLogID        string
+	FSRSState          fsrs.State
+	Stability          float64
+	Difficulty         float64
+	ElapsedDays        float64
+	ScheduledDays      float64
+	Reps               int
+	Lapses             int
+	Step               int
+	DueAt              time.Time
+	LastReviewAt       time.Time
+	Version            int
+	BuriedSiblingCount int
+	NextDueAt          *time.Time
+	Replayed           bool
+}
+
+// ListCardsInput configures paginated listing of the caller's SRS cards.
+type ListCardsInput struct {
+	Status       string
+	EntryID      string
+	CardType     string
+	CollectionID string
+	Cursor       string
+	Limit        int
+}
+
+// SRSCardSummary represents a compact SRS card record for management views.
+type SRSCardSummary struct {
+	CardID                string
+	EntryID               string
+	EntryKind             entryoverlay.EntryKind
+	Display               string
+	PrimaryMeaning        string
+	CardType              studycard.CardType
+	FacetKey              string
+	Status                CardStatus
+	Graduated             bool
+	FSRSState             fsrs.State
+	Stability             float64
+	Difficulty            float64
+	Reps                  int
+	Lapses                int
+	Step                  int
+	DueAt                 *time.Time
+	LastReviewAt          *time.Time
+	BuriedUntil           *time.Time
+	CardGeneration        int
+	Version               int
+	OriginCollectionID    *string
+	OriginCollectionTitle *string
+	OriginLocale          string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+}
+
+// ListCardsResult holds a keyset-paginated slice of SRSCardSummary items.
+type ListCardsResult struct {
+	Items      []SRSCardSummary
+	Total      int
+	NextCursor string
+}
+
+// UpdateCardInput applies a lifecycle action to an SRS card.
+type UpdateCardInput struct {
+	Action CardAction
 }
