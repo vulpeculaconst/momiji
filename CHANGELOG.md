@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0-alpha.9](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.8...v0.1.0-alpha.9) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** bump the npm-production group with 3 updates ([b4d1683](https://github.com/vulpeculaconst/momiji/commit/b4d168326c22839469a535a0d46c93bd7536ccef))
+* **study:** show only selected vocab meanings on card backs ([70e971c](https://github.com/vulpeculaconst/momiji/commit/70e971c152feda74ed7334ba79de97ec7378a449))
+
 ## [0.1.0-alpha.8](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.7...v0.1.0-alpha.8) (2026-12-23)
 
 
