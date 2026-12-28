@@ -326,10 +326,12 @@ func (s *Service) PatchEnrollment(
 	var normalizedCardTypes []studycard.CardType
 	if input.EnabledCardTypes.Set {
 		if input.EnabledCardTypes.Null {
-			issues = append(issues, ValidationIssue{
-				Field: "enabledCardTypes",
-				Code:  "validation.not_null",
-			})
+			if input.OverrideCardTypes.Set && !input.OverrideCardTypes.Null && input.OverrideCardTypes.Value {
+				issues = append(issues, ValidationIssue{
+					Field: "enabledCardTypes",
+					Code:  "validation.not_null",
+				})
+			}
 		} else {
 			ct, ctIssues := normalizeAndValidateCardTypes(input.EnabledCardTypes.Value, "enabledCardTypes")
 			issues = append(issues, ctIssues...)
@@ -415,7 +417,12 @@ func (s *Service) PatchEnrollment(
 			mergedOverride = input.OverrideCardTypes.Value
 		}
 		if input.EnabledCardTypes.Set {
-			mergedCardTypes = normalizedCardTypes
+			if input.EnabledCardTypes.Null {
+				mergedOverride = false
+				mergedCardTypes = nil
+			} else {
+				mergedCardTypes = normalizedCardTypes
+			}
 		}
 		if mergedOverride && len(mergedCardTypes) == 0 {
 			return newValidationError(ValidationIssue{

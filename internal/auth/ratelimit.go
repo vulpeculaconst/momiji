@@ -22,6 +22,8 @@ const (
 
 	writeRateLimiterInterval           = 2 * time.Second // 30 req/min sustained
 	writeRateLimiterBurst              = 10
+	srsGradeRateLimiterInterval        = 500 * time.Millisecond // 120 req/min sustained
+	srsGradeRateLimiterBurst           = 30
 	collectionShareRateLimiterInterval = 20 * time.Second // 3 req/min sustained per bucket
 	collectionShareRateLimiterBurst    = 10
 )
@@ -39,6 +41,7 @@ type RateLimiter struct {
 	setupIP             *lruLimiter
 	pwChange            *lruLimiter
 	userWrite           *lruLimiter
+	userSRSGrade        *lruLimiter
 	collectionShareIP   *lruLimiter
 	collectionShareUser *lruLimiter
 }
@@ -61,6 +64,7 @@ func NewRateLimiter(trustedProxies []netip.Prefix) (*RateLimiter, error) {
 		setupIP:             newLRULimiter(rate.Every(60*time.Second), 5, nowFn),
 		pwChange:            newLRULimiter(rate.Every(30*time.Second), 5, nowFn),
 		userWrite:           newLRULimiter(rate.Every(writeRateLimiterInterval), writeRateLimiterBurst, nowFn),
+		userSRSGrade:        newLRULimiter(rate.Every(srsGradeRateLimiterInterval), srsGradeRateLimiterBurst, nowFn),
 		collectionShareIP:   newLRULimiter(rate.Every(collectionShareRateLimiterInterval), collectionShareRateLimiterBurst, nowFn),
 		collectionShareUser: newLRULimiter(rate.Every(collectionShareRateLimiterInterval), collectionShareRateLimiterBurst, nowFn),
 	}, nil
@@ -159,6 +163,18 @@ func (rl *RateLimiter) CheckUserWrite(userPublicID string) (time.Duration, bool)
 		return 0, true
 	}
 	if ok, retry := rl.userWrite.allow(rl.accountKey(userPublicID)); !ok {
+		return time.Duration(retry) * time.Second, false
+	}
+	return 0, true
+}
+
+// CheckUserSRSGrade checks the per-user SRS grading rate limit (120 req/min sustained, burst 30),
+// returning (0, true) when allowed or (retryAfter, false) when throttled.
+func (rl *RateLimiter) CheckUserSRSGrade(userPublicID string) (time.Duration, bool) {
+	if rl == nil || userPublicID == "" {
+		return 0, true
+	}
+	if ok, retry := rl.userSRSGrade.allow(rl.accountKey(userPublicID)); !ok {
 		return time.Duration(retry) * time.Second, false
 	}
 	return 0, true

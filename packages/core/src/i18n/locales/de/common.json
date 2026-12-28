@@ -321,6 +321,77 @@
         "unsupported": "Die gewählte Übungsquelle wird nicht unterstützt."
       }
     },
+    "srs": {
+      "card_not_found": "Die SRS-Karte wurde nicht gefunden.",
+      "card_not_reviewable": "Diese SRS-Karte kann derzeit nicht wiederholt werden.",
+      "card_stale": "Diese Karte wurde zwischenzeitlich aktualisiert. Bitte lade neu und versuche es erneut.",
+      "deck_not_found": "Der Stapel wurde nicht gefunden.",
+      "deck_not_root": "Nur Stapel auf oberster Ebene können für SRS aktiviert werden.",
+      "enrollment_not_found": "Die SRS-Aktivierung wurde nicht gefunden.",
+      "lesson_card_already_resolved": "Diese Lektionskarte wurde bereits beantwortet.",
+      "lesson_card_not_current": "Diese Karte ist nicht die aktuelle Karte der Lektion.",
+      "lesson_card_not_found": "Die Lektionskarte wurde nicht gefunden.",
+      "lesson_empty": "Für diese Auswahl sind keine passenden Lektionskarten verfügbar.",
+      "lesson_quiz_not_started": "Das Lektionsquiz hat noch nicht begonnen.",
+      "lesson_session_not_active": "Diese Lektionssitzung ist nicht mehr aktiv.",
+      "lesson_session_not_found": "Die Lektionssitzung wurde nicht gefunden.",
+      "session_incompatible": "Diese SRS-Sitzung ist nicht mehr mit der aktuellen Version kompatibel.",
+      "card": {
+        "invalid_action": "Ungültige Kartenaktion.",
+        "invalid_card_type": "Nicht unterstützter Kartentyp.",
+        "invalid_entry_id": "Ungültige Lexikon-Eintrags-Kennung.",
+        "invalid_status": "Ungültiger Kartenstatus.",
+        "out_of_range": "Der Wert muss zwischen {{min}} und {{max}} liegen."
+      },
+      "card_type": {
+        "invalid": "Nicht unterstützter Kartentyp."
+      },
+      "card_types": {
+        "duplicate": "Doppelter Kartentyp.",
+        "empty": "Wähle mindestens einen Kartentyp aus.",
+        "too_many": "Wähle höchstens {{max}} Kartentypen aus."
+      },
+      "deck": {
+        "too_large": "Dieser Stapel überschreitet das Limit von {{max}} verschachtelten Stapeln ({{collections}} gefunden)."
+      },
+      "enrollment": {
+        "invalid_locale": "Nicht unterstützte Stapelsprache.",
+        "invalid_status": "Der Aktivierungsstatus muss aktiv oder pausiert sein.",
+        "out_of_range": "Wert liegt außerhalb des erlaubten Bereichs."
+      },
+      "lesson": {
+        "attempt_key_too_long": "Der Versuchsschlüssel darf höchstens {{max}} Zeichen lang sein.",
+        "intro_index_out_of_range": "Der Einführungsindex der Lektion liegt außerhalb des gültigen Bereichs.",
+        "invalid_entry_id": "Ungültige Lexikon-Eintrags-Kennung.",
+        "invalid_locale": "Nicht unterstützte Anzeigesprache.",
+        "invalid_outcome": "Ungültiges Lektionsergebnis.",
+        "invalid_setting": "Ungültige Lektionseinstellung.",
+        "invalid_status": "Ungültiger Lektionssitzungs-Status.",
+        "mutually_exclusive": "Kartenbudget und explizite Eintragsauswahl können nicht kombiniert werden.",
+        "out_of_range": "Der Wert muss zwischen {{min}} und {{max}} liegen.",
+        "too_many_entries": "Wähle höchstens {{max}} Einträge für eine Lektion aus."
+      },
+      "review": {
+        "attempt_key_too_long": "Der Versuchsschlüssel darf höchstens {{max}} Zeichen lang sein.",
+        "invalid_attempt_key": "Ungültiger Versuchsschlüssel.",
+        "invalid_locale": "Nicht unterstützte Anzeigesprache.",
+        "invalid_modality": "Ungültiger Antwortmodus für Wiederholungen.",
+        "invalid_rating": "Ungültige Wiederholungsbewertung.",
+        "out_of_range": "Wert liegt außerhalb des erlaubten Bereichs."
+      },
+      "settings": {
+        "invalid_timezone": "Gib eine gültige IANA-Zeitzone an.",
+        "invalid_weights": "Ungültige FSRS-Gewichtungen.",
+        "out_of_range": "Der Wert muss zwischen {{min}} und {{max}} liegen."
+      },
+      "triage": {
+        "empty": "Wähle mindestens einen Eintrag zur Einordnung aus.",
+        "invalid_action": "Ungültige Einordnungsaktion.",
+        "invalid_entry_id": "Ungültige Lexikon-Eintrags-Kennung.",
+        "invalid_facet_key": "Ungültiger Kartentyp-Schlüssel für diesen Eintrag.",
+        "too_many": "Es können höchstens {{max}} Einträge gleichzeitig eingeordnet werden."
+      }
+    },
     "richtext": {
       "invalid_json": "Formatierter Inhalt konnte nicht gelesen werden.",
       "unsupported_version": "Nicht unterstützte Formatversion.",

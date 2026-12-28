@@ -109,3 +109,40 @@ func TestAllowUserWriteAndCollectionShare(t *testing.T) {
 		t.Fatalf("AllowCollectionShare after 20s refill failed: %v", err)
 	}
 }
+
+func TestCheckUserSRSGrade(t *testing.T) {
+	var nilRL *RateLimiter
+	if retryAfter, ok := nilRL.CheckUserSRSGrade("usrA"); !ok || retryAfter != 0 {
+		t.Fatalf("nil CheckUserSRSGrade = (%v, %v), want (0, true)", retryAfter, ok)
+	}
+
+	now := time.Unix(1_700_000_000, 0)
+	rl, err := NewRateLimiter(nil)
+	if err != nil {
+		t.Fatalf("NewRateLimiter: %v", err)
+	}
+	rl.nowFn = func() time.Time { return now }
+	rl.userSRSGrade.nowFn = rl.nowFn
+
+	if retryAfter, ok := rl.CheckUserSRSGrade(""); !ok || retryAfter != 0 {
+		t.Fatalf("empty userID CheckUserSRSGrade = (%v, %v), want (0, true)", retryAfter, ok)
+	}
+
+	for i := range srsGradeRateLimiterBurst {
+		if retryAfter, ok := rl.CheckUserSRSGrade("usrSRS"); !ok || retryAfter != 0 {
+			t.Fatalf("CheckUserSRSGrade %d = (%v, %v), want (0, true)", i+1, retryAfter, ok)
+		}
+	}
+	if retryAfter, ok := rl.CheckUserSRSGrade("usrSRS"); ok || retryAfter <= 0 {
+		t.Fatalf("CheckUserSRSGrade 31st = (%v, %v), want (>0, false)", retryAfter, ok)
+	}
+	// Separate user maintains an independent bucket.
+	if retryAfter, ok := rl.CheckUserSRSGrade("usrOther"); !ok || retryAfter != 0 {
+		t.Fatalf("other user CheckUserSRSGrade = (%v, %v), want (0, true)", retryAfter, ok)
+	}
+	// Advancing by 500ms refills 1 token.
+	now = now.Add(srsGradeRateLimiterInterval)
+	if retryAfter, ok := rl.CheckUserSRSGrade("usrSRS"); !ok || retryAfter != 0 {
+		t.Fatalf("CheckUserSRSGrade after 500ms refill = (%v, %v), want (0, true)", retryAfter, ok)
+	}
+}

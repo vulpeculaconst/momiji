@@ -1060,6 +1060,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/settings/srs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get SRS settings
+         * @description Returns the authenticated learner's SRS scheduling settings, or unsaved defaults if none have been stored yet.
+         */
+        get: operations["getSRSSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update SRS settings
+         * @description Partially updates the authenticated learner's SRS scheduling settings, initializing unsaved defaults on first write.
+         */
+        patch: operations["updateSRSSettings"];
+        trace?: never;
+    };
     "/api/v1/radicals": {
         parameters: {
             query?: never;
@@ -1110,6 +1134,326 @@ export interface paths {
          * @description Partially updates a radical. Omitted fields remain unchanged; explicit null clears nullable scalar fields.
          */
         patch: operations["patchRadical"];
+        trace?: never;
+    };
+    "/api/v1/srs/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List SRS cards
+         * @description Returns a keyset-paginated list of the authenticated learner's SRS cards ordered by most recently updated.
+         */
+        get: operations["listSRSCards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/cards/{cardId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update SRS card
+         * @description Applies suspend, unsuspend, mark_known, or reset to an owned SRS card while preserving historical review logs.
+         */
+        patch: operations["updateSRSCard"];
+        trace?: never;
+    };
+    "/api/v1/srs/decks/{collectionId}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get deck SRS summary
+         * @description Returns entry-level and facet-level SRS coverage counts for an accessible collection tree.
+         */
+        get: operations["getSRSDeckSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List SRS deck enrollments
+         * @description Lists all root decks enrolled by the authenticated learner in priority order. Inaccessible revoked decks remain removable with redacted titles.
+         */
+        get: operations["listSRSEnrollments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/enrollments/{collectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upsert SRS deck enrollment
+         * @description Idempotently creates or fully replaces an enrollment for an accessible root deck collection.
+         */
+        put: operations["upsertSRSEnrollment"];
+        post?: never;
+        /**
+         * Delete SRS deck enrollment
+         * @description Removes an enrollment for a deck (even if access was revoked) and optionally suspends active graduated cards unique to that deck tree.
+         */
+        delete: operations["deleteSRSEnrollment"];
+        options?: never;
+        head?: never;
+        /**
+         * Update SRS deck enrollment
+         * @description Partially updates an existing SRS deck enrollment, allowing nullable override fields to be cleared with null.
+         */
+        patch: operations["updateSRSEnrollment"];
+        trace?: never;
+    };
+    "/api/v1/srs/lessons/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List SRS lesson candidates
+         * @description Returns prerequisite-filtered, whole-entry facet-budgeted lesson candidates for a single collection or across active enrolled decks.
+         */
+        get: operations["listSRSLessonCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/lessons/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List SRS lesson sessions
+         * @description Lists non-expired SRS lesson session summaries owned by the authenticated learner.
+         */
+        get: operations["listSRSLessonSessions"];
+        put?: never;
+        /**
+         * Create SRS lesson session
+         * @description Creates a new SRS lesson session in auto-batch mode or explicit picker mode and returns intro sheets plus the initial quiz queue.
+         */
+        post: operations["createSRSLessonSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/lessons/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get SRS lesson session
+         * @description Returns a non-expired SRS lesson session with intro sheets, current card, up to 3 lookahead cards, and graduation result when completed.
+         */
+        get: operations["getSRSLessonSession"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete SRS lesson session
+         * @description Hard-deletes an SRS lesson session and cascades all associated lesson entries and quiz cards.
+         */
+        delete: operations["deleteSRSLessonSession"];
+        options?: never;
+        head?: never;
+        /**
+         * Update SRS lesson session
+         * @description Partially updates saved intro index navigation and/or quiz UI settings on an active SRS lesson session.
+         */
+        patch: operations["updateSRSLessonSession"];
+        trace?: never;
+    };
+    "/api/v1/srs/lessons/sessions/{sessionId}/abandon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Abandon SRS lesson session
+         * @description Marks an active lesson session abandoned with short terminal retention without modifying any srs_cards rows.
+         */
+        post: operations["abandonSRSLessonSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/lessons/sessions/{sessionId}/cards/{cardId}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record SRS lesson card result
+         * @description Commits the outcome for the current lesson quiz card with attemptKey idempotency, retry re-insertion, and facet graduation on completion.
+         */
+        post: operations["recordSRSLessonCardResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/lessons/sessions/{sessionId}/start-quiz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start SRS lesson quiz
+         * @description Transitions an active SRS lesson session from intro phase into quiz phase (idempotent when already in quiz phase).
+         */
+        post: operations["startSRSLessonQuiz"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/lessons/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Triage SRS lesson entries
+         * @description Marks requested entries or facets as known or suspended, preserving already-graduated cards unless includeGraduated is true.
+         */
+        post: operations["triageSRSLessons"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/reviews/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get SRS review queue
+         * @description Returns a sibling-separated window of due graduated SRS review cards hydrated with resolved overlays and 4-rating FSRS-6 previews.
+         */
+        get: operations["getSRSReviewQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/reviews/{cardId}/grade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grade SRS review card
+         * @description Commits an FSRS-6 review rating with optimistic concurrency, attemptKey idempotent replay, and optional sibling burying.
+         */
+        post: operations["gradeSRSReviewCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/srs/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get global SRS summary
+         * @description Returns global due review counts, available lesson counts, daily rollover activity totals, and per-deck coverage summaries.
+         */
+        get: operations["getSRSSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/study/sessions": {
@@ -2392,6 +2736,21 @@ export interface components {
              */
             ttlSeconds?: number;
         };
+        CreateSRSLessonSessionRequestDTO: {
+            /** @description Optional accessible collection public ID to scope lesson creation. */
+            collectionId?: string;
+            /** @description Explicit entry public IDs for picker mode (1..30, mutually exclusive with facetBudget). */
+            entryIds?: string[];
+            /**
+             * Format: int64
+             * @description Optional facet budget for auto-batch mode (mutually exclusive with entryIds).
+             */
+            facetBudget?: number;
+            /** @description Optional content locale override. */
+            locale?: string;
+            /** @description Optional initial quiz UI settings. */
+            settings?: components["schemas"]["PatchSRSLessonSettingsDTO"];
+        };
         CreateStudySessionOptionsDTO: {
             /** @description Card types to generate (defaults to all supported types). */
             cardTypes?: ("radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading")[];
@@ -2637,6 +2996,107 @@ export interface components {
             token: string;
             /** @description Full URL when MOMIJI_PUBLIC_BASE_URL is configured */
             url?: string;
+        };
+        GradeSRSReviewRequestDTO: {
+            /** @description Optional idempotency key preventing duplicate review commits. */
+            attemptKey?: string;
+            /**
+             * Format: int64
+             * @description Optional elapsed answer time in milliseconds.
+             */
+            durationMs?: number;
+            /**
+             * Format: int64
+             * @description Optional optimistic-concurrency card version guard.
+             */
+            expectedVersion?: number;
+            /**
+             * @description Review answer modality used.
+             * @enum {string}
+             */
+            modality: "typed" | "writing" | "flip";
+            /** @description Whether an escape-hatch override was used. */
+            overridden?: boolean;
+            /**
+             * @description FSRS-6 recall rating.
+             * @enum {string}
+             */
+            rating: "again" | "hard" | "good" | "easy";
+            /** @description Optional accessible source collection public ID for review log provenance. */
+            sourceCollectionId?: string;
+        };
+        GradeSRSReviewResponseDTO: {
+            /**
+             * Format: int64
+             * @description Number of sibling cards buried until rollover.
+             */
+            buriedSiblingCount: number;
+            /** @description Opaque SRS card public ID. */
+            cardId: string;
+            /**
+             * Format: double
+             * @description Updated FSRS difficulty (1..10).
+             */
+            difficulty: number;
+            /**
+             * Format: date-time
+             * @description Next due timestamp (UTC ISO-8601).
+             */
+            dueAt: string;
+            /**
+             * Format: double
+             * @description Elapsed days since previous review.
+             */
+            elapsedDays: number;
+            /**
+             * @description Updated FSRS-6 state.
+             * @enum {string}
+             */
+            fsrsState: "new" | "learning" | "review" | "relearning";
+            /**
+             * Format: int64
+             * @description Updated total lapses.
+             */
+            lapses: number;
+            /**
+             * Format: date-time
+             * @description Committed review timestamp (UTC ISO-8601).
+             */
+            lastReviewAt: string;
+            /**
+             * Format: date-time
+             * @description Earliest upcoming due review timestamp across all cards (UTC ISO-8601), or null.
+             */
+            nextDueAt: string | null;
+            /** @description True when returned idempotently from an existing attemptKey. */
+            replayed: boolean;
+            /**
+             * Format: int64
+             * @description Updated total repetitions.
+             */
+            reps: number;
+            /** @description Opaque review log public ID. */
+            reviewLogId: string;
+            /**
+             * Format: double
+             * @description Scheduled interval in days.
+             */
+            scheduledDays: number;
+            /**
+             * Format: double
+             * @description Updated FSRS stability in days.
+             */
+            stability: number;
+            /**
+             * Format: int64
+             * @description Updated learning/relearning step.
+             */
+            step: number;
+            /**
+             * Format: int64
+             * @description Updated monotonic card version.
+             */
+            version: number;
         };
         InviteDTO: {
             /**
@@ -3546,6 +4006,35 @@ export interface components {
              */
             total: number;
         };
+        ListSRSCardsResponseDTO: {
+            /** @description Matching SRS cards. */
+            items: components["schemas"]["SRSCardSummaryDTO"][];
+            /** @description Opaque keyset pagination cursor for the next page. */
+            nextCursor?: string;
+            /**
+             * Format: int64
+             * @description Total matching SRS cards.
+             */
+            total: number;
+        };
+        ListSRSEnrollmentsResponseDTO: {
+            /** @description Enrolled root decks in priority order. */
+            items: components["schemas"]["SRSEnrollmentDTO"][];
+            /**
+             * Format: int64
+             * @description Total number of enrollments.
+             */
+            total: number;
+        };
+        ListSRSLessonSessionsResponseDTO: {
+            /** @description Matching non-expired lesson sessions. */
+            items: components["schemas"]["SRSLessonSessionSummaryDTO"][];
+            /**
+             * Format: int64
+             * @description Total matching non-expired lesson sessions.
+             */
+            total: number;
+        };
         ListSessionsOutputBody: {
             /** @description Active user sessions */
             items: components["schemas"]["SessionDTO"][];
@@ -4050,6 +4539,36 @@ export interface components {
                 [key: string]: components["schemas"]["RadicalTranslationInputDTO"];
             };
         };
+        PatchSRSEnrollmentRequestDTO: {
+            /**
+             * Format: int64
+             * @description Daily new-facet cap (0..500), or null to clear.
+             */
+            dailyNewFacetsLimit?: number | null;
+            /** @description Non-empty unique per-deck card type override list. */
+            enabledCardTypes?: string[] | null;
+            /** @description Locale override (max 16 chars), or null to clear. */
+            localeOverride?: string | null;
+            /** @description Whether to override user default card types. */
+            overrideCardTypes?: boolean;
+            /**
+             * Format: int64
+             * @description Non-negative global lesson priority.
+             */
+            priority?: number;
+            /** @description Enrollment status (active or paused). */
+            status?: string;
+        };
+        PatchSRSLessonSettingsDTO: {
+            /** @description Strictness mode for meaning cards (any_one, all_shown, all_hidden). */
+            meaningStrictness?: string;
+            /** @description Primary answer modality (typed or flip). */
+            modality?: string;
+            /** @description Okurigana mode for kun'yomi cards (guided, strict). */
+            okuriganaMode?: string;
+            /** @description Strictness mode for reading cards (count_shown, count_hidden). */
+            readingStrictness?: string;
+        };
         PatchStudySessionSettingsDTO: {
             /**
              * @description Strictness mode for meaning cards.
@@ -4511,6 +5030,22 @@ export interface components {
             /** @description Whether an escape-hatch override changed the auto-graded outcome. */
             overridden?: boolean;
         };
+        RecordSRSLessonCardResultRequestDTO: {
+            /** @description Optional idempotency key preventing duplicate commits on retry. */
+            attemptKey?: string;
+            /**
+             * Format: int64
+             * @description Optional elapsed answer time in milliseconds.
+             */
+            durationMs?: number;
+            /**
+             * @description Settled quiz card outcome.
+             * @enum {string}
+             */
+            outcome: "correct" | "incorrect" | "dont_know";
+            /** @description Whether an escape-hatch override changed the auto-graded outcome. */
+            overridden?: boolean;
+        };
         RegisterInputDTOBody: {
             /**
              * @description Session transport type (web cookie default, or bearer)
@@ -4568,6 +5103,1772 @@ export interface components {
             text?: string;
             /** @enum {string} */
             type: "paragraph" | "heading" | "bulletList" | "orderedList" | "listItem" | "blockquote" | "codeBlock" | "horizontalRule" | "table" | "tableRow" | "tableHeader" | "tableCell" | "text" | "hardBreak";
+        };
+        SRSAttachedVocabPreviewDTO: {
+            /** @description Vocabulary display form. */
+            displayForm: string;
+            /** @description Opaque vocabulary entry public ID. */
+            entryId: string;
+            /** @description Locale-resolved primary meaning. */
+            primaryMeaning: string;
+            /** @description Primary kana reading. */
+            primaryReading: string;
+            /** @description Constituent kanji reading hints. */
+            readings: components["schemas"]["SRSVocabKanjiReadingHintDTO"][];
+        };
+        SRSCardSummaryDTO: {
+            /**
+             * Format: date-time
+             * @description Buried-until timestamp (UTC ISO-8601), or null.
+             */
+            buriedUntil: string | null;
+            /**
+             * Format: int64
+             * @description Generation counter incremented on reset.
+             */
+            cardGeneration: number;
+            /** @description Opaque SRS card public ID. */
+            cardId: string;
+            /**
+             * @description Card type.
+             * @enum {string}
+             */
+            cardType: "radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading";
+            /**
+             * Format: date-time
+             * @description Creation timestamp (UTC ISO-8601).
+             */
+            createdAt: string;
+            /**
+             * Format: double
+             * @description Current FSRS difficulty (1..10).
+             */
+            difficulty: number;
+            /** @description Glyph or display headword. */
+            display: string;
+            /**
+             * Format: date-time
+             * @description Due timestamp (UTC ISO-8601), or null when ungraduated.
+             */
+            dueAt: string | null;
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Canonical facet identifier. */
+            facetKey: string;
+            /**
+             * @description Current FSRS-6 state.
+             * @enum {string}
+             */
+            fsrsState: "new" | "learning" | "review" | "relearning";
+            /** @description Whether this card has graduated from lessons. */
+            graduated: boolean;
+            /**
+             * Format: int64
+             * @description Total lapses.
+             */
+            lapses: number;
+            /**
+             * Format: date-time
+             * @description Previous review timestamp (UTC ISO-8601), or null.
+             */
+            lastReviewAt: string | null;
+            /** @description Opaque origin collection public ID, or null. */
+            originCollectionId: string | null;
+            /** @description Origin collection title (null when inaccessible or unset). */
+            originCollectionTitle: string | null;
+            /** @description Origin content locale. */
+            originLocale: string;
+            /** @description Locale-resolved primary meaning. */
+            primaryMeaning: string;
+            /**
+             * Format: int64
+             * @description Total review repetitions.
+             */
+            reps: number;
+            /**
+             * Format: double
+             * @description Current FSRS stability in days.
+             */
+            stability: number;
+            /**
+             * @description Card lifecycle status.
+             * @enum {string}
+             */
+            status: "active" | "suspended" | "known";
+            /**
+             * Format: int64
+             * @description Current learning/relearning step.
+             */
+            step: number;
+            /**
+             * Format: date-time
+             * @description Last update timestamp (UTC ISO-8601).
+             */
+            updatedAt: string;
+            /**
+             * Format: int64
+             * @description Monotonic optimistic-concurrency version.
+             */
+            version: number;
+        };
+        SRSDeckCoverageSummaryDTO: {
+            /** @description Resolved content locale for this deck. */
+            activeLocale: string;
+            /** @description Opaque collection public ID. */
+            collectionId: string;
+            /** @description Collection title. */
+            collectionTitle: string;
+            /**
+             * Format: int64
+             * @description Configured daily new-facet cap, or null when uncapped.
+             */
+            dailyNewFacetsLimit: number | null;
+            /**
+             * Format: int64
+             * @description Remaining daily new facets before rollover, or null when uncapped.
+             */
+            dailyNewFacetsRemaining: number | null;
+            /**
+             * Format: int64
+             * @description New facets graduated since the current local rollover.
+             */
+            dailyNewFacetsUsed: number;
+            /**
+             * Format: int64
+             * @description Unburied active graduated facets currently due.
+             */
+            dueReviewFacets: number;
+            /** @description Whether the learner is enrolled in this root deck. */
+            enrolled: boolean;
+            /**
+             * @description Enrollment status when enrolled, or null.
+             * @enum {string|null}
+             */
+            enrollmentStatus: "active" | "paused" | null;
+            /**
+             * Format: int64
+             * @description Entries with a mix of unlearned and learned/known/suspended facets.
+             */
+            inProgressEntries: number;
+            /**
+             * Format: int64
+             * @description Entries marked known.
+             */
+            knownEntries: number;
+            /**
+             * Format: int64
+             * @description Facets marked known.
+             */
+            knownFacets: number;
+            /**
+             * Format: int64
+             * @description Entries with all remaining active facets graduated.
+             */
+            learnedEntries: number;
+            /**
+             * Format: int64
+             * @description Graduated facets in learning state.
+             */
+            learningFacets: number;
+            /**
+             * Format: int64
+             * @description Entries with all active facets unlearned.
+             */
+            newEntries: number;
+            /**
+             * Format: int64
+             * @description Unlearned active facets.
+             */
+            newFacets: number;
+            /**
+             * Format: int64
+             * @description Graduated facets in relearning state.
+             */
+            relearningFacets: number;
+            /**
+             * Format: int64
+             * @description Graduated facets in review state.
+             */
+            reviewFacets: number;
+            /**
+             * Format: int64
+             * @description Entries with all active facets suspended.
+             */
+            suspendedEntries: number;
+            /**
+             * Format: int64
+             * @description Facets suspended.
+             */
+            suspendedFacets: number;
+            /**
+             * Format: int64
+             * @description Total active eligible facets across the deck tree.
+             */
+            totalActiveFacets: number;
+            /**
+             * Format: int64
+             * @description Total eligible entries in the deck tree.
+             */
+            totalEntries: number;
+            /**
+             * Format: int64
+             * @description Active graduated cards unique to this deck tree.
+             */
+            uniqueActiveCardCount: number;
+        };
+        SRSEnrollmentDTO: {
+            /** @description Whether the learner currently has read access to the deck. */
+            accessible: boolean;
+            /**
+             * Format: date-time
+             * @description Enrollment creation timestamp (UTC ISO-8601).
+             */
+            createdAt: string;
+            /**
+             * Format: int64
+             * @description Optional daily new-facet cap (0..500), or null when uncapped.
+             */
+            dailyNewFacetsLimit: number | null;
+            /** @description Resolved effective card types used for this deck. */
+            effectiveCardTypes: ("radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading")[];
+            /** @description Per-deck card type overrides when overrideCardTypes is true. */
+            enabledCardTypes: ("radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading")[];
+            /** @description Deck enabled content locales. */
+            enabledLocales: string[];
+            /** @description Optional content locale override, or null to use deck default. */
+            localeOverride: string | null;
+            /** @description Whether this deck overrides user default card types. */
+            overrideCardTypes: boolean;
+            /** @description Deck primary content locale (empty when inaccessible). */
+            primaryLocale: string;
+            /**
+             * Format: int64
+             * @description Global lesson selection priority (lower is higher priority).
+             */
+            priority: number;
+            /** @description Opaque root collection public ID. */
+            rootCollectionId: string;
+            /**
+             * @description Enrollment lifecycle status.
+             * @enum {string}
+             */
+            status: "active" | "paused";
+            /** @description Deck title (empty when access has been revoked). */
+            title: string;
+            /**
+             * Format: date-time
+             * @description Last enrollment update timestamp (UTC ISO-8601).
+             */
+            updatedAt: string;
+        };
+        SRSGlobalSummaryDTO: {
+            /**
+             * Format: int64
+             * @description Number of active non-expired lesson sessions.
+             */
+            activeLessonSessionCount: number;
+            /**
+             * Format: date-time
+             * @description Server timestamp when the summary was computed (UTC ISO-8601).
+             */
+            asOf: string;
+            /**
+             * Format: int64
+             * @description Total currently available lesson facets across active enrolled decks.
+             */
+            availableLessonsCount: number;
+            /**
+             * Format: int64
+             * @description Due cards currently buried until rollover.
+             */
+            buriedDueCount: number;
+            /**
+             * Format: int64
+             * @description Unburied due cards in learning state.
+             */
+            dueLearningCount: number;
+            /**
+             * Format: int64
+             * @description Unburied due cards in relearning state.
+             */
+            dueRelearningCount: number;
+            /**
+             * Format: int64
+             * @description Unburied due cards in review state.
+             */
+            dueReviewCount: number;
+            /**
+             * Format: int64
+             * @description Total unburied due review cards.
+             */
+            dueReviewsCount: number;
+            /** @description Coverage summaries for accessible enrolled decks. */
+            enrolledDecks: components["schemas"]["SRSDeckCoverageSummaryDTO"][];
+            /**
+             * Format: int64
+             * @description Total cards marked known.
+             */
+            knownCards: number;
+            /**
+             * Format: int64
+             * @description Facets graduated since the current local rollover.
+             */
+            lessonsTodayCount: number;
+            /**
+             * Format: date-time
+             * @description Earliest upcoming review timestamp (UTC ISO-8601), or null.
+             */
+            nextReviewDueAt: string | null;
+            /**
+             * Format: int64
+             * @description Reviews logged since the current local rollover.
+             */
+            reviewsTodayCount: number;
+            /**
+             * Format: int64
+             * @description Total suspended cards.
+             */
+            suspendedCards: number;
+            /**
+             * Format: int64
+             * @description Total graduated active cards across all states.
+             */
+            totalLearnedCards: number;
+        };
+        SRSGraduatedCardSummaryDTO: {
+            /** @description Opaque SRS card public ID. */
+            cardId: string;
+            /**
+             * @description Card type.
+             * @enum {string}
+             */
+            cardType: "radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading";
+            /**
+             * Format: date-time
+             * @description Initial scheduled review timestamp (UTC ISO-8601), or null when skipped.
+             */
+            dueAt: string | null;
+            /** @description Opaque lexicon entry public ID. */
+            entryId: string;
+            /** @description Facet identifier. */
+            facetKey: string;
+            /** @description True if this facet was already graduated before lesson completion. */
+            skippedAlreadyLearned: boolean;
+        };
+        SRSIntervalPreviewDTO: {
+            /**
+             * Format: date-time
+             * @description Projected next due timestamp (UTC ISO-8601).
+             */
+            dueAt: string;
+            /**
+             * Format: int64
+             * @description Projected interval length in seconds.
+             */
+            intervalSeconds: number;
+            /**
+             * @description Resulting FSRS state.
+             * @enum {string}
+             */
+            nextState: "new" | "learning" | "review" | "relearning";
+            /**
+             * @description Recall rating.
+             * @enum {string}
+             */
+            rating: "again" | "hard" | "good" | "easy";
+        };
+        SRSIntervalPreviewSetDTO: {
+            /** @description Preview when rated again. */
+            again: components["schemas"]["SRSIntervalPreviewDTO"];
+            /** @description Preview when rated easy. */
+            easy: components["schemas"]["SRSIntervalPreviewDTO"];
+            /** @description Preview when rated good. */
+            good: components["schemas"]["SRSIntervalPreviewDTO"];
+            /** @description Preview when rated hard. */
+            hard: components["schemas"]["SRSIntervalPreviewDTO"];
+        };
+        SRSKanjiIntroPayloadDTO: {
+            /** @description Active lesson locale. */
+            activeLocale: string;
+            /** @description Attached vocabulary previews. */
+            attachedVocab: components["schemas"]["SRSAttachedVocabPreviewDTO"][];
+            /** @description Kanji character glyph. */
+            character: string;
+            /** @description Constituent component chips. */
+            components: components["schemas"]["CardComponentRefDTO"][];
+            /** @description Deck item note document, or null. */
+            deckNote: components["schemas"]["RichDoc"] | null;
+            /**
+             * @description Entry kind discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            entryKind: "kanji";
+            /**
+             * Format: int64
+             * @description JLPT level (5..1) if assigned.
+             */
+            jlptLevel?: number | null;
+            /**
+             * Format: int64
+             * @description Joyo grade (1..8) if assigned.
+             */
+            joyoGrade?: number | null;
+            /** @description Resolved meaning mnemonic document, or null. */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Locale that supplied the meaning mnemonic. */
+            meaningMnemonicLocale: string;
+            /**
+             * @description Origin of the meaning mnemonic.
+             * @enum {string}
+             */
+            meaningMnemonicSource: "base" | "collection";
+            /** @description Active meanings and deck synonyms. */
+            meanings: components["schemas"]["MeaningItemDTO"][];
+            /** @description Resolved reading mnemonic document, or null. */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Locale that supplied the reading mnemonic. */
+            readingMnemonicLocale: string;
+            /**
+             * @description Origin of the reading mnemonic.
+             * @enum {string}
+             */
+            readingMnemonicSource: "base" | "collection";
+            /** @description Active readings ordered by on, kun, nanori. */
+            readings: components["schemas"]["ReadingItemDTO"][];
+            /** @description Locale that supplied active meanings. */
+            resolvedMeaningLocale: string;
+            /** @description Opaque source collection public ID. */
+            sourceCollectionId?: string;
+            /** @description Source collection title snapshot. */
+            sourceCollectionTitle?: string;
+            /**
+             * Format: int64
+             * @description Canonical stroke count.
+             */
+            strokeCount: number;
+            /** @description Ordered KanjiVG SVG path data strings. */
+            strokePaths: string[];
+            /** @description Learner's personal meaning mnemonic document, or null. */
+            userMeaningMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Learner's personal reading mnemonic document, or null. */
+            userReadingMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Learner's personal synonyms. */
+            userSynonyms: string[];
+        };
+        SRSLessonCandidateEntryDTO: {
+            /** @description Whether this radical shares an identical glyph with a kanji already learned. */
+            coveredByIdenticalKanji: boolean;
+            /** @description Glyph or display headword. */
+            display: string;
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Active unlearned facets belonging to this entry. */
+            facets: components["schemas"]["SRSLessonCandidateFacetDTO"][];
+            /** @description Whether unsatisfied prerequisites currently block this entry. */
+            locked: boolean;
+            /** @description Unsatisfied prerequisites blocking this entry. */
+            missingPrerequisites: components["schemas"]["SRSMissingPrerequisiteDTO"][];
+            /** @description Opaque root deck public ID where this candidate originated. */
+            originCollectionId: string;
+            /** @description Resolved content locale for this candidate. */
+            originLocale: string;
+            /** @description Locale-resolved primary meaning. */
+            primaryMeaning: string;
+        };
+        SRSLessonCandidateFacetDTO: {
+            /**
+             * @description Card type for this facet.
+             * @enum {string}
+             */
+            cardType: "radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading";
+            /** @description Canonical facet identifier. */
+            facetKey: string;
+            /**
+             * @description Current card status.
+             * @enum {string}
+             */
+            status: "active" | "suspended" | "known";
+        };
+        SRSLessonCandidatesResponseDTO: {
+            /**
+             * Format: date-time
+             * @description Server timestamp when candidates were evaluated (UTC ISO-8601).
+             */
+            asOf: string;
+            /**
+             * Format: int64
+             * @description Remaining daily new-facet allowance, or null when uncapped.
+             */
+            dailyNewFacetsRemaining: number | null;
+            /**
+             * Format: int64
+             * @description Total unlocked eligible entries in scope.
+             */
+            eligibleEntryCount: number;
+            /**
+             * Format: int64
+             * @description Total unlearned facets across unlocked eligible entries in scope.
+             */
+            eligibleFacetCount: number;
+            /**
+             * Format: int64
+             * @description Effective whole-entry facet budget used for batch selection.
+             */
+            facetBudget: number;
+            /** @description Locked entries (populated when includeLocked=true). */
+            lockedEntries: components["schemas"]["SRSLessonCandidateEntryDTO"][];
+            /**
+             * Format: int64
+             * @description Total prerequisite-locked entries in scope.
+             */
+            lockedEntryCount: number;
+            /** @description Whole-entry facet-budgeted recommended lesson batch. */
+            recommendedBatch: components["schemas"]["SRSLessonCandidateEntryDTO"][];
+            /**
+             * Format: int64
+             * @description Total unlearned facets across recommendedBatch.
+             */
+            recommendedFacetCount: number;
+        };
+        SRSLessonEntryIntroDTO: {
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Opaque origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Resolved content locale snapshot. */
+            originLocale: string;
+            /** @description Resolved intro sheet payload. */
+            payload: components["schemas"]["SRSRadicalIntroPayloadDTO"] | components["schemas"]["SRSKanjiIntroPayloadDTO"] | components["schemas"]["SRSVocabIntroPayloadDTO"];
+            /**
+             * Format: int64
+             * @description Zero-based position in the lesson intro sequence.
+             */
+            position: number;
+        };
+        SRSLessonGraduationResultDTO: {
+            /** @description Per-facet graduation outcomes. */
+            cards: components["schemas"]["SRSGraduatedCardSummaryDTO"][];
+            /**
+             * Format: date-time
+             * @description Earliest due timestamp across graduated facets, or null.
+             */
+            firstDueAt: string | null;
+            /**
+             * Format: int64
+             * @description Number of facets newly graduated into srs_cards.
+             */
+            graduatedCount: number;
+            /**
+             * Format: int64
+             * @description Number of facets skipped because they were already graduated.
+             */
+            skippedCount: number;
+        };
+        SRSLessonKanjiMeaningCardDTO: {
+            /**
+             * Format: int64
+             * @description Submitted attempt count on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "kanji_meaning";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier. */
+            facetKey: string;
+            /** @description Opaque lesson card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Opaque origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Resolved kanji meaning card payload. */
+            payload: components["schemas"]["KanjiMeaningPayloadDTO"];
+            /**
+             * @description Card status inside the lesson quiz.
+             * @enum {string}
+             */
+            status: "pending" | "cleared";
+            /**
+             * Format: int64
+             * @description Incorrect or dont_know attempt count on this card.
+             */
+            wrongCount: number;
+        };
+        SRSLessonKanjiReadingCardDTO: {
+            /**
+             * Format: int64
+             * @description Submitted attempt count on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "kanji_reading";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier. */
+            facetKey: string;
+            /** @description Opaque lesson card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Opaque origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Resolved kanji reading card payload. */
+            payload: components["schemas"]["KanjiReadingPayloadDTO"];
+            /**
+             * @description Card status inside the lesson quiz.
+             * @enum {string}
+             */
+            status: "pending" | "cleared";
+            /**
+             * Format: int64
+             * @description Incorrect or dont_know attempt count on this card.
+             */
+            wrongCount: number;
+        };
+        SRSLessonKanjiWritingCardDTO: {
+            /**
+             * Format: int64
+             * @description Submitted attempt count on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "kanji_writing";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier. */
+            facetKey: string;
+            /** @description Opaque lesson card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Opaque origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Resolved kanji writing card payload. */
+            payload: components["schemas"]["KanjiWritingPayloadDTO"];
+            /**
+             * @description Card status inside the lesson quiz.
+             * @enum {string}
+             */
+            status: "pending" | "cleared";
+            /**
+             * Format: int64
+             * @description Incorrect or dont_know attempt count on this card.
+             */
+            wrongCount: number;
+        };
+        SRSLessonProgressDTO: {
+            /**
+             * Format: int64
+             * @description Cards cleared so far.
+             */
+            clearedCards: number;
+            /**
+             * Format: int64
+             * @description Cards answered correctly on the first attempt.
+             */
+            firstTryCorrectCards: number;
+            /**
+             * Format: int64
+             * @description Cards still pending.
+             */
+            remainingCards: number;
+            /**
+             * Format: int64
+             * @description Total submitted quiz attempts.
+             */
+            totalAttempts: number;
+            /**
+             * Format: int64
+             * @description Total quiz cards in this lesson session.
+             */
+            totalCards: number;
+        };
+        SRSLessonRadicalNamingCardDTO: {
+            /**
+             * Format: int64
+             * @description Submitted attempt count on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "radical_naming";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier. */
+            facetKey: string;
+            /** @description Opaque lesson card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Opaque origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Resolved radical naming card payload. */
+            payload: components["schemas"]["RadicalNamingPayloadDTO"];
+            /**
+             * @description Card status inside the lesson quiz.
+             * @enum {string}
+             */
+            status: "pending" | "cleared";
+            /**
+             * Format: int64
+             * @description Incorrect or dont_know attempt count on this card.
+             */
+            wrongCount: number;
+        };
+        SRSLessonSessionDetailDTO: {
+            /**
+             * Format: date-time
+             * @description Completion or abandonment timestamp (UTC ISO-8601), or null.
+             */
+            completedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp (UTC ISO-8601).
+             */
+            createdAt: string;
+            /** @description Current pending quiz card, or null when finished or abandoned. */
+            currentCard: components["schemas"]["SRSLessonRadicalNamingCardDTO"] | components["schemas"]["SRSLessonKanjiMeaningCardDTO"] | components["schemas"]["SRSLessonKanjiReadingCardDTO"] | components["schemas"]["SRSLessonKanjiWritingCardDTO"] | components["schemas"]["SRSLessonVocabMeaningCardDTO"] | components["schemas"]["SRSLessonVocabReadingCardDTO"] | null;
+            /**
+             * Format: int64
+             * @description Number of entries introduced in this lesson.
+             */
+            entryCount: number;
+            /**
+             * Format: date-time
+             * @description Expiry timestamp after which the session is pruned (UTC ISO-8601).
+             */
+            expiresAt: string;
+            /**
+             * Format: int64
+             * @description Facet budget used when constructing this lesson.
+             */
+            facetBudget: number;
+            /** @description Graduation result populated when the lesson completes. */
+            graduation?: components["schemas"]["SRSLessonGraduationResultDTO"];
+            /** @description Opaque lesson session public ID. */
+            id: string;
+            /** @description Ordered entry intro sheets. */
+            introEntries: components["schemas"]["SRSLessonEntryIntroDTO"][];
+            /**
+             * Format: int64
+             * @description Saved zero-based intro slide index for resume.
+             */
+            introIndex: number;
+            /**
+             * Format: date-time
+             * @description Last learner activity timestamp (UTC ISO-8601).
+             */
+            lastActivityAt: string;
+            /** @description Resolved lesson content locale. */
+            locale: string;
+            /**
+             * @description Current lesson phase.
+             * @enum {string}
+             */
+            phase: "intro" | "quiz";
+            /** @description Quiz progress counters. */
+            progress: components["schemas"]["SRSLessonProgressDTO"];
+            /** @description Persisted quiz UI settings. */
+            settings: components["schemas"]["SRSLessonSettingsDTO"];
+            /** @description Source collection public ID if scoped to one deck, or null. */
+            sourceCollectionId: string | null;
+            /**
+             * @description Session lifecycle status.
+             * @enum {string}
+             */
+            status: "active" | "completed" | "abandoned";
+            /** @description Next up to 3 pending quiz cards for instant transitions. */
+            upcomingCards: (components["schemas"]["SRSLessonRadicalNamingCardDTO"] | components["schemas"]["SRSLessonKanjiMeaningCardDTO"] | components["schemas"]["SRSLessonKanjiReadingCardDTO"] | components["schemas"]["SRSLessonKanjiWritingCardDTO"] | components["schemas"]["SRSLessonVocabMeaningCardDTO"] | components["schemas"]["SRSLessonVocabReadingCardDTO"])[];
+            /**
+             * Format: date-time
+             * @description Last update timestamp (UTC ISO-8601).
+             */
+            updatedAt: string;
+        };
+        SRSLessonSessionSummaryDTO: {
+            /**
+             * Format: date-time
+             * @description Completion or abandonment timestamp (UTC ISO-8601), or null.
+             */
+            completedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Creation timestamp (UTC ISO-8601).
+             */
+            createdAt: string;
+            /**
+             * Format: int64
+             * @description Number of entries introduced in this lesson.
+             */
+            entryCount: number;
+            /**
+             * Format: date-time
+             * @description Expiry timestamp after which the session is pruned (UTC ISO-8601).
+             */
+            expiresAt: string;
+            /**
+             * Format: int64
+             * @description Facet budget used when constructing this lesson.
+             */
+            facetBudget: number;
+            /** @description Opaque lesson session public ID. */
+            id: string;
+            /**
+             * Format: int64
+             * @description Saved zero-based intro slide index for resume.
+             */
+            introIndex: number;
+            /**
+             * Format: date-time
+             * @description Last learner activity timestamp (UTC ISO-8601).
+             */
+            lastActivityAt: string;
+            /** @description Resolved lesson content locale. */
+            locale: string;
+            /**
+             * @description Current lesson phase.
+             * @enum {string}
+             */
+            phase: "intro" | "quiz";
+            /** @description Quiz progress counters. */
+            progress: components["schemas"]["SRSLessonProgressDTO"];
+            /** @description Persisted quiz UI settings. */
+            settings: components["schemas"]["SRSLessonSettingsDTO"];
+            /** @description Source collection public ID if scoped to one deck, or null. */
+            sourceCollectionId: string | null;
+            /**
+             * @description Session lifecycle status.
+             * @enum {string}
+             */
+            status: "active" | "completed" | "abandoned";
+            /**
+             * Format: date-time
+             * @description Last update timestamp (UTC ISO-8601).
+             */
+            updatedAt: string;
+        };
+        SRSLessonSettingsDTO: {
+            /**
+             * @description Strictness mode for meaning cards.
+             * @enum {string}
+             */
+            meaningStrictness: "any_one" | "all_shown" | "all_hidden";
+            /**
+             * @description Primary answer modality.
+             * @enum {string}
+             */
+            modality: "typed" | "flip";
+            /**
+             * @description Okurigana display mode for kun'yomi cards.
+             * @enum {string}
+             */
+            okuriganaMode: "guided" | "strict";
+            /**
+             * @description Strictness mode for reading cards.
+             * @enum {string}
+             */
+            readingStrictness: "count_shown" | "count_hidden";
+        };
+        SRSLessonVocabMeaningCardDTO: {
+            /**
+             * Format: int64
+             * @description Submitted attempt count on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "vocab_meaning";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier. */
+            facetKey: string;
+            /** @description Opaque lesson card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Opaque origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Resolved vocab meaning card payload. */
+            payload: components["schemas"]["VocabMeaningPayloadDTO"];
+            /**
+             * @description Card status inside the lesson quiz.
+             * @enum {string}
+             */
+            status: "pending" | "cleared";
+            /**
+             * Format: int64
+             * @description Incorrect or dont_know attempt count on this card.
+             */
+            wrongCount: number;
+        };
+        SRSLessonVocabReadingCardDTO: {
+            /**
+             * Format: int64
+             * @description Submitted attempt count on this card.
+             */
+            attemptCount: number;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "vocab_reading";
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Facet identifier. */
+            facetKey: string;
+            /** @description Opaque lesson card public ID. */
+            id: string;
+            /**
+             * @description Most recent outcome recorded on this card.
+             * @enum {string|null}
+             */
+            lastOutcome?: "correct" | "incorrect" | "dont_know" | null;
+            /** @description Whether the most recent outcome used an escape-hatch override. */
+            lastOverridden: boolean;
+            /** @description Opaque origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Resolved vocab reading card payload. */
+            payload: components["schemas"]["VocabReadingPayloadDTO"];
+            /**
+             * @description Card status inside the lesson quiz.
+             * @enum {string}
+             */
+            status: "pending" | "cleared";
+            /**
+             * Format: int64
+             * @description Incorrect or dont_know attempt count on this card.
+             */
+            wrongCount: number;
+        };
+        SRSMissingPrerequisiteDTO: {
+            /**
+             * Format: double
+             * @description Current FSRS stability in days when learned, or null.
+             */
+            currentStability: number | null;
+            /** @description Glyph or display label for the prerequisite entry. */
+            display: string;
+            /** @description Opaque prerequisite lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Prerequisite entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /**
+             * @description Why the prerequisite is unsatisfied.
+             * @enum {string}
+             */
+            reason: "unlearned" | "below_stability";
+            /**
+             * Format: double
+             * @description Configured stability threshold in days, or null.
+             */
+            requiredStability: number | null;
+        };
+        SRSRadicalIntroPayloadDTO: {
+            /** @description Active lesson locale. */
+            activeLocale: string;
+            /** @description Radical character glyph. */
+            character: string;
+            /** @description Deck item note document, or null. */
+            deckNote: components["schemas"]["RichDoc"] | null;
+            /**
+             * @description Entry kind discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            entryKind: "radical";
+            /** @description Traditional Japanese radical name. */
+            japaneseName?: string;
+            /**
+             * Format: int64
+             * @description Kangxi radical number (1..214) if applicable.
+             */
+            kangxiNumber?: number | null;
+            /** @description Resolved meaning mnemonic document, or null. */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Locale that supplied the meaning mnemonic. */
+            meaningMnemonicLocale: string;
+            /**
+             * @description Origin of the meaning mnemonic.
+             * @enum {string}
+             */
+            meaningMnemonicSource: "base" | "collection";
+            /** @description Active radical names and deck synonyms. */
+            meanings: components["schemas"]["MeaningItemDTO"][];
+            /** @description Origin kanji from which this radical derives, if any. */
+            originKanji?: components["schemas"]["StudyRadicalOriginKanjiRefDTO"];
+            /** @description Typical structural positions inside kanji. */
+            positions: string[];
+            /** @description Locale that supplied active meanings. */
+            resolvedMeaningLocale: string;
+            /** @description Canonical radical slug. */
+            slug: string;
+            /** @description Opaque source collection public ID. */
+            sourceCollectionId?: string;
+            /** @description Source collection title snapshot. */
+            sourceCollectionTitle?: string;
+            /**
+             * Format: int64
+             * @description Canonical stroke count.
+             */
+            strokeCount: number;
+            /** @description Learner's personal meaning mnemonic document, or null. */
+            userMeaningMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Learner's personal synonyms. */
+            userSynonyms: string[];
+        };
+        SRSReviewKanjiMeaningCardDTO: {
+            /**
+             * Format: date-time
+             * @description Buried-until timestamp (UTC ISO-8601), or null.
+             */
+            buriedUntil: string | null;
+            /** @description Opaque SRS card public ID. */
+            cardId: string;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "kanji_meaning";
+            /**
+             * Format: double
+             * @description Current FSRS difficulty (1..10).
+             */
+            difficulty: number;
+            /**
+             * Format: date-time
+             * @description Current due timestamp (UTC ISO-8601).
+             */
+            dueAt: string;
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Canonical facet identifier. */
+            facetKey: string;
+            /**
+             * @description Current FSRS-6 state.
+             * @enum {string}
+             */
+            fsrsState: "new" | "learning" | "review" | "relearning";
+            /** @description Deterministic 4-rating FSRS-6 interval previews. */
+            intervalPreviews: components["schemas"]["SRSIntervalPreviewSetDTO"];
+            /**
+             * Format: int64
+             * @description Total lapse count.
+             */
+            lapses: number;
+            /**
+             * Format: date-time
+             * @description Previous review timestamp (UTC ISO-8601), or null.
+             */
+            lastReviewAt: string | null;
+            /** @description Origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Origin content locale. */
+            originLocale: string;
+            /** @description Resolved kanji meaning card payload. */
+            payload: components["schemas"]["KanjiMeaningPayloadDTO"];
+            /**
+             * Format: int64
+             * @description Total review repetitions.
+             */
+            reps: number;
+            /** @description Collection public ID whose overlay supplied this card snapshot, if any. */
+            resolvedFromCollectionId?: string | null;
+            /**
+             * Format: double
+             * @description Current FSRS stability in days.
+             */
+            stability: number;
+            /**
+             * Format: int64
+             * @description Current intraday learning/relearning step.
+             */
+            step: number;
+            /**
+             * Format: int64
+             * @description Monotonic optimistic-concurrency version.
+             */
+            version: number;
+        };
+        SRSReviewKanjiReadingCardDTO: {
+            /**
+             * Format: date-time
+             * @description Buried-until timestamp (UTC ISO-8601), or null.
+             */
+            buriedUntil: string | null;
+            /** @description Opaque SRS card public ID. */
+            cardId: string;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "kanji_reading";
+            /**
+             * Format: double
+             * @description Current FSRS difficulty (1..10).
+             */
+            difficulty: number;
+            /**
+             * Format: date-time
+             * @description Current due timestamp (UTC ISO-8601).
+             */
+            dueAt: string;
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Canonical facet identifier. */
+            facetKey: string;
+            /**
+             * @description Current FSRS-6 state.
+             * @enum {string}
+             */
+            fsrsState: "new" | "learning" | "review" | "relearning";
+            /** @description Deterministic 4-rating FSRS-6 interval previews. */
+            intervalPreviews: components["schemas"]["SRSIntervalPreviewSetDTO"];
+            /**
+             * Format: int64
+             * @description Total lapse count.
+             */
+            lapses: number;
+            /**
+             * Format: date-time
+             * @description Previous review timestamp (UTC ISO-8601), or null.
+             */
+            lastReviewAt: string | null;
+            /** @description Origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Origin content locale. */
+            originLocale: string;
+            /** @description Resolved kanji reading card payload. */
+            payload: components["schemas"]["KanjiReadingPayloadDTO"];
+            /**
+             * Format: int64
+             * @description Total review repetitions.
+             */
+            reps: number;
+            /** @description Collection public ID whose overlay supplied this card snapshot, if any. */
+            resolvedFromCollectionId?: string | null;
+            /**
+             * Format: double
+             * @description Current FSRS stability in days.
+             */
+            stability: number;
+            /**
+             * Format: int64
+             * @description Current intraday learning/relearning step.
+             */
+            step: number;
+            /**
+             * Format: int64
+             * @description Monotonic optimistic-concurrency version.
+             */
+            version: number;
+        };
+        SRSReviewKanjiWritingCardDTO: {
+            /**
+             * Format: date-time
+             * @description Buried-until timestamp (UTC ISO-8601), or null.
+             */
+            buriedUntil: string | null;
+            /** @description Opaque SRS card public ID. */
+            cardId: string;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "kanji_writing";
+            /**
+             * Format: double
+             * @description Current FSRS difficulty (1..10).
+             */
+            difficulty: number;
+            /**
+             * Format: date-time
+             * @description Current due timestamp (UTC ISO-8601).
+             */
+            dueAt: string;
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Canonical facet identifier. */
+            facetKey: string;
+            /**
+             * @description Current FSRS-6 state.
+             * @enum {string}
+             */
+            fsrsState: "new" | "learning" | "review" | "relearning";
+            /** @description Deterministic 4-rating FSRS-6 interval previews. */
+            intervalPreviews: components["schemas"]["SRSIntervalPreviewSetDTO"];
+            /**
+             * Format: int64
+             * @description Total lapse count.
+             */
+            lapses: number;
+            /**
+             * Format: date-time
+             * @description Previous review timestamp (UTC ISO-8601), or null.
+             */
+            lastReviewAt: string | null;
+            /** @description Origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Origin content locale. */
+            originLocale: string;
+            /** @description Resolved kanji writing card payload. */
+            payload: components["schemas"]["KanjiWritingPayloadDTO"];
+            /**
+             * Format: int64
+             * @description Total review repetitions.
+             */
+            reps: number;
+            /** @description Collection public ID whose overlay supplied this card snapshot, if any. */
+            resolvedFromCollectionId?: string | null;
+            /**
+             * Format: double
+             * @description Current FSRS stability in days.
+             */
+            stability: number;
+            /**
+             * Format: int64
+             * @description Current intraday learning/relearning step.
+             */
+            step: number;
+            /**
+             * Format: int64
+             * @description Monotonic optimistic-concurrency version.
+             */
+            version: number;
+        };
+        SRSReviewQueueResponseDTO: {
+            /**
+             * Format: date-time
+             * @description Server timestamp when the queue was assembled (UTC ISO-8601).
+             */
+            asOf: string;
+            /**
+             * Format: int64
+             * @description Due cards in scope currently buried until rollover.
+             */
+            buriedCount: number;
+            /** @description Due unburied review cards in presentation order. */
+            items: (components["schemas"]["SRSReviewRadicalNamingCardDTO"] | components["schemas"]["SRSReviewKanjiMeaningCardDTO"] | components["schemas"]["SRSReviewKanjiReadingCardDTO"] | components["schemas"]["SRSReviewKanjiWritingCardDTO"] | components["schemas"]["SRSReviewVocabMeaningCardDTO"] | components["schemas"]["SRSReviewVocabReadingCardDTO"])[];
+            /**
+             * Format: date-time
+             * @description Earliest future due timestamp (UTC ISO-8601), or null.
+             */
+            nextDueAt: string | null;
+            /**
+             * Format: int64
+             * @description Total unburied due cards matching the requested scope.
+             */
+            total: number;
+        };
+        SRSReviewRadicalNamingCardDTO: {
+            /**
+             * Format: date-time
+             * @description Buried-until timestamp (UTC ISO-8601), or null.
+             */
+            buriedUntil: string | null;
+            /** @description Opaque SRS card public ID. */
+            cardId: string;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "radical_naming";
+            /**
+             * Format: double
+             * @description Current FSRS difficulty (1..10).
+             */
+            difficulty: number;
+            /**
+             * Format: date-time
+             * @description Current due timestamp (UTC ISO-8601).
+             */
+            dueAt: string;
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Canonical facet identifier. */
+            facetKey: string;
+            /**
+             * @description Current FSRS-6 state.
+             * @enum {string}
+             */
+            fsrsState: "new" | "learning" | "review" | "relearning";
+            /** @description Deterministic 4-rating FSRS-6 interval previews. */
+            intervalPreviews: components["schemas"]["SRSIntervalPreviewSetDTO"];
+            /**
+             * Format: int64
+             * @description Total lapse count.
+             */
+            lapses: number;
+            /**
+             * Format: date-time
+             * @description Previous review timestamp (UTC ISO-8601), or null.
+             */
+            lastReviewAt: string | null;
+            /** @description Origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Origin content locale. */
+            originLocale: string;
+            /** @description Resolved radical naming card payload. */
+            payload: components["schemas"]["RadicalNamingPayloadDTO"];
+            /**
+             * Format: int64
+             * @description Total review repetitions.
+             */
+            reps: number;
+            /** @description Collection public ID whose overlay supplied this card snapshot, if any. */
+            resolvedFromCollectionId?: string | null;
+            /**
+             * Format: double
+             * @description Current FSRS stability in days.
+             */
+            stability: number;
+            /**
+             * Format: int64
+             * @description Current intraday learning/relearning step.
+             */
+            step: number;
+            /**
+             * Format: int64
+             * @description Monotonic optimistic-concurrency version.
+             */
+            version: number;
+        };
+        SRSReviewVocabMeaningCardDTO: {
+            /**
+             * Format: date-time
+             * @description Buried-until timestamp (UTC ISO-8601), or null.
+             */
+            buriedUntil: string | null;
+            /** @description Opaque SRS card public ID. */
+            cardId: string;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "vocab_meaning";
+            /**
+             * Format: double
+             * @description Current FSRS difficulty (1..10).
+             */
+            difficulty: number;
+            /**
+             * Format: date-time
+             * @description Current due timestamp (UTC ISO-8601).
+             */
+            dueAt: string;
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Canonical facet identifier. */
+            facetKey: string;
+            /**
+             * @description Current FSRS-6 state.
+             * @enum {string}
+             */
+            fsrsState: "new" | "learning" | "review" | "relearning";
+            /** @description Deterministic 4-rating FSRS-6 interval previews. */
+            intervalPreviews: components["schemas"]["SRSIntervalPreviewSetDTO"];
+            /**
+             * Format: int64
+             * @description Total lapse count.
+             */
+            lapses: number;
+            /**
+             * Format: date-time
+             * @description Previous review timestamp (UTC ISO-8601), or null.
+             */
+            lastReviewAt: string | null;
+            /** @description Origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Origin content locale. */
+            originLocale: string;
+            /** @description Resolved vocab meaning card payload. */
+            payload: components["schemas"]["VocabMeaningPayloadDTO"];
+            /**
+             * Format: int64
+             * @description Total review repetitions.
+             */
+            reps: number;
+            /** @description Collection public ID whose overlay supplied this card snapshot, if any. */
+            resolvedFromCollectionId?: string | null;
+            /**
+             * Format: double
+             * @description Current FSRS stability in days.
+             */
+            stability: number;
+            /**
+             * Format: int64
+             * @description Current intraday learning/relearning step.
+             */
+            step: number;
+            /**
+             * Format: int64
+             * @description Monotonic optimistic-concurrency version.
+             */
+            version: number;
+        };
+        SRSReviewVocabReadingCardDTO: {
+            /**
+             * Format: date-time
+             * @description Buried-until timestamp (UTC ISO-8601), or null.
+             */
+            buriedUntil: string | null;
+            /** @description Opaque SRS card public ID. */
+            cardId: string;
+            /**
+             * @description Card type discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            cardType: "vocab_reading";
+            /**
+             * Format: double
+             * @description Current FSRS difficulty (1..10).
+             */
+            difficulty: number;
+            /**
+             * Format: date-time
+             * @description Current due timestamp (UTC ISO-8601).
+             */
+            dueAt: string;
+            /** @description Opaque canonical lexicon entry public ID. */
+            entryId: string;
+            /**
+             * @description Canonical entry kind.
+             * @enum {string}
+             */
+            entryKind: "kanji" | "radical" | "vocab";
+            /** @description Canonical facet identifier. */
+            facetKey: string;
+            /**
+             * @description Current FSRS-6 state.
+             * @enum {string}
+             */
+            fsrsState: "new" | "learning" | "review" | "relearning";
+            /** @description Deterministic 4-rating FSRS-6 interval previews. */
+            intervalPreviews: components["schemas"]["SRSIntervalPreviewSetDTO"];
+            /**
+             * Format: int64
+             * @description Total lapse count.
+             */
+            lapses: number;
+            /**
+             * Format: date-time
+             * @description Previous review timestamp (UTC ISO-8601), or null.
+             */
+            lastReviewAt: string | null;
+            /** @description Origin root deck public ID, if any. */
+            originCollectionId?: string | null;
+            /** @description Origin content locale. */
+            originLocale: string;
+            /** @description Resolved vocab reading card payload. */
+            payload: components["schemas"]["VocabReadingPayloadDTO"];
+            /**
+             * Format: int64
+             * @description Total review repetitions.
+             */
+            reps: number;
+            /** @description Collection public ID whose overlay supplied this card snapshot, if any. */
+            resolvedFromCollectionId?: string | null;
+            /**
+             * Format: double
+             * @description Current FSRS stability in days.
+             */
+            stability: number;
+            /**
+             * Format: int64
+             * @description Current intraday learning/relearning step.
+             */
+            step: number;
+            /**
+             * Format: int64
+             * @description Monotonic optimistic-concurrency version.
+             */
+            version: number;
+        };
+        SRSSettingsDTO: {
+            /** @description Whether sibling facets of a reviewed entry are buried until rollover. */
+            burySiblings: boolean;
+            /**
+             * Format: date-time
+             * @description Creation timestamp (UTC ISO-8601), or null when defaults have never been saved.
+             */
+            createdAt: string | null;
+            /**
+             * Format: int64
+             * @description Default whole-entry facet budget per lesson batch (4..30).
+             */
+            defaultLessonFacetBudget: number;
+            /**
+             * Format: double
+             * @description Target recall probability (0.70..0.97).
+             */
+            desiredRetention: number;
+            /** @description Whether slight interval fuzzing is applied on review intervals. */
+            enableFuzz: boolean;
+            /** @description Default enabled card types across enrolled decks. */
+            enabledCardTypes: ("radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading")[];
+            /** @description Whether flip mode exposes all four FSRS rating buttons. */
+            flipFourButtons: boolean;
+            /**
+             * Format: int64
+             * @description FSRS algorithm version (currently 6).
+             */
+            fsrsVersion: number;
+            /** @description 21 FSRS-6 model parameters (w0..w20). */
+            fsrsWeights: number[];
+            /** @description True when returning unsaved default settings. */
+            isDefault: boolean;
+            /**
+             * Format: int64
+             * @description Intraday learning step length in minutes (0..30).
+             */
+            learningStepMinutes: number;
+            /**
+             * Format: int64
+             * @description Maximum scheduled review interval in days (1..36500).
+             */
+            maxIntervalDays: number;
+            /**
+             * Format: double
+             * @description Required prerequisite stability in days (0 disables stability gating).
+             */
+            prereqThresholdDays: number;
+            /**
+             * Format: int64
+             * @description Local hour when a new study day begins (0..23).
+             */
+            rolloverHour: number;
+            /** @description Whether optional Again/Hard/Good/Easy tuning controls are shown. */
+            showGradeTuning: boolean;
+            /** @description IANA timezone identifier for daily rollover calculations. */
+            timezone: string;
+            /**
+             * Format: date-time
+             * @description Last update timestamp (UTC ISO-8601), or null when defaults have never been saved.
+             */
+            updatedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Timestamp when weights were last optimized (UTC ISO-8601), or null.
+             */
+            weightsOptimizedAt: string | null;
+        };
+        SRSTriageItemRequestDTO: {
+            /** @description Opaque lexicon entry public ID. */
+            entryId: string;
+            /** @description Optional specific facet keys to triage (omitted applies to all active facets). */
+            facetKeys?: string[];
+        };
+        SRSTriageResultDTO: {
+            /**
+             * Format: int64
+             * @description Graduated cards left untouched because includeGraduated was false.
+             */
+            skippedGraduatedCount: number;
+            /**
+             * Format: int64
+             * @description Requested entries or facets not found in scope.
+             */
+            skippedMissingCount: number;
+            /**
+             * Format: int64
+             * @description Cards updated to the target triage status.
+             */
+            updatedCount: number;
+        };
+        SRSVocabIntroPayloadDTO: {
+            /** @description Active lesson locale. */
+            activeLocale: string;
+            /** @description Deck item note document, or null. */
+            deckNote: components["schemas"]["RichDoc"] | null;
+            /** @description Primary vocabulary headword. */
+            displayForm: string;
+            /**
+             * @description Entry kind discriminator. (enum property replaced by openapi-typescript)
+             * @enum {string}
+             */
+            entryKind: "vocab";
+            /** @description Furigana ruby segments. */
+            furiganaSegments: components["schemas"]["StudyFuriganaSegmentDTO"][];
+            /** @description Constituent kanji chips. */
+            kanji: components["schemas"]["VocabKanjiChipRefDTO"][];
+            /** @description Constituent kanji reading alignment hints. */
+            kanjiReadingHints: components["schemas"]["SRSVocabKanjiReadingHintDTO"][];
+            /** @description Resolved meaning mnemonic document, or null. */
+            meaningMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Locale that supplied the meaning mnemonic. */
+            meaningMnemonicLocale: string;
+            /**
+             * @description Origin of the meaning mnemonic.
+             * @enum {string}
+             */
+            meaningMnemonicSource: "base" | "collection";
+            /** @description Active meanings and deck synonyms. */
+            meanings: components["schemas"]["MeaningItemDTO"][];
+            /** @description Parent kanji public ID when attached in the source deck. */
+            parentKanjiId?: string | null;
+            /** @description Primary kana reading. */
+            primaryReading: string;
+            /** @description Resolved reading mnemonic document, or null. */
+            readingMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Locale that supplied the reading mnemonic. */
+            readingMnemonicLocale: string;
+            /**
+             * @description Origin of the reading mnemonic.
+             * @enum {string}
+             */
+            readingMnemonicSource: "base" | "collection";
+            /** @description Active vocabulary readings. */
+            readings: components["schemas"]["ReadingItemDTO"][];
+            /** @description Locale that supplied active meanings. */
+            resolvedMeaningLocale: string;
+            /** @description Ordered vocabulary sense previews. */
+            senses: components["schemas"]["VocabSenseRefDTO"][];
+            /** @description Opaque source collection public ID. */
+            sourceCollectionId?: string;
+            /** @description Source collection title snapshot. */
+            sourceCollectionTitle?: string;
+            /** @description Learner's personal meaning mnemonic document, or null. */
+            userMeaningMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Learner's personal reading mnemonic document, or null. */
+            userReadingMnemonic: components["schemas"]["RichDoc"] | null;
+            /** @description Learner's personal synonyms. */
+            userSynonyms: string[];
+            /** @description Whether the word is usually written in kana. */
+            usuallyKana: boolean;
+        };
+        SRSVocabKanjiReadingHintDTO: {
+            /**
+             * Format: int64
+             * @description Zero-based character index within the vocabulary form.
+             */
+            charIndex: number;
+            /** @description Whether this reading is irregular in this compound. */
+            isIrregular: boolean;
+            /** @description Kanji character glyph. */
+            kanjiCharacter: string;
+            /** @description Opaque kanji entry public ID. */
+            kanjiEntryId: string;
+            /** @description Kana reading segment associated with this kanji. */
+            readingKana: string;
+            /**
+             * @description Reading classification when matched.
+             * @enum {string|null}
+             */
+            readingType?: "on" | "kun" | "nanori" | "vocab" | null;
+            /** @description Whether the reading matches a canonical reading of the kanji. */
+            reusedFromKanji: boolean;
+            /** @description Provenance of the reading alignment. */
+            source: string;
         };
         SessionDTO: {
             /** @description Authentication method used to create the session */
@@ -4884,9 +7185,116 @@ export interface components {
              */
             vocabScope: "none" | "common" | "all";
         };
+        TriageSRSLessonsRequestDTO: {
+            /**
+             * @description Triage action to apply.
+             * @enum {string}
+             */
+            action: "mark_known" | "suspend";
+            /** @description Optional accessible collection public ID scoping facet resolution. */
+            collectionId?: string;
+            /** @description Also update already-graduated cards (default false). */
+            includeGraduated?: boolean;
+            /** @description Entries and optional facets to triage (1..100). */
+            items: components["schemas"]["SRSTriageItemRequestDTO"][];
+        };
+        UpdateSRSCardRequestDTO: {
+            /**
+             * @description Card lifecycle action to apply.
+             * @enum {string}
+             */
+            action: "suspend" | "unsuspend" | "mark_known" | "reset";
+        };
+        UpdateSRSLessonSessionRequestDTO: {
+            /**
+             * Format: int64
+             * @description Non-negative zero-based intro slide index.
+             */
+            introIndex?: number;
+            /** @description Partial update to mutable lesson quiz settings. */
+            settings?: {
+                /** @description Strictness mode for meaning cards (any_one, all_shown, all_hidden). */
+                meaningStrictness?: string;
+                /** @description Primary answer modality (typed or flip). */
+                modality?: string;
+                /** @description Okurigana mode for kun'yomi cards (guided, strict). */
+                okuriganaMode?: string;
+                /** @description Strictness mode for reading cards (count_shown, count_hidden). */
+                readingStrictness?: string;
+            };
+        };
+        UpdateSRSSettingsRequestDTO: {
+            /** @description Bury sibling facets until the next local rollover. */
+            burySiblings?: boolean;
+            /**
+             * Format: int64
+             * @description Default lesson facet budget (4..30).
+             */
+            defaultLessonFacetBudget?: number;
+            /**
+             * Format: double
+             * @description Target recall probability (0.70..0.97).
+             */
+            desiredRetention?: number;
+            /** @description Enable slight interval fuzzing. */
+            enableFuzz?: boolean;
+            /** @description Non-empty unique list of enabled card types. */
+            enabledCardTypes?: string[];
+            /** @description Expose all four rating buttons in flip mode. */
+            flipFourButtons?: boolean;
+            /** @description Exactly 21 FSRS-6 weight parameters (w0..w20). */
+            fsrsWeights?: number[];
+            /**
+             * Format: int64
+             * @description Intraday learning step in minutes (0..30).
+             */
+            learningStepMinutes?: number;
+            /**
+             * Format: int64
+             * @description Maximum review interval in days (1..36500).
+             */
+            maxIntervalDays?: number;
+            /**
+             * Format: double
+             * @description Prerequisite stability threshold in days (0..3650).
+             */
+            prereqThresholdDays?: number;
+            /**
+             * Format: int64
+             * @description Local rollover hour (0..23).
+             */
+            rolloverHour?: number;
+            /** @description Show grade tuning controls in review UI. */
+            showGradeTuning?: boolean;
+            /** @description Valid IANA timezone name (max 64 characters). */
+            timezone?: string;
+        };
         UpdateStudySessionRequestDTO: {
             /** @description Partial update to mutable session settings. */
             settings: components["schemas"]["PatchStudySessionSettingsDTO"];
+        };
+        UpsertSRSEnrollmentRequestDTO: {
+            /**
+             * Format: int64
+             * @description Optional daily new-facet cap (0..500), or null when uncapped.
+             */
+            dailyNewFacetsLimit?: number | null;
+            /** @description Required non-empty unique card types when overrideCardTypes is true. */
+            enabledCardTypes?: ("radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading")[];
+            /** @description Optional locale override (e.g. en, de), or null to clear. */
+            localeOverride?: string | null;
+            /** @description Enable per-deck card type overrides. */
+            overrideCardTypes?: boolean;
+            /**
+             * Format: int64
+             * @description Non-negative priority (defaults to existing or appended).
+             */
+            priority?: number;
+            /**
+             * @description Enrollment status (defaults to active).
+             * @enum {string}
+             */
+            status?: "active" | "paused";
         };
         ValidationIssue: {
             /** @description Machine-readable issue code for client localization */
@@ -11706,6 +14114,194 @@ export interface operations {
             };
         };
     };
+    getSRSSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSSettingsDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    updateSRSSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSRSSettingsRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSSettingsDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     listRadicals: {
         parameters: {
             query?: {
@@ -12140,6 +14736,1952 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listSRSCards: {
+        parameters: {
+            query?: {
+                /** @description Filter by card status. */
+                status?: "active" | "suspended" | "known" | "all";
+                /** @description Optional lexicon entry public ID filter. */
+                entryId?: string;
+                /** @description Optional card type filter. */
+                cardType?: "radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading";
+                /** @description Optional accessible origin collection public ID filter. */
+                collectionId?: string;
+                /** @description Opaque keyset pagination cursor. */
+                cursor?: string;
+                /** @description Maximum number of cards to return. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSRSCardsResponseDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    updateSRSCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque SRS card public ID. */
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSRSCardRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSCardSummaryDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getSRSDeckSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque accessible collection public ID. */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSDeckCoverageSummaryDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listSRSEnrollments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSRSEnrollmentsResponseDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    upsertSRSEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque root collection public ID. */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertSRSEnrollmentRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSEnrollmentDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    deleteSRSEnrollment: {
+        parameters: {
+            query?: {
+                /** @description Suspend active graduated cards unique to this deck tree. */
+                suspendUnique?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Opaque root collection public ID. */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    updateSRSEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque root collection public ID. */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchSRSEnrollmentRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSEnrollmentDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listSRSLessonCandidates: {
+        parameters: {
+            query?: {
+                /** @description Optional accessible collection public ID. */
+                collectionId?: string;
+                /** @description Optional whole-entry facet budget override (4..30). */
+                facetBudget?: number;
+                /** @description Include prerequisite-locked entries in the response. */
+                includeLocked?: boolean;
+                /** @description Optional study locale override. */
+                locale?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSLessonCandidatesResponseDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listSRSLessonSessions: {
+        parameters: {
+            query?: {
+                /** @description Filter by lesson session status. */
+                status?: "active" | "completed" | "abandoned" | "all";
+                /** @description Optional filter by source collection public ID. */
+                collectionId?: string;
+                /** @description Maximum number of sessions to return. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListSRSLessonSessionsResponseDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    createSRSLessonSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSRSLessonSessionRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSLessonSessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getSRSLessonSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque SRS lesson session public ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSLessonSessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    deleteSRSLessonSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque SRS lesson session public ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    updateSRSLessonSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque SRS lesson session public ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSRSLessonSessionRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSLessonSessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    abandonSRSLessonSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque SRS lesson session public ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSLessonSessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    recordSRSLessonCardResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque SRS lesson session public ID. */
+                sessionId: string;
+                /** @description Opaque SRS lesson card public ID. */
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordSRSLessonCardResultRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSLessonSessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    startSRSLessonQuiz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque SRS lesson session public ID. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSLessonSessionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    triageSRSLessons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriageSRSLessonsRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSTriageResultDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getSRSReviewQueue: {
+        parameters: {
+            query?: {
+                /** @description Optional accessible collection public ID filter. */
+                collectionId?: string;
+                /** @description Maximum number of due review cards to return. */
+                limit?: number;
+                /** @description Optional content locale override. */
+                locale?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSReviewQueueResponseDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    gradeSRSReviewCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque SRS card public ID. */
+                cardId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GradeSRSReviewRequestDTO"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeSRSReviewResponseDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getSRSSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SRSGlobalSummaryDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

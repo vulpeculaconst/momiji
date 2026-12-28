@@ -1997,6 +1997,35 @@ components:
           minimum: 1
           type: integer
       type: object
+    CreateSRSLessonSessionRequestDTO:
+      additionalProperties: false
+      properties:
+        collectionId:
+          description: Optional accessible collection public ID to scope lesson creation.
+          maxLength: 32
+          type: string
+        entryIds:
+          description: Explicit entry public IDs for picker mode (1..30, mutually exclusive with facetBudget).
+          items:
+            type: string
+          maxItems: 30
+          minItems: 1
+          type: array
+          uniqueItems: true
+        facetBudget:
+          description: Optional facet budget for auto-batch mode (mutually exclusive with entryIds).
+          format: int64
+          maximum: 30
+          minimum: 4
+          type: integer
+        locale:
+          description: Optional content locale override.
+          maxLength: 16
+          type: string
+        settings:
+          $ref: "#/components/schemas/PatchSRSLessonSettingsDTO"
+          description: Optional initial quiz UI settings.
+      type: object
     CreateStudySessionOptionsDTO:
       additionalProperties: false
       properties:
@@ -2490,6 +2519,138 @@ components:
       required:
         - token
         - path
+      type: object
+    GradeSRSReviewRequestDTO:
+      additionalProperties: false
+      properties:
+        attemptKey:
+          description: Optional idempotency key preventing duplicate review commits.
+          maxLength: 64
+          type: string
+        durationMs:
+          description: Optional elapsed answer time in milliseconds.
+          format: int64
+          maximum: 86400000
+          minimum: 0
+          type: integer
+        expectedVersion:
+          description: Optional optimistic-concurrency card version guard.
+          format: int64
+          minimum: 1
+          type: integer
+        modality:
+          description: Review answer modality used.
+          enum:
+            - typed
+            - writing
+            - flip
+          type: string
+        overridden:
+          description: Whether an escape-hatch override was used.
+          type: boolean
+        rating:
+          description: FSRS-6 recall rating.
+          enum:
+            - again
+            - hard
+            - good
+            - easy
+          type: string
+        sourceCollectionId:
+          description: Optional accessible source collection public ID for review log provenance.
+          maxLength: 32
+          type: string
+      required:
+        - rating
+        - modality
+      type: object
+    GradeSRSReviewResponseDTO:
+      additionalProperties: false
+      properties:
+        buriedSiblingCount:
+          description: Number of sibling cards buried until rollover.
+          format: int64
+          type: integer
+        cardId:
+          description: Opaque SRS card public ID.
+          type: string
+        difficulty:
+          description: Updated FSRS difficulty (1..10).
+          format: double
+          type: number
+        dueAt:
+          description: Next due timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        elapsedDays:
+          description: Elapsed days since previous review.
+          format: double
+          type: number
+        fsrsState:
+          description: Updated FSRS-6 state.
+          enum:
+            - new
+            - learning
+            - review
+            - relearning
+          type: string
+        lapses:
+          description: Updated total lapses.
+          format: int64
+          type: integer
+        lastReviewAt:
+          description: Committed review timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        nextDueAt:
+          description: Earliest upcoming due review timestamp across all cards (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        replayed:
+          description: True when returned idempotently from an existing attemptKey.
+          type: boolean
+        reps:
+          description: Updated total repetitions.
+          format: int64
+          type: integer
+        reviewLogId:
+          description: Opaque review log public ID.
+          type: string
+        scheduledDays:
+          description: Scheduled interval in days.
+          format: double
+          type: number
+        stability:
+          description: Updated FSRS stability in days.
+          format: double
+          type: number
+        step:
+          description: Updated learning/relearning step.
+          format: int64
+          type: integer
+        version:
+          description: Updated monotonic card version.
+          format: int64
+          type: integer
+      required:
+        - cardId
+        - reviewLogId
+        - fsrsState
+        - stability
+        - difficulty
+        - elapsedDays
+        - scheduledDays
+        - reps
+        - lapses
+        - step
+        - dueAt
+        - lastReviewAt
+        - version
+        - buriedSiblingCount
+        - nextDueAt
+        - replayed
       type: object
     InviteDTO:
       additionalProperties: false
@@ -4065,6 +4226,57 @@ components:
         - items
         - total
       type: object
+    ListSRSCardsResponseDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Matching SRS cards.
+          items:
+            $ref: "#/components/schemas/SRSCardSummaryDTO"
+          type: array
+        nextCursor:
+          description: Opaque keyset pagination cursor for the next page.
+          type: string
+        total:
+          description: Total matching SRS cards.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    ListSRSEnrollmentsResponseDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Enrolled root decks in priority order.
+          items:
+            $ref: "#/components/schemas/SRSEnrollmentDTO"
+          type: array
+        total:
+          description: Total number of enrollments.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    ListSRSLessonSessionsResponseDTO:
+      additionalProperties: false
+      properties:
+        items:
+          description: Matching non-expired lesson sessions.
+          items:
+            $ref: "#/components/schemas/SRSLessonSessionSummaryDTO"
+          type: array
+        total:
+          description: Total matching non-expired lesson sessions.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
     ListSessionsOutputBody:
       additionalProperties: false
       properties:
@@ -4983,6 +5195,54 @@ components:
           description: Replaces all localized translations when provided
           type: object
       type: object
+    PatchSRSEnrollmentRequestDTO:
+      additionalProperties: false
+      properties:
+        dailyNewFacetsLimit:
+          description: Daily new-facet cap (0..500), or null to clear.
+          format: int64
+          type:
+            - integer
+            - "null"
+        enabledCardTypes:
+          description: Non-empty unique per-deck card type override list.
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        localeOverride:
+          description: Locale override (max 16 chars), or null to clear.
+          type:
+            - string
+            - "null"
+        overrideCardTypes:
+          description: Whether to override user default card types.
+          type: boolean
+        priority:
+          description: Non-negative global lesson priority.
+          format: int64
+          type: integer
+        status:
+          description: Enrollment status (active or paused).
+          type: string
+      type: object
+    PatchSRSLessonSettingsDTO:
+      additionalProperties: false
+      properties:
+        meaningStrictness:
+          description: Strictness mode for meaning cards (any_one, all_shown, all_hidden).
+          type: string
+        modality:
+          description: Primary answer modality (typed or flip).
+          type: string
+        okuriganaMode:
+          description: Okurigana mode for kun'yomi cards (guided, strict).
+          type: string
+        readingStrictness:
+          description: Strictness mode for reading cards (count_shown, count_hidden).
+          type: string
+      type: object
     PatchStudySessionSettingsDTO:
       additionalProperties: false
       properties:
@@ -5841,6 +6101,32 @@ components:
       required:
         - outcome
       type: object
+    RecordSRSLessonCardResultRequestDTO:
+      additionalProperties: false
+      properties:
+        attemptKey:
+          description: Optional idempotency key preventing duplicate commits on retry.
+          maxLength: 64
+          type: string
+        durationMs:
+          description: Optional elapsed answer time in milliseconds.
+          format: int64
+          maximum: 86400000
+          minimum: 0
+          type: integer
+        outcome:
+          description: Settled quiz card outcome.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type: string
+        overridden:
+          description: Whether an escape-hatch override changed the auto-graded outcome.
+          type: boolean
+      required:
+        - outcome
+      type: object
     RegisterInputDTOBody:
       additionalProperties: false
       properties:
@@ -5984,6 +6270,2776 @@ components:
           type: string
       required:
         - type
+      type: object
+    SRSAttachedVocabPreviewDTO:
+      additionalProperties: false
+      properties:
+        displayForm:
+          description: Vocabulary display form.
+          type: string
+        entryId:
+          description: Opaque vocabulary entry public ID.
+          type: string
+        primaryMeaning:
+          description: Locale-resolved primary meaning.
+          type: string
+        primaryReading:
+          description: Primary kana reading.
+          type: string
+        readings:
+          description: Constituent kanji reading hints.
+          items:
+            $ref: "#/components/schemas/SRSVocabKanjiReadingHintDTO"
+          type: array
+      required:
+        - entryId
+        - displayForm
+        - primaryReading
+        - primaryMeaning
+        - readings
+      type: object
+    SRSCardSummaryDTO:
+      additionalProperties: false
+      properties:
+        buriedUntil:
+          description: Buried-until timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        cardGeneration:
+          description: Generation counter incremented on reset.
+          format: int64
+          type: integer
+        cardId:
+          description: Opaque SRS card public ID.
+          type: string
+        cardType:
+          description: Card type.
+          enum:
+            - radical_naming
+            - kanji_meaning
+            - kanji_reading
+            - kanji_writing
+            - vocab_meaning
+            - vocab_reading
+          type: string
+        createdAt:
+          description: Creation timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        difficulty:
+          description: Current FSRS difficulty (1..10).
+          format: double
+          type: number
+        display:
+          description: Glyph or display headword.
+          type: string
+        dueAt:
+          description: Due timestamp (UTC ISO-8601), or null when ungraduated.
+          format: date-time
+          type:
+            - string
+            - "null"
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Canonical facet identifier.
+          type: string
+        fsrsState:
+          description: Current FSRS-6 state.
+          enum:
+            - new
+            - learning
+            - review
+            - relearning
+          type: string
+        graduated:
+          description: Whether this card has graduated from lessons.
+          type: boolean
+        lapses:
+          description: Total lapses.
+          format: int64
+          type: integer
+        lastReviewAt:
+          description: Previous review timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        originCollectionId:
+          description: Opaque origin collection public ID, or null.
+          type:
+            - string
+            - "null"
+        originCollectionTitle:
+          description: Origin collection title (null when inaccessible or unset).
+          type:
+            - string
+            - "null"
+        originLocale:
+          description: Origin content locale.
+          type: string
+        primaryMeaning:
+          description: Locale-resolved primary meaning.
+          type: string
+        reps:
+          description: Total review repetitions.
+          format: int64
+          type: integer
+        stability:
+          description: Current FSRS stability in days.
+          format: double
+          type: number
+        status:
+          description: Card lifecycle status.
+          enum:
+            - active
+            - suspended
+            - known
+          type: string
+        step:
+          description: Current learning/relearning step.
+          format: int64
+          type: integer
+        updatedAt:
+          description: Last update timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        version:
+          description: Monotonic optimistic-concurrency version.
+          format: int64
+          type: integer
+      required:
+        - cardId
+        - entryId
+        - entryKind
+        - display
+        - primaryMeaning
+        - cardType
+        - facetKey
+        - status
+        - graduated
+        - fsrsState
+        - stability
+        - difficulty
+        - reps
+        - lapses
+        - step
+        - dueAt
+        - lastReviewAt
+        - buriedUntil
+        - cardGeneration
+        - version
+        - originCollectionId
+        - originCollectionTitle
+        - originLocale
+        - createdAt
+        - updatedAt
+      type: object
+    SRSDeckCoverageSummaryDTO:
+      additionalProperties: false
+      properties:
+        activeLocale:
+          description: Resolved content locale for this deck.
+          type: string
+        collectionId:
+          description: Opaque collection public ID.
+          type: string
+        collectionTitle:
+          description: Collection title.
+          type: string
+        dailyNewFacetsLimit:
+          description: Configured daily new-facet cap, or null when uncapped.
+          format: int64
+          type:
+            - integer
+            - "null"
+        dailyNewFacetsRemaining:
+          description: Remaining daily new facets before rollover, or null when uncapped.
+          format: int64
+          type:
+            - integer
+            - "null"
+        dailyNewFacetsUsed:
+          description: New facets graduated since the current local rollover.
+          format: int64
+          type: integer
+        dueReviewFacets:
+          description: Unburied active graduated facets currently due.
+          format: int64
+          type: integer
+        enrolled:
+          description: Whether the learner is enrolled in this root deck.
+          type: boolean
+        enrollmentStatus:
+          description: Enrollment status when enrolled, or null.
+          enum:
+            - active
+            - paused
+          type:
+            - string
+            - "null"
+        inProgressEntries:
+          description: Entries with a mix of unlearned and learned/known/suspended facets.
+          format: int64
+          type: integer
+        knownEntries:
+          description: Entries marked known.
+          format: int64
+          type: integer
+        knownFacets:
+          description: Facets marked known.
+          format: int64
+          type: integer
+        learnedEntries:
+          description: Entries with all remaining active facets graduated.
+          format: int64
+          type: integer
+        learningFacets:
+          description: Graduated facets in learning state.
+          format: int64
+          type: integer
+        newEntries:
+          description: Entries with all active facets unlearned.
+          format: int64
+          type: integer
+        newFacets:
+          description: Unlearned active facets.
+          format: int64
+          type: integer
+        relearningFacets:
+          description: Graduated facets in relearning state.
+          format: int64
+          type: integer
+        reviewFacets:
+          description: Graduated facets in review state.
+          format: int64
+          type: integer
+        suspendedEntries:
+          description: Entries with all active facets suspended.
+          format: int64
+          type: integer
+        suspendedFacets:
+          description: Facets suspended.
+          format: int64
+          type: integer
+        totalActiveFacets:
+          description: Total active eligible facets across the deck tree.
+          format: int64
+          type: integer
+        totalEntries:
+          description: Total eligible entries in the deck tree.
+          format: int64
+          type: integer
+        uniqueActiveCardCount:
+          description: Active graduated cards unique to this deck tree.
+          format: int64
+          type: integer
+      required:
+        - collectionId
+        - collectionTitle
+        - activeLocale
+        - enrolled
+        - enrollmentStatus
+        - totalEntries
+        - newEntries
+        - inProgressEntries
+        - learnedEntries
+        - knownEntries
+        - suspendedEntries
+        - totalActiveFacets
+        - newFacets
+        - dueReviewFacets
+        - learningFacets
+        - reviewFacets
+        - relearningFacets
+        - knownFacets
+        - suspendedFacets
+        - uniqueActiveCardCount
+        - dailyNewFacetsLimit
+        - dailyNewFacetsUsed
+        - dailyNewFacetsRemaining
+      type: object
+    SRSEnrollmentDTO:
+      additionalProperties: false
+      properties:
+        accessible:
+          description: Whether the learner currently has read access to the deck.
+          type: boolean
+        createdAt:
+          description: Enrollment creation timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        dailyNewFacetsLimit:
+          description: Optional daily new-facet cap (0..500), or null when uncapped.
+          format: int64
+          type:
+            - integer
+            - "null"
+        effectiveCardTypes:
+          description: Resolved effective card types used for this deck.
+          items:
+            enum:
+              - radical_naming
+              - kanji_meaning
+              - kanji_reading
+              - kanji_writing
+              - vocab_meaning
+              - vocab_reading
+            type: string
+          type: array
+        enabledCardTypes:
+          description: Per-deck card type overrides when overrideCardTypes is true.
+          items:
+            enum:
+              - radical_naming
+              - kanji_meaning
+              - kanji_reading
+              - kanji_writing
+              - vocab_meaning
+              - vocab_reading
+            type: string
+          type: array
+        enabledLocales:
+          description: Deck enabled content locales.
+          items:
+            type: string
+          type: array
+        localeOverride:
+          description: Optional content locale override, or null to use deck default.
+          type:
+            - string
+            - "null"
+        overrideCardTypes:
+          description: Whether this deck overrides user default card types.
+          type: boolean
+        primaryLocale:
+          description: Deck primary content locale (empty when inaccessible).
+          type: string
+        priority:
+          description: Global lesson selection priority (lower is higher priority).
+          format: int64
+          type: integer
+        rootCollectionId:
+          description: Opaque root collection public ID.
+          type: string
+        status:
+          description: Enrollment lifecycle status.
+          enum:
+            - active
+            - paused
+          type: string
+        title:
+          description: Deck title (empty when access has been revoked).
+          type: string
+        updatedAt:
+          description: Last enrollment update timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+      required:
+        - rootCollectionId
+        - title
+        - accessible
+        - primaryLocale
+        - enabledLocales
+        - status
+        - priority
+        - overrideCardTypes
+        - enabledCardTypes
+        - effectiveCardTypes
+        - dailyNewFacetsLimit
+        - localeOverride
+        - createdAt
+        - updatedAt
+      type: object
+    SRSGlobalSummaryDTO:
+      additionalProperties: false
+      properties:
+        activeLessonSessionCount:
+          description: Number of active non-expired lesson sessions.
+          format: int64
+          type: integer
+        asOf:
+          description: Server timestamp when the summary was computed (UTC ISO-8601).
+          format: date-time
+          type: string
+        availableLessonsCount:
+          description: Total currently available lesson facets across active enrolled decks.
+          format: int64
+          type: integer
+        buriedDueCount:
+          description: Due cards currently buried until rollover.
+          format: int64
+          type: integer
+        dueLearningCount:
+          description: Unburied due cards in learning state.
+          format: int64
+          type: integer
+        dueRelearningCount:
+          description: Unburied due cards in relearning state.
+          format: int64
+          type: integer
+        dueReviewCount:
+          description: Unburied due cards in review state.
+          format: int64
+          type: integer
+        dueReviewsCount:
+          description: Total unburied due review cards.
+          format: int64
+          type: integer
+        enrolledDecks:
+          description: Coverage summaries for accessible enrolled decks.
+          items:
+            $ref: "#/components/schemas/SRSDeckCoverageSummaryDTO"
+          type: array
+        knownCards:
+          description: Total cards marked known.
+          format: int64
+          type: integer
+        lessonsTodayCount:
+          description: Facets graduated since the current local rollover.
+          format: int64
+          type: integer
+        nextReviewDueAt:
+          description: Earliest upcoming review timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        reviewsTodayCount:
+          description: Reviews logged since the current local rollover.
+          format: int64
+          type: integer
+        suspendedCards:
+          description: Total suspended cards.
+          format: int64
+          type: integer
+        totalLearnedCards:
+          description: Total graduated active cards across all states.
+          format: int64
+          type: integer
+      required:
+        - availableLessonsCount
+        - dueReviewsCount
+        - buriedDueCount
+        - dueLearningCount
+        - dueRelearningCount
+        - dueReviewCount
+        - totalLearnedCards
+        - knownCards
+        - suspendedCards
+        - reviewsTodayCount
+        - lessonsTodayCount
+        - nextReviewDueAt
+        - activeLessonSessionCount
+        - enrolledDecks
+        - asOf
+      type: object
+    SRSGraduatedCardSummaryDTO:
+      additionalProperties: false
+      properties:
+        cardId:
+          description: Opaque SRS card public ID.
+          type: string
+        cardType:
+          description: Card type.
+          enum:
+            - radical_naming
+            - kanji_meaning
+            - kanji_reading
+            - kanji_writing
+            - vocab_meaning
+            - vocab_reading
+          type: string
+        dueAt:
+          description: Initial scheduled review timestamp (UTC ISO-8601), or null when skipped.
+          format: date-time
+          type:
+            - string
+            - "null"
+        entryId:
+          description: Opaque lexicon entry public ID.
+          type: string
+        facetKey:
+          description: Facet identifier.
+          type: string
+        skippedAlreadyLearned:
+          description: True if this facet was already graduated before lesson completion.
+          type: boolean
+      required:
+        - cardId
+        - entryId
+        - facetKey
+        - cardType
+        - dueAt
+        - skippedAlreadyLearned
+      type: object
+    SRSIntervalPreviewDTO:
+      additionalProperties: false
+      properties:
+        dueAt:
+          description: Projected next due timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        intervalSeconds:
+          description: Projected interval length in seconds.
+          format: int64
+          type: integer
+        nextState:
+          description: Resulting FSRS state.
+          enum:
+            - new
+            - learning
+            - review
+            - relearning
+          type: string
+        rating:
+          description: Recall rating.
+          enum:
+            - again
+            - hard
+            - good
+            - easy
+          type: string
+      required:
+        - rating
+        - nextState
+        - dueAt
+        - intervalSeconds
+      type: object
+    SRSIntervalPreviewSetDTO:
+      additionalProperties: false
+      properties:
+        again:
+          $ref: "#/components/schemas/SRSIntervalPreviewDTO"
+          description: Preview when rated again.
+        easy:
+          $ref: "#/components/schemas/SRSIntervalPreviewDTO"
+          description: Preview when rated easy.
+        good:
+          $ref: "#/components/schemas/SRSIntervalPreviewDTO"
+          description: Preview when rated good.
+        hard:
+          $ref: "#/components/schemas/SRSIntervalPreviewDTO"
+          description: Preview when rated hard.
+      required:
+        - again
+        - hard
+        - good
+        - easy
+      type: object
+    SRSKanjiIntroPayloadDTO:
+      additionalProperties: false
+      properties:
+        activeLocale:
+          description: Active lesson locale.
+          type: string
+        attachedVocab:
+          description: Attached vocabulary previews.
+          items:
+            $ref: "#/components/schemas/SRSAttachedVocabPreviewDTO"
+          type: array
+        character:
+          description: Kanji character glyph.
+          type: string
+        components:
+          description: Constituent component chips.
+          items:
+            $ref: "#/components/schemas/CardComponentRefDTO"
+          type: array
+        deckNote:
+          description: Deck item note document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        entryKind:
+          const: kanji
+          description: Entry kind discriminator.
+          type: string
+        jlptLevel:
+          description: JLPT level (5..1) if assigned.
+          format: int64
+          type:
+            - integer
+            - "null"
+        joyoGrade:
+          description: Joyo grade (1..8) if assigned.
+          format: int64
+          type:
+            - integer
+            - "null"
+        meaningMnemonic:
+          description: Resolved meaning mnemonic document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        meaningMnemonicLocale:
+          description: Locale that supplied the meaning mnemonic.
+          type: string
+        meaningMnemonicSource:
+          description: Origin of the meaning mnemonic.
+          enum:
+            - base
+            - collection
+          type: string
+        meanings:
+          description: Active meanings and deck synonyms.
+          items:
+            $ref: "#/components/schemas/MeaningItemDTO"
+          type: array
+        readingMnemonic:
+          description: Resolved reading mnemonic document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        readingMnemonicLocale:
+          description: Locale that supplied the reading mnemonic.
+          type: string
+        readingMnemonicSource:
+          description: Origin of the reading mnemonic.
+          enum:
+            - base
+            - collection
+          type: string
+        readings:
+          description: Active readings ordered by on, kun, nanori.
+          items:
+            $ref: "#/components/schemas/ReadingItemDTO"
+          type: array
+        resolvedMeaningLocale:
+          description: Locale that supplied active meanings.
+          type: string
+        sourceCollectionId:
+          description: Opaque source collection public ID.
+          type: string
+        sourceCollectionTitle:
+          description: Source collection title snapshot.
+          type: string
+        strokeCount:
+          description: Canonical stroke count.
+          format: int64
+          type: integer
+        strokePaths:
+          description: Ordered KanjiVG SVG path data strings.
+          items:
+            type: string
+          type: array
+        userMeaningMnemonic:
+          description: Learner's personal meaning mnemonic document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        userReadingMnemonic:
+          description: Learner's personal reading mnemonic document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        userSynonyms:
+          description: Learner's personal synonyms.
+          items:
+            type: string
+          type: array
+      required:
+        - entryKind
+        - character
+        - strokeCount
+        - strokePaths
+        - components
+        - activeLocale
+        - resolvedMeaningLocale
+        - meanings
+        - userSynonyms
+        - readings
+        - meaningMnemonic
+        - meaningMnemonicLocale
+        - meaningMnemonicSource
+        - userMeaningMnemonic
+        - readingMnemonic
+        - readingMnemonicLocale
+        - readingMnemonicSource
+        - userReadingMnemonic
+        - deckNote
+        - attachedVocab
+      type: object
+    SRSLessonCandidateEntryDTO:
+      additionalProperties: false
+      properties:
+        coveredByIdenticalKanji:
+          description: Whether this radical shares an identical glyph with a kanji already learned.
+          type: boolean
+        display:
+          description: Glyph or display headword.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facets:
+          description: Active unlearned facets belonging to this entry.
+          items:
+            $ref: "#/components/schemas/SRSLessonCandidateFacetDTO"
+          type: array
+        locked:
+          description: Whether unsatisfied prerequisites currently block this entry.
+          type: boolean
+        missingPrerequisites:
+          description: Unsatisfied prerequisites blocking this entry.
+          items:
+            $ref: "#/components/schemas/SRSMissingPrerequisiteDTO"
+          type: array
+        originCollectionId:
+          description: Opaque root deck public ID where this candidate originated.
+          type: string
+        originLocale:
+          description: Resolved content locale for this candidate.
+          type: string
+        primaryMeaning:
+          description: Locale-resolved primary meaning.
+          type: string
+      required:
+        - entryId
+        - entryKind
+        - display
+        - primaryMeaning
+        - originCollectionId
+        - originLocale
+        - facets
+        - locked
+        - missingPrerequisites
+        - coveredByIdenticalKanji
+      type: object
+    SRSLessonCandidateFacetDTO:
+      additionalProperties: false
+      properties:
+        cardType:
+          description: Card type for this facet.
+          enum:
+            - radical_naming
+            - kanji_meaning
+            - kanji_reading
+            - kanji_writing
+            - vocab_meaning
+            - vocab_reading
+          type: string
+        facetKey:
+          description: Canonical facet identifier.
+          type: string
+        status:
+          description: Current card status.
+          enum:
+            - active
+            - suspended
+            - known
+          type: string
+      required:
+        - cardType
+        - facetKey
+        - status
+      type: object
+    SRSLessonCandidatesResponseDTO:
+      additionalProperties: false
+      properties:
+        asOf:
+          description: Server timestamp when candidates were evaluated (UTC ISO-8601).
+          format: date-time
+          type: string
+        dailyNewFacetsRemaining:
+          description: Remaining daily new-facet allowance, or null when uncapped.
+          format: int64
+          type:
+            - integer
+            - "null"
+        eligibleEntryCount:
+          description: Total unlocked eligible entries in scope.
+          format: int64
+          type: integer
+        eligibleFacetCount:
+          description: Total unlearned facets across unlocked eligible entries in scope.
+          format: int64
+          type: integer
+        facetBudget:
+          description: Effective whole-entry facet budget used for batch selection.
+          format: int64
+          type: integer
+        lockedEntries:
+          description: Locked entries (populated when includeLocked=true).
+          items:
+            $ref: "#/components/schemas/SRSLessonCandidateEntryDTO"
+          type: array
+        lockedEntryCount:
+          description: Total prerequisite-locked entries in scope.
+          format: int64
+          type: integer
+        recommendedBatch:
+          description: Whole-entry facet-budgeted recommended lesson batch.
+          items:
+            $ref: "#/components/schemas/SRSLessonCandidateEntryDTO"
+          type: array
+        recommendedFacetCount:
+          description: Total unlearned facets across recommendedBatch.
+          format: int64
+          type: integer
+      required:
+        - recommendedBatch
+        - recommendedFacetCount
+        - eligibleEntryCount
+        - eligibleFacetCount
+        - lockedEntryCount
+        - lockedEntries
+        - facetBudget
+        - dailyNewFacetsRemaining
+        - asOf
+      type: object
+    SRSLessonEntryIntroDTO:
+      additionalProperties: false
+      properties:
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        originCollectionId:
+          description: Opaque origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        originLocale:
+          description: Resolved content locale snapshot.
+          type: string
+        payload:
+          description: Resolved intro sheet payload.
+          discriminator:
+            mapping:
+              kanji: "#/components/schemas/SRSKanjiIntroPayloadDTO"
+              radical: "#/components/schemas/SRSRadicalIntroPayloadDTO"
+              vocab: "#/components/schemas/SRSVocabIntroPayloadDTO"
+            propertyName: entryKind
+          oneOf:
+            - $ref: "#/components/schemas/SRSRadicalIntroPayloadDTO"
+            - $ref: "#/components/schemas/SRSKanjiIntroPayloadDTO"
+            - $ref: "#/components/schemas/SRSVocabIntroPayloadDTO"
+        position:
+          description: Zero-based position in the lesson intro sequence.
+          format: int64
+          type: integer
+      required:
+        - position
+        - entryId
+        - entryKind
+        - originLocale
+        - payload
+      type: object
+    SRSLessonGraduationResultDTO:
+      additionalProperties: false
+      properties:
+        cards:
+          description: Per-facet graduation outcomes.
+          items:
+            $ref: "#/components/schemas/SRSGraduatedCardSummaryDTO"
+          type: array
+        firstDueAt:
+          description: Earliest due timestamp across graduated facets, or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        graduatedCount:
+          description: Number of facets newly graduated into srs_cards.
+          format: int64
+          type: integer
+        skippedCount:
+          description: Number of facets skipped because they were already graduated.
+          format: int64
+          type: integer
+      required:
+        - graduatedCount
+        - skippedCount
+        - firstDueAt
+        - cards
+      type: object
+    SRSLessonKanjiMeaningCardDTO:
+      additionalProperties: false
+      properties:
+        attemptCount:
+          description: Submitted attempt count on this card.
+          format: int64
+          type: integer
+        cardType:
+          const: kanji_meaning
+          description: Card type discriminator.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Facet identifier.
+          type: string
+        id:
+          description: Opaque lesson card public ID.
+          type: string
+        lastOutcome:
+          description: Most recent outcome recorded on this card.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type:
+            - string
+            - "null"
+        lastOverridden:
+          description: Whether the most recent outcome used an escape-hatch override.
+          type: boolean
+        originCollectionId:
+          description: Opaque origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        payload:
+          $ref: "#/components/schemas/KanjiMeaningPayloadDTO"
+          description: Resolved kanji meaning card payload.
+        status:
+          description: Card status inside the lesson quiz.
+          enum:
+            - pending
+            - cleared
+          type: string
+        wrongCount:
+          description: Incorrect or dont_know attempt count on this card.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - id
+        - facetKey
+        - entryId
+        - entryKind
+        - status
+        - attemptCount
+        - wrongCount
+        - lastOverridden
+      type: object
+    SRSLessonKanjiReadingCardDTO:
+      additionalProperties: false
+      properties:
+        attemptCount:
+          description: Submitted attempt count on this card.
+          format: int64
+          type: integer
+        cardType:
+          const: kanji_reading
+          description: Card type discriminator.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Facet identifier.
+          type: string
+        id:
+          description: Opaque lesson card public ID.
+          type: string
+        lastOutcome:
+          description: Most recent outcome recorded on this card.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type:
+            - string
+            - "null"
+        lastOverridden:
+          description: Whether the most recent outcome used an escape-hatch override.
+          type: boolean
+        originCollectionId:
+          description: Opaque origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        payload:
+          $ref: "#/components/schemas/KanjiReadingPayloadDTO"
+          description: Resolved kanji reading card payload.
+        status:
+          description: Card status inside the lesson quiz.
+          enum:
+            - pending
+            - cleared
+          type: string
+        wrongCount:
+          description: Incorrect or dont_know attempt count on this card.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - id
+        - facetKey
+        - entryId
+        - entryKind
+        - status
+        - attemptCount
+        - wrongCount
+        - lastOverridden
+      type: object
+    SRSLessonKanjiWritingCardDTO:
+      additionalProperties: false
+      properties:
+        attemptCount:
+          description: Submitted attempt count on this card.
+          format: int64
+          type: integer
+        cardType:
+          const: kanji_writing
+          description: Card type discriminator.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Facet identifier.
+          type: string
+        id:
+          description: Opaque lesson card public ID.
+          type: string
+        lastOutcome:
+          description: Most recent outcome recorded on this card.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type:
+            - string
+            - "null"
+        lastOverridden:
+          description: Whether the most recent outcome used an escape-hatch override.
+          type: boolean
+        originCollectionId:
+          description: Opaque origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        payload:
+          $ref: "#/components/schemas/KanjiWritingPayloadDTO"
+          description: Resolved kanji writing card payload.
+        status:
+          description: Card status inside the lesson quiz.
+          enum:
+            - pending
+            - cleared
+          type: string
+        wrongCount:
+          description: Incorrect or dont_know attempt count on this card.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - id
+        - facetKey
+        - entryId
+        - entryKind
+        - status
+        - attemptCount
+        - wrongCount
+        - lastOverridden
+      type: object
+    SRSLessonProgressDTO:
+      additionalProperties: false
+      properties:
+        clearedCards:
+          description: Cards cleared so far.
+          format: int64
+          type: integer
+        firstTryCorrectCards:
+          description: Cards answered correctly on the first attempt.
+          format: int64
+          type: integer
+        remainingCards:
+          description: Cards still pending.
+          format: int64
+          type: integer
+        totalAttempts:
+          description: Total submitted quiz attempts.
+          format: int64
+          type: integer
+        totalCards:
+          description: Total quiz cards in this lesson session.
+          format: int64
+          type: integer
+      required:
+        - totalCards
+        - clearedCards
+        - remainingCards
+        - firstTryCorrectCards
+        - totalAttempts
+      type: object
+    SRSLessonRadicalNamingCardDTO:
+      additionalProperties: false
+      properties:
+        attemptCount:
+          description: Submitted attempt count on this card.
+          format: int64
+          type: integer
+        cardType:
+          const: radical_naming
+          description: Card type discriminator.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Facet identifier.
+          type: string
+        id:
+          description: Opaque lesson card public ID.
+          type: string
+        lastOutcome:
+          description: Most recent outcome recorded on this card.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type:
+            - string
+            - "null"
+        lastOverridden:
+          description: Whether the most recent outcome used an escape-hatch override.
+          type: boolean
+        originCollectionId:
+          description: Opaque origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        payload:
+          $ref: "#/components/schemas/RadicalNamingPayloadDTO"
+          description: Resolved radical naming card payload.
+        status:
+          description: Card status inside the lesson quiz.
+          enum:
+            - pending
+            - cleared
+          type: string
+        wrongCount:
+          description: Incorrect or dont_know attempt count on this card.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - id
+        - facetKey
+        - entryId
+        - entryKind
+        - status
+        - attemptCount
+        - wrongCount
+        - lastOverridden
+      type: object
+    SRSLessonSessionDetailDTO:
+      additionalProperties: false
+      properties:
+        completedAt:
+          description: Completion or abandonment timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        createdAt:
+          description: Creation timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        currentCard:
+          description: Current pending quiz card, or null when finished or abandoned.
+          discriminator:
+            mapping:
+              kanji_meaning: "#/components/schemas/SRSLessonKanjiMeaningCardDTO"
+              kanji_reading: "#/components/schemas/SRSLessonKanjiReadingCardDTO"
+              kanji_writing: "#/components/schemas/SRSLessonKanjiWritingCardDTO"
+              radical_naming: "#/components/schemas/SRSLessonRadicalNamingCardDTO"
+              vocab_meaning: "#/components/schemas/SRSLessonVocabMeaningCardDTO"
+              vocab_reading: "#/components/schemas/SRSLessonVocabReadingCardDTO"
+            propertyName: cardType
+          oneOf:
+            - $ref: "#/components/schemas/SRSLessonRadicalNamingCardDTO"
+            - $ref: "#/components/schemas/SRSLessonKanjiMeaningCardDTO"
+            - $ref: "#/components/schemas/SRSLessonKanjiReadingCardDTO"
+            - $ref: "#/components/schemas/SRSLessonKanjiWritingCardDTO"
+            - $ref: "#/components/schemas/SRSLessonVocabMeaningCardDTO"
+            - $ref: "#/components/schemas/SRSLessonVocabReadingCardDTO"
+            - type: "null"
+        entryCount:
+          description: Number of entries introduced in this lesson.
+          format: int64
+          type: integer
+        expiresAt:
+          description: Expiry timestamp after which the session is pruned (UTC ISO-8601).
+          format: date-time
+          type: string
+        facetBudget:
+          description: Facet budget used when constructing this lesson.
+          format: int64
+          type: integer
+        graduation:
+          $ref: "#/components/schemas/SRSLessonGraduationResultDTO"
+          description: Graduation result populated when the lesson completes.
+        id:
+          description: Opaque lesson session public ID.
+          type: string
+        introEntries:
+          description: Ordered entry intro sheets.
+          items:
+            $ref: "#/components/schemas/SRSLessonEntryIntroDTO"
+          type: array
+        introIndex:
+          description: Saved zero-based intro slide index for resume.
+          format: int64
+          type: integer
+        lastActivityAt:
+          description: Last learner activity timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        locale:
+          description: Resolved lesson content locale.
+          type: string
+        phase:
+          description: Current lesson phase.
+          enum:
+            - intro
+            - quiz
+          type: string
+        progress:
+          $ref: "#/components/schemas/SRSLessonProgressDTO"
+          description: Quiz progress counters.
+        settings:
+          $ref: "#/components/schemas/SRSLessonSettingsDTO"
+          description: Persisted quiz UI settings.
+        sourceCollectionId:
+          description: Source collection public ID if scoped to one deck, or null.
+          type:
+            - string
+            - "null"
+        status:
+          description: Session lifecycle status.
+          enum:
+            - active
+            - completed
+            - abandoned
+          type: string
+        upcomingCards:
+          description: Next up to 3 pending quiz cards for instant transitions.
+          items:
+            discriminator:
+              mapping:
+                kanji_meaning: "#/components/schemas/SRSLessonKanjiMeaningCardDTO"
+                kanji_reading: "#/components/schemas/SRSLessonKanjiReadingCardDTO"
+                kanji_writing: "#/components/schemas/SRSLessonKanjiWritingCardDTO"
+                radical_naming: "#/components/schemas/SRSLessonRadicalNamingCardDTO"
+                vocab_meaning: "#/components/schemas/SRSLessonVocabMeaningCardDTO"
+                vocab_reading: "#/components/schemas/SRSLessonVocabReadingCardDTO"
+              propertyName: cardType
+            oneOf:
+              - $ref: "#/components/schemas/SRSLessonRadicalNamingCardDTO"
+              - $ref: "#/components/schemas/SRSLessonKanjiMeaningCardDTO"
+              - $ref: "#/components/schemas/SRSLessonKanjiReadingCardDTO"
+              - $ref: "#/components/schemas/SRSLessonKanjiWritingCardDTO"
+              - $ref: "#/components/schemas/SRSLessonVocabMeaningCardDTO"
+              - $ref: "#/components/schemas/SRSLessonVocabReadingCardDTO"
+          type: array
+        updatedAt:
+          description: Last update timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+      required:
+        - introEntries
+        - currentCard
+        - upcomingCards
+        - id
+        - status
+        - phase
+        - sourceCollectionId
+        - facetBudget
+        - locale
+        - introIndex
+        - entryCount
+        - settings
+        - progress
+        - createdAt
+        - updatedAt
+        - lastActivityAt
+        - completedAt
+        - expiresAt
+      type: object
+    SRSLessonSessionSummaryDTO:
+      additionalProperties: false
+      properties:
+        completedAt:
+          description: Completion or abandonment timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        createdAt:
+          description: Creation timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        entryCount:
+          description: Number of entries introduced in this lesson.
+          format: int64
+          type: integer
+        expiresAt:
+          description: Expiry timestamp after which the session is pruned (UTC ISO-8601).
+          format: date-time
+          type: string
+        facetBudget:
+          description: Facet budget used when constructing this lesson.
+          format: int64
+          type: integer
+        id:
+          description: Opaque lesson session public ID.
+          type: string
+        introIndex:
+          description: Saved zero-based intro slide index for resume.
+          format: int64
+          type: integer
+        lastActivityAt:
+          description: Last learner activity timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        locale:
+          description: Resolved lesson content locale.
+          type: string
+        phase:
+          description: Current lesson phase.
+          enum:
+            - intro
+            - quiz
+          type: string
+        progress:
+          $ref: "#/components/schemas/SRSLessonProgressDTO"
+          description: Quiz progress counters.
+        settings:
+          $ref: "#/components/schemas/SRSLessonSettingsDTO"
+          description: Persisted quiz UI settings.
+        sourceCollectionId:
+          description: Source collection public ID if scoped to one deck, or null.
+          type:
+            - string
+            - "null"
+        status:
+          description: Session lifecycle status.
+          enum:
+            - active
+            - completed
+            - abandoned
+          type: string
+        updatedAt:
+          description: Last update timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+      required:
+        - id
+        - status
+        - phase
+        - sourceCollectionId
+        - facetBudget
+        - locale
+        - introIndex
+        - entryCount
+        - settings
+        - progress
+        - createdAt
+        - updatedAt
+        - lastActivityAt
+        - completedAt
+        - expiresAt
+      type: object
+    SRSLessonSettingsDTO:
+      additionalProperties: false
+      properties:
+        meaningStrictness:
+          description: Strictness mode for meaning cards.
+          enum:
+            - any_one
+            - all_shown
+            - all_hidden
+          type: string
+        modality:
+          description: Primary answer modality.
+          enum:
+            - typed
+            - flip
+          type: string
+        okuriganaMode:
+          description: Okurigana display mode for kun'yomi cards.
+          enum:
+            - guided
+            - strict
+          type: string
+        readingStrictness:
+          description: Strictness mode for reading cards.
+          enum:
+            - count_shown
+            - count_hidden
+          type: string
+      required:
+        - modality
+        - meaningStrictness
+        - readingStrictness
+        - okuriganaMode
+      type: object
+    SRSLessonVocabMeaningCardDTO:
+      additionalProperties: false
+      properties:
+        attemptCount:
+          description: Submitted attempt count on this card.
+          format: int64
+          type: integer
+        cardType:
+          const: vocab_meaning
+          description: Card type discriminator.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Facet identifier.
+          type: string
+        id:
+          description: Opaque lesson card public ID.
+          type: string
+        lastOutcome:
+          description: Most recent outcome recorded on this card.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type:
+            - string
+            - "null"
+        lastOverridden:
+          description: Whether the most recent outcome used an escape-hatch override.
+          type: boolean
+        originCollectionId:
+          description: Opaque origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        payload:
+          $ref: "#/components/schemas/VocabMeaningPayloadDTO"
+          description: Resolved vocab meaning card payload.
+        status:
+          description: Card status inside the lesson quiz.
+          enum:
+            - pending
+            - cleared
+          type: string
+        wrongCount:
+          description: Incorrect or dont_know attempt count on this card.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - id
+        - facetKey
+        - entryId
+        - entryKind
+        - status
+        - attemptCount
+        - wrongCount
+        - lastOverridden
+      type: object
+    SRSLessonVocabReadingCardDTO:
+      additionalProperties: false
+      properties:
+        attemptCount:
+          description: Submitted attempt count on this card.
+          format: int64
+          type: integer
+        cardType:
+          const: vocab_reading
+          description: Card type discriminator.
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Facet identifier.
+          type: string
+        id:
+          description: Opaque lesson card public ID.
+          type: string
+        lastOutcome:
+          description: Most recent outcome recorded on this card.
+          enum:
+            - correct
+            - incorrect
+            - dont_know
+          type:
+            - string
+            - "null"
+        lastOverridden:
+          description: Whether the most recent outcome used an escape-hatch override.
+          type: boolean
+        originCollectionId:
+          description: Opaque origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        payload:
+          $ref: "#/components/schemas/VocabReadingPayloadDTO"
+          description: Resolved vocab reading card payload.
+        status:
+          description: Card status inside the lesson quiz.
+          enum:
+            - pending
+            - cleared
+          type: string
+        wrongCount:
+          description: Incorrect or dont_know attempt count on this card.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - id
+        - facetKey
+        - entryId
+        - entryKind
+        - status
+        - attemptCount
+        - wrongCount
+        - lastOverridden
+      type: object
+    SRSMissingPrerequisiteDTO:
+      additionalProperties: false
+      properties:
+        currentStability:
+          description: Current FSRS stability in days when learned, or null.
+          format: double
+          type:
+            - number
+            - "null"
+        display:
+          description: Glyph or display label for the prerequisite entry.
+          type: string
+        entryId:
+          description: Opaque prerequisite lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Prerequisite entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        reason:
+          description: Why the prerequisite is unsatisfied.
+          enum:
+            - unlearned
+            - below_stability
+          type: string
+        requiredStability:
+          description: Configured stability threshold in days, or null.
+          format: double
+          type:
+            - number
+            - "null"
+      required:
+        - entryId
+        - entryKind
+        - display
+        - reason
+        - currentStability
+        - requiredStability
+      type: object
+    SRSRadicalIntroPayloadDTO:
+      additionalProperties: false
+      properties:
+        activeLocale:
+          description: Active lesson locale.
+          type: string
+        character:
+          description: Radical character glyph.
+          type: string
+        deckNote:
+          description: Deck item note document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        entryKind:
+          const: radical
+          description: Entry kind discriminator.
+          type: string
+        japaneseName:
+          description: Traditional Japanese radical name.
+          type: string
+        kangxiNumber:
+          description: Kangxi radical number (1..214) if applicable.
+          format: int64
+          type:
+            - integer
+            - "null"
+        meaningMnemonic:
+          description: Resolved meaning mnemonic document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        meaningMnemonicLocale:
+          description: Locale that supplied the meaning mnemonic.
+          type: string
+        meaningMnemonicSource:
+          description: Origin of the meaning mnemonic.
+          enum:
+            - base
+            - collection
+          type: string
+        meanings:
+          description: Active radical names and deck synonyms.
+          items:
+            $ref: "#/components/schemas/MeaningItemDTO"
+          type: array
+        originKanji:
+          $ref: "#/components/schemas/StudyRadicalOriginKanjiRefDTO"
+          description: Origin kanji from which this radical derives, if any.
+        positions:
+          description: Typical structural positions inside kanji.
+          items:
+            type: string
+          type: array
+        resolvedMeaningLocale:
+          description: Locale that supplied active meanings.
+          type: string
+        slug:
+          description: Canonical radical slug.
+          type: string
+        sourceCollectionId:
+          description: Opaque source collection public ID.
+          type: string
+        sourceCollectionTitle:
+          description: Source collection title snapshot.
+          type: string
+        strokeCount:
+          description: Canonical stroke count.
+          format: int64
+          type: integer
+        userMeaningMnemonic:
+          description: Learner's personal meaning mnemonic document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        userSynonyms:
+          description: Learner's personal synonyms.
+          items:
+            type: string
+          type: array
+      required:
+        - entryKind
+        - character
+        - slug
+        - strokeCount
+        - positions
+        - activeLocale
+        - resolvedMeaningLocale
+        - meanings
+        - userSynonyms
+        - meaningMnemonic
+        - meaningMnemonicLocale
+        - meaningMnemonicSource
+        - userMeaningMnemonic
+        - deckNote
+      type: object
+    SRSReviewKanjiMeaningCardDTO:
+      additionalProperties: false
+      properties:
+        buriedUntil:
+          description: Buried-until timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        cardId:
+          description: Opaque SRS card public ID.
+          type: string
+        cardType:
+          const: kanji_meaning
+          description: Card type discriminator.
+          type: string
+        difficulty:
+          description: Current FSRS difficulty (1..10).
+          format: double
+          type: number
+        dueAt:
+          description: Current due timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Canonical facet identifier.
+          type: string
+        fsrsState:
+          description: Current FSRS-6 state.
+          enum:
+            - new
+            - learning
+            - review
+            - relearning
+          type: string
+        intervalPreviews:
+          $ref: "#/components/schemas/SRSIntervalPreviewSetDTO"
+          description: Deterministic 4-rating FSRS-6 interval previews.
+        lapses:
+          description: Total lapse count.
+          format: int64
+          type: integer
+        lastReviewAt:
+          description: Previous review timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        originCollectionId:
+          description: Origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        originLocale:
+          description: Origin content locale.
+          type: string
+        payload:
+          $ref: "#/components/schemas/KanjiMeaningPayloadDTO"
+          description: Resolved kanji meaning card payload.
+        reps:
+          description: Total review repetitions.
+          format: int64
+          type: integer
+        resolvedFromCollectionId:
+          description: Collection public ID whose overlay supplied this card snapshot, if any.
+          type:
+            - string
+            - "null"
+        stability:
+          description: Current FSRS stability in days.
+          format: double
+          type: number
+        step:
+          description: Current intraday learning/relearning step.
+          format: int64
+          type: integer
+        version:
+          description: Monotonic optimistic-concurrency version.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - cardId
+        - entryId
+        - entryKind
+        - facetKey
+        - fsrsState
+        - stability
+        - difficulty
+        - reps
+        - lapses
+        - step
+        - dueAt
+        - lastReviewAt
+        - buriedUntil
+        - version
+        - originLocale
+        - intervalPreviews
+      type: object
+    SRSReviewKanjiReadingCardDTO:
+      additionalProperties: false
+      properties:
+        buriedUntil:
+          description: Buried-until timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        cardId:
+          description: Opaque SRS card public ID.
+          type: string
+        cardType:
+          const: kanji_reading
+          description: Card type discriminator.
+          type: string
+        difficulty:
+          description: Current FSRS difficulty (1..10).
+          format: double
+          type: number
+        dueAt:
+          description: Current due timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Canonical facet identifier.
+          type: string
+        fsrsState:
+          description: Current FSRS-6 state.
+          enum:
+            - new
+            - learning
+            - review
+            - relearning
+          type: string
+        intervalPreviews:
+          $ref: "#/components/schemas/SRSIntervalPreviewSetDTO"
+          description: Deterministic 4-rating FSRS-6 interval previews.
+        lapses:
+          description: Total lapse count.
+          format: int64
+          type: integer
+        lastReviewAt:
+          description: Previous review timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        originCollectionId:
+          description: Origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        originLocale:
+          description: Origin content locale.
+          type: string
+        payload:
+          $ref: "#/components/schemas/KanjiReadingPayloadDTO"
+          description: Resolved kanji reading card payload.
+        reps:
+          description: Total review repetitions.
+          format: int64
+          type: integer
+        resolvedFromCollectionId:
+          description: Collection public ID whose overlay supplied this card snapshot, if any.
+          type:
+            - string
+            - "null"
+        stability:
+          description: Current FSRS stability in days.
+          format: double
+          type: number
+        step:
+          description: Current intraday learning/relearning step.
+          format: int64
+          type: integer
+        version:
+          description: Monotonic optimistic-concurrency version.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - cardId
+        - entryId
+        - entryKind
+        - facetKey
+        - fsrsState
+        - stability
+        - difficulty
+        - reps
+        - lapses
+        - step
+        - dueAt
+        - lastReviewAt
+        - buriedUntil
+        - version
+        - originLocale
+        - intervalPreviews
+      type: object
+    SRSReviewKanjiWritingCardDTO:
+      additionalProperties: false
+      properties:
+        buriedUntil:
+          description: Buried-until timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        cardId:
+          description: Opaque SRS card public ID.
+          type: string
+        cardType:
+          const: kanji_writing
+          description: Card type discriminator.
+          type: string
+        difficulty:
+          description: Current FSRS difficulty (1..10).
+          format: double
+          type: number
+        dueAt:
+          description: Current due timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Canonical facet identifier.
+          type: string
+        fsrsState:
+          description: Current FSRS-6 state.
+          enum:
+            - new
+            - learning
+            - review
+            - relearning
+          type: string
+        intervalPreviews:
+          $ref: "#/components/schemas/SRSIntervalPreviewSetDTO"
+          description: Deterministic 4-rating FSRS-6 interval previews.
+        lapses:
+          description: Total lapse count.
+          format: int64
+          type: integer
+        lastReviewAt:
+          description: Previous review timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        originCollectionId:
+          description: Origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        originLocale:
+          description: Origin content locale.
+          type: string
+        payload:
+          $ref: "#/components/schemas/KanjiWritingPayloadDTO"
+          description: Resolved kanji writing card payload.
+        reps:
+          description: Total review repetitions.
+          format: int64
+          type: integer
+        resolvedFromCollectionId:
+          description: Collection public ID whose overlay supplied this card snapshot, if any.
+          type:
+            - string
+            - "null"
+        stability:
+          description: Current FSRS stability in days.
+          format: double
+          type: number
+        step:
+          description: Current intraday learning/relearning step.
+          format: int64
+          type: integer
+        version:
+          description: Monotonic optimistic-concurrency version.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - cardId
+        - entryId
+        - entryKind
+        - facetKey
+        - fsrsState
+        - stability
+        - difficulty
+        - reps
+        - lapses
+        - step
+        - dueAt
+        - lastReviewAt
+        - buriedUntil
+        - version
+        - originLocale
+        - intervalPreviews
+      type: object
+    SRSReviewQueueResponseDTO:
+      additionalProperties: false
+      properties:
+        asOf:
+          description: Server timestamp when the queue was assembled (UTC ISO-8601).
+          format: date-time
+          type: string
+        buriedCount:
+          description: Due cards in scope currently buried until rollover.
+          format: int64
+          type: integer
+        items:
+          description: Due unburied review cards in presentation order.
+          items:
+            discriminator:
+              mapping:
+                kanji_meaning: "#/components/schemas/SRSReviewKanjiMeaningCardDTO"
+                kanji_reading: "#/components/schemas/SRSReviewKanjiReadingCardDTO"
+                kanji_writing: "#/components/schemas/SRSReviewKanjiWritingCardDTO"
+                radical_naming: "#/components/schemas/SRSReviewRadicalNamingCardDTO"
+                vocab_meaning: "#/components/schemas/SRSReviewVocabMeaningCardDTO"
+                vocab_reading: "#/components/schemas/SRSReviewVocabReadingCardDTO"
+              propertyName: cardType
+            oneOf:
+              - $ref: "#/components/schemas/SRSReviewRadicalNamingCardDTO"
+              - $ref: "#/components/schemas/SRSReviewKanjiMeaningCardDTO"
+              - $ref: "#/components/schemas/SRSReviewKanjiReadingCardDTO"
+              - $ref: "#/components/schemas/SRSReviewKanjiWritingCardDTO"
+              - $ref: "#/components/schemas/SRSReviewVocabMeaningCardDTO"
+              - $ref: "#/components/schemas/SRSReviewVocabReadingCardDTO"
+          type: array
+        nextDueAt:
+          description: Earliest future due timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        total:
+          description: Total unburied due cards matching the requested scope.
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - buriedCount
+        - nextDueAt
+        - asOf
+      type: object
+    SRSReviewRadicalNamingCardDTO:
+      additionalProperties: false
+      properties:
+        buriedUntil:
+          description: Buried-until timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        cardId:
+          description: Opaque SRS card public ID.
+          type: string
+        cardType:
+          const: radical_naming
+          description: Card type discriminator.
+          type: string
+        difficulty:
+          description: Current FSRS difficulty (1..10).
+          format: double
+          type: number
+        dueAt:
+          description: Current due timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Canonical facet identifier.
+          type: string
+        fsrsState:
+          description: Current FSRS-6 state.
+          enum:
+            - new
+            - learning
+            - review
+            - relearning
+          type: string
+        intervalPreviews:
+          $ref: "#/components/schemas/SRSIntervalPreviewSetDTO"
+          description: Deterministic 4-rating FSRS-6 interval previews.
+        lapses:
+          description: Total lapse count.
+          format: int64
+          type: integer
+        lastReviewAt:
+          description: Previous review timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        originCollectionId:
+          description: Origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        originLocale:
+          description: Origin content locale.
+          type: string
+        payload:
+          $ref: "#/components/schemas/RadicalNamingPayloadDTO"
+          description: Resolved radical naming card payload.
+        reps:
+          description: Total review repetitions.
+          format: int64
+          type: integer
+        resolvedFromCollectionId:
+          description: Collection public ID whose overlay supplied this card snapshot, if any.
+          type:
+            - string
+            - "null"
+        stability:
+          description: Current FSRS stability in days.
+          format: double
+          type: number
+        step:
+          description: Current intraday learning/relearning step.
+          format: int64
+          type: integer
+        version:
+          description: Monotonic optimistic-concurrency version.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - cardId
+        - entryId
+        - entryKind
+        - facetKey
+        - fsrsState
+        - stability
+        - difficulty
+        - reps
+        - lapses
+        - step
+        - dueAt
+        - lastReviewAt
+        - buriedUntil
+        - version
+        - originLocale
+        - intervalPreviews
+      type: object
+    SRSReviewVocabMeaningCardDTO:
+      additionalProperties: false
+      properties:
+        buriedUntil:
+          description: Buried-until timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        cardId:
+          description: Opaque SRS card public ID.
+          type: string
+        cardType:
+          const: vocab_meaning
+          description: Card type discriminator.
+          type: string
+        difficulty:
+          description: Current FSRS difficulty (1..10).
+          format: double
+          type: number
+        dueAt:
+          description: Current due timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Canonical facet identifier.
+          type: string
+        fsrsState:
+          description: Current FSRS-6 state.
+          enum:
+            - new
+            - learning
+            - review
+            - relearning
+          type: string
+        intervalPreviews:
+          $ref: "#/components/schemas/SRSIntervalPreviewSetDTO"
+          description: Deterministic 4-rating FSRS-6 interval previews.
+        lapses:
+          description: Total lapse count.
+          format: int64
+          type: integer
+        lastReviewAt:
+          description: Previous review timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        originCollectionId:
+          description: Origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        originLocale:
+          description: Origin content locale.
+          type: string
+        payload:
+          $ref: "#/components/schemas/VocabMeaningPayloadDTO"
+          description: Resolved vocab meaning card payload.
+        reps:
+          description: Total review repetitions.
+          format: int64
+          type: integer
+        resolvedFromCollectionId:
+          description: Collection public ID whose overlay supplied this card snapshot, if any.
+          type:
+            - string
+            - "null"
+        stability:
+          description: Current FSRS stability in days.
+          format: double
+          type: number
+        step:
+          description: Current intraday learning/relearning step.
+          format: int64
+          type: integer
+        version:
+          description: Monotonic optimistic-concurrency version.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - cardId
+        - entryId
+        - entryKind
+        - facetKey
+        - fsrsState
+        - stability
+        - difficulty
+        - reps
+        - lapses
+        - step
+        - dueAt
+        - lastReviewAt
+        - buriedUntil
+        - version
+        - originLocale
+        - intervalPreviews
+      type: object
+    SRSReviewVocabReadingCardDTO:
+      additionalProperties: false
+      properties:
+        buriedUntil:
+          description: Buried-until timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        cardId:
+          description: Opaque SRS card public ID.
+          type: string
+        cardType:
+          const: vocab_reading
+          description: Card type discriminator.
+          type: string
+        difficulty:
+          description: Current FSRS difficulty (1..10).
+          format: double
+          type: number
+        dueAt:
+          description: Current due timestamp (UTC ISO-8601).
+          format: date-time
+          type: string
+        entryId:
+          description: Opaque canonical lexicon entry public ID.
+          type: string
+        entryKind:
+          description: Canonical entry kind.
+          enum:
+            - kanji
+            - radical
+            - vocab
+          type: string
+        facetKey:
+          description: Canonical facet identifier.
+          type: string
+        fsrsState:
+          description: Current FSRS-6 state.
+          enum:
+            - new
+            - learning
+            - review
+            - relearning
+          type: string
+        intervalPreviews:
+          $ref: "#/components/schemas/SRSIntervalPreviewSetDTO"
+          description: Deterministic 4-rating FSRS-6 interval previews.
+        lapses:
+          description: Total lapse count.
+          format: int64
+          type: integer
+        lastReviewAt:
+          description: Previous review timestamp (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+        originCollectionId:
+          description: Origin root deck public ID, if any.
+          type:
+            - string
+            - "null"
+        originLocale:
+          description: Origin content locale.
+          type: string
+        payload:
+          $ref: "#/components/schemas/VocabReadingPayloadDTO"
+          description: Resolved vocab reading card payload.
+        reps:
+          description: Total review repetitions.
+          format: int64
+          type: integer
+        resolvedFromCollectionId:
+          description: Collection public ID whose overlay supplied this card snapshot, if any.
+          type:
+            - string
+            - "null"
+        stability:
+          description: Current FSRS stability in days.
+          format: double
+          type: number
+        step:
+          description: Current intraday learning/relearning step.
+          format: int64
+          type: integer
+        version:
+          description: Monotonic optimistic-concurrency version.
+          format: int64
+          type: integer
+      required:
+        - cardType
+        - payload
+        - cardId
+        - entryId
+        - entryKind
+        - facetKey
+        - fsrsState
+        - stability
+        - difficulty
+        - reps
+        - lapses
+        - step
+        - dueAt
+        - lastReviewAt
+        - buriedUntil
+        - version
+        - originLocale
+        - intervalPreviews
+      type: object
+    SRSSettingsDTO:
+      additionalProperties: false
+      properties:
+        burySiblings:
+          description: Whether sibling facets of a reviewed entry are buried until rollover.
+          type: boolean
+        createdAt:
+          description: Creation timestamp (UTC ISO-8601), or null when defaults have never been saved.
+          format: date-time
+          type:
+            - string
+            - "null"
+        defaultLessonFacetBudget:
+          description: Default whole-entry facet budget per lesson batch (4..30).
+          format: int64
+          type: integer
+        desiredRetention:
+          description: Target recall probability (0.70..0.97).
+          format: double
+          type: number
+        enableFuzz:
+          description: Whether slight interval fuzzing is applied on review intervals.
+          type: boolean
+        enabledCardTypes:
+          description: Default enabled card types across enrolled decks.
+          items:
+            enum:
+              - radical_naming
+              - kanji_meaning
+              - kanji_reading
+              - kanji_writing
+              - vocab_meaning
+              - vocab_reading
+            type: string
+          type: array
+        flipFourButtons:
+          description: Whether flip mode exposes all four FSRS rating buttons.
+          type: boolean
+        fsrsVersion:
+          description: FSRS algorithm version (currently 6).
+          format: int64
+          type: integer
+        fsrsWeights:
+          description: 21 FSRS-6 model parameters (w0..w20).
+          items:
+            format: double
+            type: number
+          type: array
+        isDefault:
+          description: True when returning unsaved default settings.
+          type: boolean
+        learningStepMinutes:
+          description: Intraday learning step length in minutes (0..30).
+          format: int64
+          type: integer
+        maxIntervalDays:
+          description: Maximum scheduled review interval in days (1..36500).
+          format: int64
+          type: integer
+        prereqThresholdDays:
+          description: Required prerequisite stability in days (0 disables stability gating).
+          format: double
+          type: number
+        rolloverHour:
+          description: Local hour when a new study day begins (0..23).
+          format: int64
+          type: integer
+        showGradeTuning:
+          description: Whether optional Again/Hard/Good/Easy tuning controls are shown.
+          type: boolean
+        timezone:
+          description: IANA timezone identifier for daily rollover calculations.
+          type: string
+        updatedAt:
+          description: Last update timestamp (UTC ISO-8601), or null when defaults have never been saved.
+          format: date-time
+          type:
+            - string
+            - "null"
+        weightsOptimizedAt:
+          description: Timestamp when weights were last optimized (UTC ISO-8601), or null.
+          format: date-time
+          type:
+            - string
+            - "null"
+      required:
+        - fsrsVersion
+        - fsrsWeights
+        - weightsOptimizedAt
+        - desiredRetention
+        - maxIntervalDays
+        - enableFuzz
+        - learningStepMinutes
+        - defaultLessonFacetBudget
+        - prereqThresholdDays
+        - enabledCardTypes
+        - burySiblings
+        - showGradeTuning
+        - flipFourButtons
+        - rolloverHour
+        - timezone
+        - createdAt
+        - updatedAt
+        - isDefault
+      type: object
+    SRSTriageItemRequestDTO:
+      additionalProperties: false
+      properties:
+        entryId:
+          description: Opaque lexicon entry public ID.
+          maxLength: 32
+          minLength: 8
+          type: string
+        facetKeys:
+          description: Optional specific facet keys to triage (omitted applies to all active facets).
+          items:
+            type: string
+          maxItems: 10
+          type: array
+          uniqueItems: true
+      required:
+        - entryId
+      type: object
+    SRSTriageResultDTO:
+      additionalProperties: false
+      properties:
+        skippedGraduatedCount:
+          description: Graduated cards left untouched because includeGraduated was false.
+          format: int64
+          type: integer
+        skippedMissingCount:
+          description: Requested entries or facets not found in scope.
+          format: int64
+          type: integer
+        updatedCount:
+          description: Cards updated to the target triage status.
+          format: int64
+          type: integer
+      required:
+        - updatedCount
+        - skippedGraduatedCount
+        - skippedMissingCount
+      type: object
+    SRSVocabIntroPayloadDTO:
+      additionalProperties: false
+      properties:
+        activeLocale:
+          description: Active lesson locale.
+          type: string
+        deckNote:
+          description: Deck item note document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        displayForm:
+          description: Primary vocabulary headword.
+          type: string
+        entryKind:
+          const: vocab
+          description: Entry kind discriminator.
+          type: string
+        furiganaSegments:
+          description: Furigana ruby segments.
+          items:
+            $ref: "#/components/schemas/StudyFuriganaSegmentDTO"
+          type: array
+        kanji:
+          description: Constituent kanji chips.
+          items:
+            $ref: "#/components/schemas/VocabKanjiChipRefDTO"
+          type: array
+        kanjiReadingHints:
+          description: Constituent kanji reading alignment hints.
+          items:
+            $ref: "#/components/schemas/SRSVocabKanjiReadingHintDTO"
+          type: array
+        meaningMnemonic:
+          description: Resolved meaning mnemonic document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        meaningMnemonicLocale:
+          description: Locale that supplied the meaning mnemonic.
+          type: string
+        meaningMnemonicSource:
+          description: Origin of the meaning mnemonic.
+          enum:
+            - base
+            - collection
+          type: string
+        meanings:
+          description: Active meanings and deck synonyms.
+          items:
+            $ref: "#/components/schemas/MeaningItemDTO"
+          type: array
+        parentKanjiId:
+          description: Parent kanji public ID when attached in the source deck.
+          type:
+            - string
+            - "null"
+        primaryReading:
+          description: Primary kana reading.
+          type: string
+        readingMnemonic:
+          description: Resolved reading mnemonic document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        readingMnemonicLocale:
+          description: Locale that supplied the reading mnemonic.
+          type: string
+        readingMnemonicSource:
+          description: Origin of the reading mnemonic.
+          enum:
+            - base
+            - collection
+          type: string
+        readings:
+          description: Active vocabulary readings.
+          items:
+            $ref: "#/components/schemas/ReadingItemDTO"
+          type: array
+        resolvedMeaningLocale:
+          description: Locale that supplied active meanings.
+          type: string
+        senses:
+          description: Ordered vocabulary sense previews.
+          items:
+            $ref: "#/components/schemas/VocabSenseRefDTO"
+          type: array
+        sourceCollectionId:
+          description: Opaque source collection public ID.
+          type: string
+        sourceCollectionTitle:
+          description: Source collection title snapshot.
+          type: string
+        userMeaningMnemonic:
+          description: Learner's personal meaning mnemonic document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        userReadingMnemonic:
+          description: Learner's personal reading mnemonic document, or null.
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: "null"
+        userSynonyms:
+          description: Learner's personal synonyms.
+          items:
+            type: string
+          type: array
+        usuallyKana:
+          description: Whether the word is usually written in kana.
+          type: boolean
+      required:
+        - entryKind
+        - displayForm
+        - primaryReading
+        - furiganaSegments
+        - usuallyKana
+        - activeLocale
+        - resolvedMeaningLocale
+        - meanings
+        - userSynonyms
+        - senses
+        - readings
+        - kanji
+        - kanjiReadingHints
+        - meaningMnemonic
+        - meaningMnemonicLocale
+        - meaningMnemonicSource
+        - userMeaningMnemonic
+        - readingMnemonic
+        - readingMnemonicLocale
+        - readingMnemonicSource
+        - userReadingMnemonic
+        - deckNote
+      type: object
+    SRSVocabKanjiReadingHintDTO:
+      additionalProperties: false
+      properties:
+        charIndex:
+          description: Zero-based character index within the vocabulary form.
+          format: int64
+          type: integer
+        isIrregular:
+          description: Whether this reading is irregular in this compound.
+          type: boolean
+        kanjiCharacter:
+          description: Kanji character glyph.
+          type: string
+        kanjiEntryId:
+          description: Opaque kanji entry public ID.
+          type: string
+        readingKana:
+          description: Kana reading segment associated with this kanji.
+          type: string
+        readingType:
+          description: Reading classification when matched.
+          enum:
+            - "on"
+            - kun
+            - nanori
+            - vocab
+          type:
+            - string
+            - "null"
+        reusedFromKanji:
+          description: Whether the reading matches a canonical reading of the kanji.
+          type: boolean
+        source:
+          description: Provenance of the reading alignment.
+          type: string
+      required:
+        - kanjiEntryId
+        - kanjiCharacter
+        - charIndex
+        - readingKana
+        - isIrregular
+        - reusedFromKanji
+        - source
       type: object
     SessionDTO:
       additionalProperties: false
@@ -6532,6 +9588,126 @@ components:
         - mergeMode
         - force
       type: object
+    TriageSRSLessonsRequestDTO:
+      additionalProperties: false
+      properties:
+        action:
+          description: Triage action to apply.
+          enum:
+            - mark_known
+            - suspend
+          type: string
+        collectionId:
+          description: Optional accessible collection public ID scoping facet resolution.
+          maxLength: 32
+          type: string
+        includeGraduated:
+          description: Also update already-graduated cards (default false).
+          type: boolean
+        items:
+          description: Entries and optional facets to triage (1..100).
+          items:
+            $ref: "#/components/schemas/SRSTriageItemRequestDTO"
+          maxItems: 100
+          minItems: 1
+          type: array
+      required:
+        - items
+        - action
+      type: object
+    UpdateSRSCardRequestDTO:
+      additionalProperties: false
+      properties:
+        action:
+          description: Card lifecycle action to apply.
+          enum:
+            - suspend
+            - unsuspend
+            - mark_known
+            - reset
+          type: string
+      required:
+        - action
+      type: object
+    UpdateSRSLessonSessionRequestDTO:
+      additionalProperties: false
+      properties:
+        introIndex:
+          description: Non-negative zero-based intro slide index.
+          format: int64
+          type: integer
+        settings:
+          additionalProperties: false
+          description: Partial update to mutable lesson quiz settings.
+          properties:
+            meaningStrictness:
+              description: Strictness mode for meaning cards (any_one, all_shown, all_hidden).
+              type: string
+            modality:
+              description: Primary answer modality (typed or flip).
+              type: string
+            okuriganaMode:
+              description: Okurigana mode for kun'yomi cards (guided, strict).
+              type: string
+            readingStrictness:
+              description: Strictness mode for reading cards (count_shown, count_hidden).
+              type: string
+          type: object
+      type: object
+    UpdateSRSSettingsRequestDTO:
+      additionalProperties: false
+      properties:
+        burySiblings:
+          description: Bury sibling facets until the next local rollover.
+          type: boolean
+        defaultLessonFacetBudget:
+          description: Default lesson facet budget (4..30).
+          format: int64
+          type: integer
+        desiredRetention:
+          description: Target recall probability (0.70..0.97).
+          format: double
+          type: number
+        enableFuzz:
+          description: Enable slight interval fuzzing.
+          type: boolean
+        enabledCardTypes:
+          description: Non-empty unique list of enabled card types.
+          items:
+            type: string
+          type: array
+        flipFourButtons:
+          description: Expose all four rating buttons in flip mode.
+          type: boolean
+        fsrsWeights:
+          description: Exactly 21 FSRS-6 weight parameters (w0..w20).
+          items:
+            format: double
+            type: number
+          type: array
+        learningStepMinutes:
+          description: Intraday learning step in minutes (0..30).
+          format: int64
+          type: integer
+        maxIntervalDays:
+          description: Maximum review interval in days (1..36500).
+          format: int64
+          type: integer
+        prereqThresholdDays:
+          description: Prerequisite stability threshold in days (0..3650).
+          format: double
+          type: number
+        rolloverHour:
+          description: Local rollover hour (0..23).
+          format: int64
+          type: integer
+        showGradeTuning:
+          description: Show grade tuning controls in review UI.
+          type: boolean
+        timezone:
+          description: Valid IANA timezone name (max 64 characters).
+          type: string
+      type: object
     UpdateStudySessionRequestDTO:
       additionalProperties: false
       properties:
@@ -6540,6 +9716,53 @@ components:
           description: Partial update to mutable session settings.
       required:
         - settings
+      type: object
+    UpsertSRSEnrollmentRequestDTO:
+      additionalProperties: false
+      properties:
+        dailyNewFacetsLimit:
+          description: Optional daily new-facet cap (0..500), or null when uncapped.
+          format: int64
+          maximum: 500
+          minimum: 0
+          type:
+            - integer
+            - "null"
+        enabledCardTypes:
+          description: Required non-empty unique card types when overrideCardTypes is true.
+          items:
+            enum:
+              - radical_naming
+              - kanji_meaning
+              - kanji_reading
+              - kanji_writing
+              - vocab_meaning
+              - vocab_reading
+            type: string
+          maxItems: 6
+          minItems: 1
+          type: array
+          uniqueItems: true
+        localeOverride:
+          description: Optional locale override (e.g. en, de), or null to clear.
+          maxLength: 16
+          type:
+            - string
+            - "null"
+        overrideCardTypes:
+          description: Enable per-deck card type overrides.
+          type: boolean
+        priority:
+          description: Non-negative priority (defaults to existing or appended).
+          format: int64
+          minimum: 0
+          type: integer
+        status:
+          description: Enrollment status (defaults to active).
+          enum:
+            - active
+            - paused
+          type: string
       type: object
     ValidationIssue:
       additionalProperties: false
@@ -13145,6 +16368,141 @@ paths:
       summary: Revoke session
       tags:
         - me
+  /api/v1/me/settings/srs:
+    get:
+      description: Returns the authenticated learner's SRS scheduling settings, or unsaved defaults if none have been stored yet.
+      operationId: getSRSSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSSettingsDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Get SRS settings
+      tags:
+        - srs
+    patch:
+      description: Partially updates the authenticated learner's SRS scheduling settings, initializing unsaved defaults on first write.
+      operationId: updateSRSSettings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSRSSettingsRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSSettingsDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Update SRS settings
+      tags:
+        - srs
   /api/v1/radicals:
     get:
       description: Returns a cursor-paginated list of radicals matching optional filters with locale fallback.
@@ -13602,6 +16960,1642 @@ paths:
       summary: Update radical
       tags:
         - radicals
+  /api/v1/srs/cards:
+    get:
+      description: Returns a keyset-paginated list of the authenticated learner's SRS cards ordered by most recently updated.
+      operationId: listSRSCards
+      parameters:
+        - description: Filter by card status.
+          explode: false
+          in: query
+          name: status
+          schema:
+            default: all
+            description: Filter by card status.
+            enum:
+              - active
+              - suspended
+              - known
+              - all
+            type: string
+        - description: Optional lexicon entry public ID filter.
+          explode: false
+          in: query
+          name: entryId
+          schema:
+            description: Optional lexicon entry public ID filter.
+            maxLength: 32
+            type: string
+        - description: Optional card type filter.
+          explode: false
+          in: query
+          name: cardType
+          schema:
+            description: Optional card type filter.
+            enum:
+              - radical_naming
+              - kanji_meaning
+              - kanji_reading
+              - kanji_writing
+              - vocab_meaning
+              - vocab_reading
+            type: string
+        - description: Optional accessible origin collection public ID filter.
+          explode: false
+          in: query
+          name: collectionId
+          schema:
+            description: Optional accessible origin collection public ID filter.
+            maxLength: 32
+            type: string
+        - description: Opaque keyset pagination cursor.
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque keyset pagination cursor.
+            maxLength: 128
+            type: string
+        - description: Maximum number of cards to return.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            description: Maximum number of cards to return.
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSRSCardsResponseDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List SRS cards
+      tags:
+        - srs
+  /api/v1/srs/cards/{cardId}:
+    patch:
+      description: Applies suspend, unsuspend, mark_known, or reset to an owned SRS card while preserving historical review logs.
+      operationId: updateSRSCard
+      parameters:
+        - description: Opaque SRS card public ID.
+          in: path
+          name: cardId
+          required: true
+          schema:
+            description: Opaque SRS card public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSRSCardRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSCardSummaryDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Update SRS card
+      tags:
+        - srs
+  /api/v1/srs/decks/{collectionId}/summary:
+    get:
+      description: Returns entry-level and facet-level SRS coverage counts for an accessible collection tree.
+      operationId: getSRSDeckSummary
+      parameters:
+        - description: Opaque accessible collection public ID.
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque accessible collection public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSDeckCoverageSummaryDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Get deck SRS summary
+      tags:
+        - srs
+  /api/v1/srs/enrollments:
+    get:
+      description: Lists all root decks enrolled by the authenticated learner in priority order. Inaccessible revoked decks remain removable with redacted titles.
+      operationId: listSRSEnrollments
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSRSEnrollmentsResponseDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List SRS deck enrollments
+      tags:
+        - srs
+  /api/v1/srs/enrollments/{collectionId}:
+    delete:
+      description: Removes an enrollment for a deck (even if access was revoked) and optionally suspends active graduated cards unique to that deck tree.
+      operationId: deleteSRSEnrollment
+      parameters:
+        - description: Opaque root collection public ID.
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque root collection public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+        - description: Suspend active graduated cards unique to this deck tree.
+          explode: false
+          in: query
+          name: suspendUnique
+          schema:
+            default: false
+            description: Suspend active graduated cards unique to this deck tree.
+            type: boolean
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Delete SRS deck enrollment
+      tags:
+        - srs
+    patch:
+      description: Partially updates an existing SRS deck enrollment, allowing nullable override fields to be cleared with null.
+      operationId: updateSRSEnrollment
+      parameters:
+        - description: Opaque root collection public ID.
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque root collection public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchSRSEnrollmentRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSEnrollmentDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Update SRS deck enrollment
+      tags:
+        - srs
+    put:
+      description: Idempotently creates or fully replaces an enrollment for an accessible root deck collection.
+      operationId: upsertSRSEnrollment
+      parameters:
+        - description: Opaque root collection public ID.
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque root collection public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertSRSEnrollmentRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSEnrollmentDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Upsert SRS deck enrollment
+      tags:
+        - srs
+  /api/v1/srs/lessons/candidates:
+    get:
+      description: Returns prerequisite-filtered, whole-entry facet-budgeted lesson candidates for a single collection or across active enrolled decks.
+      operationId: listSRSLessonCandidates
+      parameters:
+        - description: Optional accessible collection public ID.
+          explode: false
+          in: query
+          name: collectionId
+          schema:
+            description: Optional accessible collection public ID.
+            maxLength: 32
+            type: string
+        - description: Optional whole-entry facet budget override (4..30).
+          explode: false
+          in: query
+          name: facetBudget
+          schema:
+            description: Optional whole-entry facet budget override (4..30).
+            format: int64
+            maximum: 30
+            minimum: 4
+            type: integer
+        - description: Include prerequisite-locked entries in the response.
+          explode: false
+          in: query
+          name: includeLocked
+          schema:
+            default: false
+            description: Include prerequisite-locked entries in the response.
+            type: boolean
+        - description: Optional study locale override.
+          explode: false
+          in: query
+          name: locale
+          schema:
+            description: Optional study locale override.
+            maxLength: 16
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSLessonCandidatesResponseDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List SRS lesson candidates
+      tags:
+        - srs
+  /api/v1/srs/lessons/sessions:
+    get:
+      description: Lists non-expired SRS lesson session summaries owned by the authenticated learner.
+      operationId: listSRSLessonSessions
+      parameters:
+        - description: Filter by lesson session status.
+          explode: false
+          in: query
+          name: status
+          schema:
+            default: active
+            description: Filter by lesson session status.
+            enum:
+              - active
+              - completed
+              - abandoned
+              - all
+            type: string
+        - description: Optional filter by source collection public ID.
+          explode: false
+          in: query
+          name: collectionId
+          schema:
+            description: Optional filter by source collection public ID.
+            maxLength: 32
+            type: string
+        - description: Maximum number of sessions to return.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            description: Maximum number of sessions to return.
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListSRSLessonSessionsResponseDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: List SRS lesson sessions
+      tags:
+        - srs
+    post:
+      description: Creates a new SRS lesson session in auto-batch mode or explicit picker mode and returns intro sheets plus the initial quiz queue.
+      operationId: createSRSLessonSession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSRSLessonSessionRequestDTO"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSLessonSessionDetailDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: URL of the newly created SRS lesson session.
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Create SRS lesson session
+      tags:
+        - srs
+  /api/v1/srs/lessons/sessions/{sessionId}:
+    delete:
+      description: Hard-deletes an SRS lesson session and cascades all associated lesson entries and quiz cards.
+      operationId: deleteSRSLessonSession
+      parameters:
+        - description: Opaque SRS lesson session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque SRS lesson session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Delete SRS lesson session
+      tags:
+        - srs
+    get:
+      description: Returns a non-expired SRS lesson session with intro sheets, current card, up to 3 lookahead cards, and graduation result when completed.
+      operationId: getSRSLessonSession
+      parameters:
+        - description: Opaque SRS lesson session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque SRS lesson session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSLessonSessionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Get SRS lesson session
+      tags:
+        - srs
+    patch:
+      description: Partially updates saved intro index navigation and/or quiz UI settings on an active SRS lesson session.
+      operationId: updateSRSLessonSession
+      parameters:
+        - description: Opaque SRS lesson session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque SRS lesson session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSRSLessonSessionRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSLessonSessionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Update SRS lesson session
+      tags:
+        - srs
+  /api/v1/srs/lessons/sessions/{sessionId}/abandon:
+    post:
+      description: Marks an active lesson session abandoned with short terminal retention without modifying any srs_cards rows.
+      operationId: abandonSRSLessonSession
+      parameters:
+        - description: Opaque SRS lesson session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque SRS lesson session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSLessonSessionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Abandon SRS lesson session
+      tags:
+        - srs
+  /api/v1/srs/lessons/sessions/{sessionId}/cards/{cardId}/result:
+    post:
+      description: Commits the outcome for the current lesson quiz card with attemptKey idempotency, retry re-insertion, and facet graduation on completion.
+      operationId: recordSRSLessonCardResult
+      parameters:
+        - description: Opaque SRS lesson session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque SRS lesson session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+        - description: Opaque SRS lesson card public ID.
+          in: path
+          name: cardId
+          required: true
+          schema:
+            description: Opaque SRS lesson card public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordSRSLessonCardResultRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSLessonSessionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Record SRS lesson card result
+      tags:
+        - srs
+  /api/v1/srs/lessons/sessions/{sessionId}/start-quiz:
+    post:
+      description: Transitions an active SRS lesson session from intro phase into quiz phase (idempotent when already in quiz phase).
+      operationId: startSRSLessonQuiz
+      parameters:
+        - description: Opaque SRS lesson session public ID.
+          in: path
+          name: sessionId
+          required: true
+          schema:
+            description: Opaque SRS lesson session public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSLessonSessionDetailDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Start SRS lesson quiz
+      tags:
+        - srs
+  /api/v1/srs/lessons/triage:
+    post:
+      description: Marks requested entries or facets as known or suspended, preserving already-graduated cards unless includeGraduated is true.
+      operationId: triageSRSLessons
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriageSRSLessonsRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSTriageResultDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Triage SRS lesson entries
+      tags:
+        - srs
+  /api/v1/srs/reviews/queue:
+    get:
+      description: Returns a sibling-separated window of due graduated SRS review cards hydrated with resolved overlays and 4-rating FSRS-6 previews.
+      operationId: getSRSReviewQueue
+      parameters:
+        - description: Optional accessible collection public ID filter.
+          explode: false
+          in: query
+          name: collectionId
+          schema:
+            description: Optional accessible collection public ID filter.
+            maxLength: 32
+            type: string
+        - description: Maximum number of due review cards to return.
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 20
+            description: Maximum number of due review cards to return.
+            format: int64
+            maximum: 50
+            minimum: 1
+            type: integer
+        - description: Optional content locale override.
+          explode: false
+          in: query
+          name: locale
+          schema:
+            description: Optional content locale override.
+            maxLength: 16
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSReviewQueueResponseDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Get SRS review queue
+      tags:
+        - srs
+  /api/v1/srs/reviews/{cardId}/grade:
+    post:
+      description: Commits an FSRS-6 review rating with optimistic concurrency, attemptKey idempotent replay, and optional sibling burying.
+      operationId: gradeSRSReviewCard
+      parameters:
+        - description: Opaque SRS card public ID.
+          in: path
+          name: cardId
+          required: true
+          schema:
+            description: Opaque SRS card public ID.
+            maxLength: 32
+            minLength: 8
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GradeSRSReviewRequestDTO"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GradeSRSReviewResponseDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Grade SRS review card
+      tags:
+        - srs
+  /api/v1/srs/summary:
+    get:
+      description: Returns global due review counts, available lesson counts, daily rollover activity totals, and per-deck coverage summaries.
+      operationId: getSRSSummary
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SRSGlobalSummaryDTO"
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Get global SRS summary
+      tags:
+        - srs
   /api/v1/study/sessions:
     get:
       description: Lists non-expired study sessions owned by the authenticated user.

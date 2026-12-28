@@ -29,6 +29,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/search"
 	"github.com/vulpeculaconst/momiji/internal/server"
+	"github.com/vulpeculaconst/momiji/internal/srs"
 	"github.com/vulpeculaconst/momiji/internal/study"
 	"github.com/vulpeculaconst/momiji/internal/users"
 	"github.com/vulpeculaconst/momiji/internal/vocab"
@@ -192,6 +193,13 @@ func runServer(ctx context.Context, cfg config.Config) error {
 		cancelStudyCleanup()
 		waitStudyCleanup()
 	}()
+	srsSvc := srs.NewService(database, logger)
+	srsCleanupCtx, cancelSRSCleanup := context.WithCancel(ctx)
+	waitSRSCleanup := srsSvc.StartCleanupLoop(srsCleanupCtx)
+	defer func() {
+		cancelSRSCleanup()
+		waitSRSCleanup()
+	}()
 
 	sourceCfg := lexiconsync.SourceConfig{
 		SourceDir:              cfg.Sync.SourceDir,
@@ -226,6 +234,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 	overlaysHandler := overlays.NewHandler(overlaySvc, limiter, logger)
 	collectionsHandler := collections.NewHandler(collectionSvc, limiter, logger)
 	studyHandler := study.NewHandler(studySvc, limiter, logger)
+	srsHandler := srs.NewHandler(srsSvc, limiter, logger)
 	jobsHandler := jobs.NewHandler(jobRunner, logger, cfg.Sync.EnableJobsAPI)
 	syncHandler := lexiconsync.NewHandler(syncService, logger, cfg.Sync.EnableJobsAPI)
 
@@ -248,6 +257,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 			overlaysHandler.Register(api)
 			collectionsHandler.Register(api)
 			studyHandler.Register(api)
+			srsHandler.Register(api)
 			jobsHandler.Register(api)
 			syncHandler.Register(api)
 		},

@@ -321,6 +321,77 @@
         "unsupported": "Selected practice source is not supported."
       }
     },
+    "srs": {
+      "card_not_found": "SRS card was not found.",
+      "card_not_reviewable": "This SRS card is not currently reviewable.",
+      "card_stale": "This card was updated elsewhere. Refresh and try again.",
+      "deck_not_found": "Deck was not found.",
+      "deck_not_root": "Only top-level decks can be enrolled in SRS.",
+      "enrollment_not_found": "Deck enrollment was not found.",
+      "lesson_card_already_resolved": "This lesson card has already been answered.",
+      "lesson_card_not_current": "This card is not the current card in the lesson.",
+      "lesson_card_not_found": "Lesson card was not found.",
+      "lesson_empty": "No eligible lesson cards are available for this selection.",
+      "lesson_quiz_not_started": "The lesson quiz has not started yet.",
+      "lesson_session_not_active": "This lesson session is no longer active.",
+      "lesson_session_not_found": "Lesson session was not found.",
+      "session_incompatible": "This SRS session is no longer compatible with the current version.",
+      "card": {
+        "invalid_action": "Invalid card action.",
+        "invalid_card_type": "Unsupported card type.",
+        "invalid_entry_id": "Invalid lexicon entry identifier.",
+        "invalid_status": "Invalid card status.",
+        "out_of_range": "Value must be between {{min}} and {{max}}."
+      },
+      "card_type": {
+        "invalid": "Unsupported card type."
+      },
+      "card_types": {
+        "duplicate": "Duplicate card type.",
+        "empty": "Select at least one card type.",
+        "too_many": "Select at most {{max}} card types."
+      },
+      "deck": {
+        "too_large": "This deck exceeds the maximum of {{max}} nested decks ({{collections}} found)."
+      },
+      "enrollment": {
+        "invalid_locale": "Unsupported deck language.",
+        "invalid_status": "Enrollment status must be active or paused.",
+        "out_of_range": "Value is outside the allowed range."
+      },
+      "lesson": {
+        "attempt_key_too_long": "Attempt key must be {{max}} characters or fewer.",
+        "intro_index_out_of_range": "Lesson introduction index is out of range.",
+        "invalid_entry_id": "Invalid lexicon entry identifier.",
+        "invalid_locale": "Unsupported display language.",
+        "invalid_outcome": "Invalid lesson outcome.",
+        "invalid_setting": "Invalid lesson setting.",
+        "invalid_status": "Invalid lesson session status.",
+        "mutually_exclusive": "Cannot combine a lesson budget with an explicit entry selection.",
+        "out_of_range": "Value must be between {{min}} and {{max}}.",
+        "too_many_entries": "Select at most {{max}} entries for a lesson."
+      },
+      "review": {
+        "attempt_key_too_long": "Attempt key must be {{max}} characters or fewer.",
+        "invalid_attempt_key": "Invalid attempt key.",
+        "invalid_locale": "Unsupported display language.",
+        "invalid_modality": "Invalid review answer mode.",
+        "invalid_rating": "Invalid review rating.",
+        "out_of_range": "Value is outside the allowed range."
+      },
+      "settings": {
+        "invalid_timezone": "Enter a valid IANA time zone.",
+        "invalid_weights": "Invalid FSRS weights.",
+        "out_of_range": "Value must be between {{min}} and {{max}}."
+      },
+      "triage": {
+        "empty": "Select at least one entry to triage.",
+        "invalid_action": "Invalid triage action.",
+        "invalid_entry_id": "Invalid lexicon entry identifier.",
+        "invalid_facet_key": "Invalid card facet key for this entry.",
+        "too_many": "Cannot triage more than {{max}} entries at once."
+      }
+    },
     "richtext": {
       "invalid_json": "Formatted content could not be read.",
       "unsupported_version": "Unsupported content format version.",
