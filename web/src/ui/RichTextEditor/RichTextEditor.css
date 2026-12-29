@@ -333,6 +333,29 @@
       block-size: 0;
     }
 
+    & .rich-text-highlight {
+      padding-inline: 0.16em;
+      padding-block: 0.02em;
+      border-color: transparent;
+      box-shadow: inset 0 0 0 var(--border-hairline) var(--color-highlight-ring, transparent);
+    }
+
+    & .rich-text-highlight[data-term-kind="radical"] {
+      --color-highlight-ring: color-mix(in srgb, var(--entity-radical-border) 38%, transparent);
+    }
+
+    & .rich-text-highlight[data-term-kind="kanji"] {
+      --color-highlight-ring: color-mix(in srgb, var(--entity-kanji-border) 38%, transparent);
+    }
+
+    & .rich-text-highlight[data-term-kind="vocab"] {
+      --color-highlight-ring: color-mix(in srgb, var(--entity-vocab-border) 38%, transparent);
+    }
+
+    & .rich-text-highlight[data-term-kind="reading"] {
+      --color-highlight-ring: light-dark(var(--sumi-800), var(--color-border-strong));
+    }
+
     & .rich-text-ruby.ProseMirror-selectednode {
       outline: 2.5px solid var(--color-focus);
       outline-offset: 2px;
@@ -481,6 +504,11 @@
 
     .rte-counter[data-state="over"] {
       color: Mark;
+    }
+
+    .rich-text-editor-prose .rich-text-highlight {
+      border-color: CanvasText;
+      box-shadow: none;
     }
   }
 }

@@ -174,7 +174,13 @@
       border-radius: var(--radius-code);
       border: var(--border-hairline) solid transparent;
       font-weight: 600;
+      caret-color: currentColor;
+      -webkit-box-decoration-break: clone;
       box-decoration-break: clone;
+
+      & .rich-text-ruby {
+        line-height: 2.35;
+      }
     }
 
     & .rich-text-highlight[data-term-kind="radical"] {
@@ -199,6 +205,11 @@
       background-color: light-dark(var(--sumi-800), var(--sumi-700));
       color: var(--washi-50);
       border-color: light-dark(var(--sumi-800), var(--color-border-strong));
+
+      &::selection {
+        background-color: #f3cac3;
+        color: #1a1918;
+      }
 
       & .rich-text-ruby rt {
         color: var(--washi-50);
@@ -402,6 +413,7 @@
         background-color: Mark;
         color: MarkText;
         border-color: CanvasText;
+        caret-color: auto;
       }
     }
   }
