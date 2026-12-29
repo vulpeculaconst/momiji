@@ -78,7 +78,14 @@ function hasOtherOpenPopover(): boolean {
   }
 }
 
+function supportsNativePopover(): boolean {
+  return (
+    typeof HTMLElement !== "undefined" && typeof HTMLElement.prototype.showPopover === "function"
+  );
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const nativePopoverSupported = supportsNativePopover();
   const { t } = useTranslation("common");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastsRef = useRef<ToastItem[]>([]);
@@ -392,7 +399,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 }
               }}
               className="toast"
-              popover="manual"
+              popover={nativePopoverSupported ? "manual" : undefined}
               data-level={toast.level}
               data-closing={toast.closing ? "" : undefined}
               onFocus={() => {

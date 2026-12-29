@@ -4,7 +4,7 @@
     display: contents;
   }
 
-  .toast[popover] {
+  .toast {
     display: none;
     opacity: 0;
     position: fixed;
@@ -62,14 +62,12 @@
     }
   }
 
-  .toast[popover]:where(:popover-open, .\:popover-open, [data-fallback-open]) {
+  .toast:where(:popover-open, .\:popover-open, [data-fallback-open]) {
     z-index: 1000;
     display: flex;
   }
 
-  .toast[popover]:where(:popover-open, .\:popover-open, [data-fallback-open]):where(
-    :not([data-closing])
-  ) {
+  .toast:where(:popover-open, .\:popover-open, [data-fallback-open]):where(:not([data-closing])) {
     opacity: 1;
 
     @starting-style {
@@ -86,7 +84,7 @@
   }
 
   @media (max-width: 66rem) {
-    .toast[popover] {
+    .toast {
       inset-block-start: calc(4.5rem + env(safe-area-inset-top, 0px) + var(--toast-offset, 0px));
       inset-block-end: auto;
       inset-inline-end: calc(var(--space-4) + env(safe-area-inset-right, 0px));
@@ -104,9 +102,7 @@
       }
     }
 
-    .toast[popover]:where(:popover-open, .\:popover-open, [data-fallback-open]):where(
-      :not([data-closing])
-    ) {
+    .toast:where(:popover-open, .\:popover-open, [data-fallback-open]):where(:not([data-closing])) {
       @media (prefers-reduced-motion: no-preference) {
         transform: translateY(0);
 
@@ -193,7 +189,7 @@
   }
 
   @media (forced-colors: active) {
-    .toast[popover] {
+    .toast {
       border: 2px solid CanvasText;
     }
 

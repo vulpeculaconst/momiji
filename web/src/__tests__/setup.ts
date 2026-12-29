@@ -46,7 +46,7 @@ if (typeof OriginalRequest === "function") {
   });
 }
 
-// jsdom 26 does not yet register the HTML <search> landmark element in its element map,
+// jsdom does not yet register the HTML <search> landmark element in its element map,
 // returning HTMLUnknownElement instead of HTMLElement and triggering React 19's unknown-tag error.
 if (
   typeof Document !== "undefined" &&

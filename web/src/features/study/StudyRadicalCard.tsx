@@ -338,9 +338,12 @@ export function StudyRadicalCard({
                               {originKanji.character}
                             </span>
                             {originKanji.primaryMeaning && (
-                              <span className="study-ref-chip-name">
-                                {originKanji.primaryMeaning}
-                              </span>
+                              <>
+                                {" "}
+                                <span className="study-ref-chip-name">
+                                  {originKanji.primaryMeaning}
+                                </span>
+                              </>
                             )}
                           </span>
                         ) : (
@@ -355,12 +358,14 @@ export function StudyRadicalCard({
                               {originKanji.character}
                             </span>
                             {originKanji.primaryMeaning && (
-                              <span className="study-ref-chip-name">
-                                {originKanji.primaryMeaning}
-                              </span>
-                            )}
+                              <>
+                                {" "}
+                                <span className="study-ref-chip-name">
+                                  {originKanji.primaryMeaning}
+                                </span>
+                              </>
+                            )}{" "}
                             <span className="visually-hidden">
-                              {" "}
                               {t("opens_in_new_tab", { ns: "common" })}
                             </span>
                           </a>

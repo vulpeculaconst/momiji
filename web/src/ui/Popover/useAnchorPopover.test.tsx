@@ -103,8 +103,12 @@ function stubNativePopoverCapabilities(anchorPositioning: boolean) {
     writable: true,
     value: null,
   });
-  const showPopover = vi.fn();
-  const hidePopover = vi.fn();
+  const showPopover = vi.fn(function (this: HTMLElement) {
+    this.style.display = "block";
+  });
+  const hidePopover = vi.fn(function (this: HTMLElement) {
+    this.style.removeProperty("display");
+  });
   Object.defineProperty(HTMLElement.prototype, "showPopover", {
     configurable: true,
     writable: true,
