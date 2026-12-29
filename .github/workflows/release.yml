@@ -25,14 +25,15 @@ jobs:
     name: Manage Release PR & Draft Release
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
+      (github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
+      statuses: write
+      actions: read
     outputs:
       should_publish: ${{ steps.resolve.outputs.should_publish }}
       release_id: ${{ steps.resolve.outputs.release_id }}
@@ -51,27 +52,106 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          main_sha="$(gh api "repos/${REPO}/git/ref/heads/main" --jq .object.sha)"
+          echo "main_sha=${main_sha}" >> "$GITHUB_OUTPUT"
+
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             echo "is_tip=true" >> "$GITHUB_OUTPUT"
+            if [ -n "$INPUT_TAG" ]; then
+              echo "ci_passed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            echo "Checking completed CI push run for main tip ${main_sha}..."
+            if ! MAIN_SHA="$main_sha" REPO="$REPO" python3 - <<'PY'
+          import json, os, subprocess, sys
+
+          repo = os.environ["REPO"]
+          main_sha = os.environ["MAIN_SHA"]
+          runs_raw = subprocess.check_output(
+              [
+                  "gh",
+                  "api",
+                  f"repos/{repo}/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha={main_sha}&per_page=10",
+              ],
+              text=True,
+          )
+          runs = json.loads(runs_raw).get("workflow_runs", [])
+          matching = [r for r in runs if r.get("head_sha") == main_sha]
+          if any(
+              r.get("status") == "completed" and r.get("conclusion") == "success"
+              for r in matching
+          ):
+              print(f"Found completed successful CI run for main ({main_sha[:7]}).")
+              sys.exit(0)
+          statuses = (
+              ", ".join(
+                  f"{r.get('id')}:{r.get('status')}/{r.get('conclusion')}"
+                  for r in matching
+              )
+              or "none"
+          )
+          print(
+              f"Refusing to refresh Release PR: CI on main tip ({main_sha[:7]}) is not green (found: {statuses}).",
+              file=sys.stderr,
+          )
+          sys.exit(1)
+          PY
+            then
+              exit 1
+            fi
+            echo "ci_passed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          main_sha="$(gh api "repos/${REPO}/git/ref/heads/main" --jq .object.sha)"
-          echo "workflow_run head_sha=${RUN_HEAD_SHA}, main=${main_sha}"
+          echo "workflow_run head_sha=${RUN_HEAD_SHA}, conclusion=${RUN_CONCLUSION}, main=${main_sha}"
           if [ "$RUN_HEAD_SHA" = "$main_sha" ]; then
             echo "is_tip=true" >> "$GITHUB_OUTPUT"
           else
             echo "Newer commit is already on main; deferring release-please to the newer CI run."
             echo "is_tip=false" >> "$GITHUB_OUTPUT"
           fi
+          if [ "$RUN_CONCLUSION" = "success" ]; then
+            echo "ci_passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ci_passed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mark open Release PR stale on non-success main CI
+        if: github.event_name == 'workflow_run' && steps.tip.outputs.is_tip == 'true' && steps.tip.outputs.ci_passed != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          MAIN_SHA: ${{ steps.tip.outputs.main_sha }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_HTML_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          set -euo pipefail
+          owner="${REPO%%/*}"
+          pr_sha="$(gh api "repos/${REPO}/pulls?state=open&head=${owner}:release-please--branches--main" --jq '.[0].head.sha // ""')"
+          if [ -z "$pr_sha" ]; then
+            echo "No open release-please PR found; skipping status update."
+            exit 0
+          fi
+          short_sha="${MAIN_SHA:0:7}"
+          desc="CI ${RUN_CONCLUSION} on main (${short_sha}); release PR may be stale"
+          gh api -X POST "repos/${REPO}/statuses/${pr_sha}" \
+            -f state="failure" \
+            -f context="Release PR Freshness" \
+            -f description="$desc" \
+            -f target_url="$RUN_HTML_URL" >/dev/null
+          echo "Marked release-please PR (${pr_sha}) stale: ${desc}"
 
       - name: Create Draft Release (Release Please)
         id: rp
-        if: github.event_name == 'workflow_run' && steps.tip.outputs.is_tip == 'true'
+        if: github.event_name == 'workflow_run' && steps.tip.outputs.is_tip == 'true' && steps.tip.outputs.ci_passed == 'true'
         uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
@@ -80,16 +160,56 @@ jobs:
           skip-github-pull-request: true
 
       - name: Update Release PR (Release Please)
+        id: rp_pr
         if: >-
-          github.event_name == 'workflow_run' &&
-          steps.tip.outputs.is_tip == 'true' &&
-          steps.rp.outputs.release_created != 'true'
+          (github.event_name == 'workflow_run' &&
+           steps.tip.outputs.is_tip == 'true' &&
+           steps.tip.outputs.ci_passed == 'true' &&
+           steps.rp.outputs.release_created != 'true') ||
+          (github.event_name == 'workflow_dispatch' &&
+           inputs.tag == '' &&
+           steps.tip.outputs.ci_passed == 'true')
         uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true
+
+      - name: Mark open Release PR fresh after sync
+        if: >-
+          steps.tip.outputs.is_tip == 'true' &&
+          steps.tip.outputs.ci_passed == 'true' &&
+          steps.rp.outputs.release_created != 'true' &&
+          (github.event_name == 'workflow_run' || inputs.tag == '')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          MAIN_SHA: ${{ steps.tip.outputs.main_sha }}
+          RUN_HTML_URL: ${{ github.event.workflow_run.html_url }}
+          SELF_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          owner="${REPO%%/*}"
+          pr_sha="$(gh api "repos/${REPO}/pulls?state=open&head=${owner}:release-please--branches--main" --jq '.[0].head.sha // ""')"
+          if [ -z "$pr_sha" ]; then
+            echo "No open release-please PR found; skipping status update."
+            exit 0
+          fi
+          short_sha="${MAIN_SHA:0:7}"
+          target_url="$RUN_HTML_URL"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ -z "$target_url" ]; then
+            target_url="$SELF_RUN_URL"
+          fi
+          desc="Release PR is synced with main (${short_sha})"
+          gh api -X POST "repos/${REPO}/statuses/${pr_sha}" \
+            -f state="success" \
+            -f context="Release PR Freshness" \
+            -f description="$desc" \
+            -f target_url="$target_url" >/dev/null
+          echo "Marked release-please PR (${pr_sha}) fresh: ${desc}"
 
       - name: Resolve release target
         id: resolve
@@ -100,6 +220,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
           IS_TIP: ${{ steps.tip.outputs.is_tip }}
+          CI_PASSED: ${{ steps.tip.outputs.ci_passed }}
           RP_CREATED: ${{ steps.rp.outputs.release_created }}
           RP_TAG_NAME: ${{ steps.rp.outputs.tag_name }}
           RP_ID: ${{ steps.rp.outputs.id }}
@@ -135,7 +256,7 @@ jobs:
               checkout_ref="$(printf '%s' "$existing_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_commitish"])')"
               echo "Found existing draft release ${INPUT_TAG} (id=${release_id}, target_commitish=${checkout_ref})."
             fi
-          elif [ "$IS_TIP" = "true" ] && [ "$RP_CREATED" = "true" ]; then
+          elif [ "$EVENT_NAME" = "workflow_run" ] && [ "$IS_TIP" = "true" ] && [ "$CI_PASSED" = "true" ] && [ "$RP_CREATED" = "true" ]; then
             should_publish="true"
             tag_name="$RP_TAG_NAME"
             release_id="$RP_ID"

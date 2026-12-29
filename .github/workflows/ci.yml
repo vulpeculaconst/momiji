@@ -107,12 +107,12 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Outputs: go=${go_changed} web=${web_changed} codegen=${codegen_changed} container=${container_changed}"
 
-  go:
-    name: Go Lint & Tests
+  go-lint:
+    name: Go Lint & Cross-Compile
     needs: [changes]
     if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -131,13 +131,156 @@ jobs:
       - name: Run Go lint and format checks
         run: make lint-go
 
-      - name: Run Go race tests with coverage
-        run: |
-          go test -race -coverprofile=coverage.out ./...
-          go tool cover -func=coverage.out | tail -n 1
-
       - name: Verify linux/arm64 static cross-compile
         run: CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/momiji
+
+  go-test:
+    name: Go Race Tests
+    needs: [changes]
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Run Go race tests with coverage
+        run: |
+          go test -race -timeout 20m -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out | tail -n 1
+
+  release-pr-freshness:
+    name: Release PR Freshness Check
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify Release PR covers main and main CI is green
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          MAIN_SHA="$(git rev-parse FETCH_HEAD)"
+          MERGE_BASE="$(git merge-base "$PR_HEAD_SHA" "$MAIN_SHA")"
+          echo "Checking Release PR head=${PR_HEAD_SHA} against main=${MAIN_SHA} (merge-base=${MERGE_BASE})"
+
+          MAIN_SHA="$MAIN_SHA" MERGE_BASE="$MERGE_BASE" python3 - <<'PY'
+          import json, os, re, subprocess, sys
+
+          repo = os.environ["REPO"]
+          pr_head_sha = os.environ["PR_HEAD_SHA"]
+          main_sha = os.environ["MAIN_SHA"]
+          merge_base = os.environ["MERGE_BASE"]
+
+          errors = []
+
+          cfg_raw = subprocess.check_output(
+              ["git", "show", f"{main_sha}:release-please-config.json"],
+              text=True,
+          )
+          cfg = json.loads(cfg_raw)
+          sections = cfg.get("packages", {}).get(".", {}).get("changelog-sections", [])
+          visible_types = [s["type"] for s in sections if not s.get("hidden")] or [
+              "feat",
+              "fix",
+              "perf",
+              "refactor",
+          ]
+          visible_re = re.compile(
+              rf"^(?:{'|'.join(re.escape(t) for t in visible_types)})(?:\([^)]+\))?!?: "
+          )
+          breaking_re = re.compile(r"^[a-z]+(?:\([^)]+\))?!: ")
+          footer_re = re.compile(r"^(?:BREAKING[ -]CHANGE|Release-As):", re.MULTILINE | re.IGNORECASE)
+
+          changelog = subprocess.check_output(
+              ["git", "show", f"{pr_head_sha}:CHANGELOG.md"],
+              text=True,
+          )
+
+          log_raw = subprocess.check_output(
+              ["git", "log", "--format=%H%x1f%s%x1f%b%x1e", f"{merge_base}..{main_sha}"],
+              text=True,
+          )
+          missing = []
+          for entry in log_raw.split("\x1e"):
+              entry = entry.strip()
+              if not entry:
+                  continue
+              parts = entry.split("\x1f")
+              sha = parts[0].strip()
+              subject = parts[1].strip() if len(parts) > 1 else ""
+              body = parts[2].strip() if len(parts) > 2 else ""
+              relevant = (
+                  bool(visible_re.match(subject))
+                  or bool(breaking_re.match(subject))
+                  or bool(footer_re.search(body))
+              )
+              if not relevant:
+                  continue
+              short_sha = sha[:7]
+              if sha not in changelog and short_sha not in changelog:
+                  missing.append(f"{short_sha} {subject}")
+
+          if missing:
+              errors.append(
+                  "Missing release-relevant commit(s) from CHANGELOG.md:\n  - "
+                  + "\n  - ".join(missing)
+              )
+
+          runs_raw = subprocess.check_output(
+              [
+                  "gh",
+                  "api",
+                  f"repos/{repo}/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha={main_sha}&per_page=10",
+              ],
+              text=True,
+          )
+          runs = json.loads(runs_raw).get("workflow_runs", [])
+          matching = [r for r in runs if r.get("head_sha") == main_sha]
+          if not any(
+              r.get("status") == "completed" and r.get("conclusion") == "success"
+              for r in matching
+          ):
+              statuses = (
+                  ", ".join(
+                      f"{r.get('id')}:{r.get('status')}/{r.get('conclusion')}"
+                      for r in matching
+                  )
+                  or "none"
+              )
+              errors.append(
+                  f"CI on main tip ({main_sha[:7]}) has no completed successful push run (found: {statuses})."
+              )
+
+          if errors:
+              print("\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+
+          print(
+              f"Release PR is fresh: all visible commits in {merge_base[:7]}..{main_sha[:7]} "
+              "are present and main CI is green."
+          )
+          PY
 
   web:
     name: Web Lint, Tests & Build
@@ -204,7 +347,7 @@ jobs:
 
   container-verify-pr:
     name: Container Verify (amd64)
-    needs: [changes, go, web, codegen-check]
+    needs: [changes, go-lint, go-test, web, codegen-check]
     if: >-
       always() &&
       (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') &&
@@ -340,9 +483,11 @@ jobs:
     needs:
       [
         changes,
-        go,
+        go-lint,
+        go-test,
         web,
         codegen-check,
+        release-pr-freshness,
         container-verify-pr,
       ]
     if: always()
