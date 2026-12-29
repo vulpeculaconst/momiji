@@ -3,10 +3,36 @@
 ## [0.1.0-alpha.9](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.8...v0.1.0-alpha.9) (2026-12-28)
 
 
+### Features
+
+* **db:** add 00020_init_srs migration, sqlc queries, and isolation checks ([5f49b14](https://github.com/vulpeculaconst/momiji/commit/5f49b1477b232963ef7a519a5e8b99037c186db4))
+* **fsrs:** add go-fsrs/v4 FSRS-6 scheduler adapter and depguard boundary ([9e3236a](https://github.com/vulpeculaconst/momiji/commit/9e3236ae8fe7154f67374f05d1a55b68969a16bf))
+* **srs:** add bilingual FSRS guide and locale-aware settings numbers ([f18890f](https://github.com/vulpeculaconst/momiji/commit/f18890f92d8b2b8174fe58fe1a30a36a825cd075))
+* **srs:** add core/react SRS API client, domain helpers, hooks, and i18n ([e013924](https://github.com/vulpeculaconst/momiji/commit/e0139243e2ff8d843d92faeb4319e9d8406de0c0))
+* **srs:** add FSRS-6 review queue, grading, sibling burying, and card management ([a0446d9](https://github.com/vulpeculaconst/momiji/commit/a0446d9ad6d39566d4496c5f71e94beeefdb9c1c))
+* **srs:** add Huma v2 /api/v1/srs endpoints, OpenAPI contract, i18n keys, and integration tests ([8094739](https://github.com/vulpeculaconst/momiji/commit/809473971a54865a9b6beee337bf8c4bafae912c))
+* **srs:** add lesson intro, guided stroke trace, learn-check quiz, and graduation ([4f1addb](https://github.com/vulpeculaconst/momiji/commit/4f1addbcf06e0a8c2f5f1f413b8d297ff5892045))
+* **srs:** add lesson triage and 3-table lesson session engine ([c42555e](https://github.com/vulpeculaconst/momiji/commit/c42555ed6c8e8a3f40afe297a45577e37a5cbca4))
+* **srs:** add prerequisite graph and lesson candidate selection ([7f4f74b](https://github.com/vulpeculaconst/momiji/commit/7f4f74b61af283cff7004e4ac9d2bf640a55acdd))
+* **srs:** add settings, deck enrollments, rollover, and coverage summary services ([97f3d2c](https://github.com/vulpeculaconst/momiji/commit/97f3d2caed31b3e19e9528e68a7cdf869df34a65))
+* **srs:** add SRS review runner and FSRS settings panel ([c422949](https://github.com/vulpeculaconst/momiji/commit/c422949d8a33fb742f4f97b94fb7aa9a057ce1f3))
+* **srs:** add targetFacets to lesson intro DTO and promote SRS icons ([f18275b](https://github.com/vulpeculaconst/momiji/commit/f18275b4f375c739b6511bc232f0d1e8622522ba))
+* **srs:** add web SRS home dashboard, deck configure, and lesson picker ([c358678](https://github.com/vulpeculaconst/momiji/commit/c3586782c6223ce65d9936a49736102f987e3b40))
+* **srs:** auto-detect initial timezone and add searchable timezone picker ([3a6f04a](https://github.com/vulpeculaconst/momiji/commit/3a6f04ad673e8a51eb9852883ff309d363fb989c))
+
+
 ### Bug Fixes
 
 * **deps:** bump the npm-production group with 3 updates ([b4d1683](https://github.com/vulpeculaconst/momiji/commit/b4d168326c22839469a535a0d46c93bd7536ccef))
+* **srs:** address architect-review gate findings ([09d4e3c](https://github.com/vulpeculaconst/momiji/commit/09d4e3c058b054e1521110154a80defcd5ceb7c4))
+* **srs:** address architect-review gate findings ([b6a2712](https://github.com/vulpeculaconst/momiji/commit/b6a2712ef54414c40c13045a6174c021f6723f61))
+* **srs:** polish live design review findings and writing review test ([dc8e983](https://github.com/vulpeculaconst/momiji/commit/dc8e983103b624a46530a8212a057c6378c18071))
 * **study:** show only selected vocab meanings on card backs ([70e971c](https://github.com/vulpeculaconst/momiji/commit/70e971c152feda74ed7334ba79de97ec7378a449))
+
+
+### Refactoring
+
+* **study:** extract shared studycard engine and card payload DTOs ([a7189d5](https://github.com/vulpeculaconst/momiji/commit/a7189d5b94d431bd7778f324d77345875250467b))
 
 ## [0.1.0-alpha.8](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.7...v0.1.0-alpha.8) (2026-12-23)
 
