@@ -6,6 +6,7 @@ export * from "./kana/index.js";
 export * from "./lexicon/index.js";
 export * from "./overlays/index.js";
 export * from "./shortcuts/index.js";
+export * from "./srs/index.js";
 export * from "./storage/adapter.js";
 export * from "./study/index.js";
 export * from "./theme/index.js";

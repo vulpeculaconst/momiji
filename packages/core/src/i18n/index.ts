@@ -6,6 +6,7 @@ import deCommon from "./locales/de/common.json" with { type: "json" };
 import deGuides from "./locales/de/guides.json" with { type: "json" };
 import deLexicon from "./locales/de/lexicon.json" with { type: "json" };
 import deOverlays from "./locales/de/overlays.json" with { type: "json" };
+import deSrs from "./locales/de/srs.json" with { type: "json" };
 import deStudy from "./locales/de/study.json" with { type: "json" };
 import enAuth from "./locales/en/auth.json" with { type: "json" };
 import enBookmarks from "./locales/en/bookmarks.json" with { type: "json" };
@@ -14,6 +15,7 @@ import enCommon from "./locales/en/common.json" with { type: "json" };
 import enGuides from "./locales/en/guides.json" with { type: "json" };
 import enLexicon from "./locales/en/lexicon.json" with { type: "json" };
 import enOverlays from "./locales/en/overlays.json" with { type: "json" };
+import enSrs from "./locales/en/srs.json" with { type: "json" };
 import enStudy from "./locales/en/study.json" with { type: "json" };
 
 export * from "./errors.js";
@@ -36,6 +38,7 @@ export const resources = {
     guides: enGuides,
     lexicon: enLexicon,
     overlays: enOverlays,
+    srs: enSrs,
     study: enStudy,
   },
   de: {
@@ -46,6 +49,7 @@ export const resources = {
     guides: deGuides,
     lexicon: deLexicon,
     overlays: deOverlays,
+    srs: deSrs,
     study: deStudy,
   },
 } as const;
@@ -115,7 +119,17 @@ export async function createI18nInstance(options: CreateI18nOptions = {}): Promi
     fallbackLng: DEFAULT_LOCALE,
     supportedLngs: SUPPORTED_LOCALES.map((l) => l.code),
     defaultNS: "common",
-    ns: ["auth", "bookmarks", "collections", "common", "guides", "lexicon", "overlays", "study"],
+    ns: [
+      "auth",
+      "bookmarks",
+      "collections",
+      "common",
+      "guides",
+      "lexicon",
+      "overlays",
+      "srs",
+      "study",
+    ],
     interpolation: {
       escapeValue: false,
     },

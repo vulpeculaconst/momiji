@@ -7,6 +7,7 @@ export * from "./lexicon/index.js";
 export * from "./overlays/index.js";
 export * from "./search/index.js";
 export * from "./settings/index.js";
+export * from "./srs/index.js";
 export * from "./study/index.js";
 export * from "./writing/index.js";
 

@@ -47,6 +47,7 @@ describe("i18n catalog parity", () => {
       "guides",
       "lexicon",
       "overlays",
+      "srs",
       "study",
     ]);
 
@@ -112,6 +113,11 @@ describe("i18n catalog parity", () => {
     expect(i18nDe.t("lexicon:counts.strokes", { count: 9 })).toBe("9 Striche");
     expect(i18nDe.t("common:attributions.count", { count: 1 })).toBe("1 Quelle");
     expect(i18nDe.t("common:attributions.count", { count: 3 })).toBe("3 Quellen");
+
+    expect(i18nEn.t("srs:picker.start_lesson", { count: 1 })).toBe("Start lesson (1 facet)");
+    expect(i18nEn.t("srs:picker.start_lesson", { count: 8 })).toBe("Start lesson (8 facets)");
+    expect(i18nDe.t("srs:picker.start_lesson", { count: 1 })).toBe("Lektion starten (1 Facette)");
+    expect(i18nDe.t("srs:picker.start_lesson", { count: 8 })).toBe("Lektion starten (8 Facetten)");
 
     const notFoundErr = new ApiError({
       status: 404,

@@ -244,6 +244,95 @@ export type CardComponentRefDTO = components["schemas"]["CardComponentRefDTO"];
 export type MeaningItemDTO = components["schemas"]["MeaningItemDTO"];
 export type ReadingItemDTO = components["schemas"]["ReadingItemDTO"];
 
+export type SRSSettingsDTO = components["schemas"]["SRSSettingsDTO"];
+export type UpdateSRSSettingsInput = components["schemas"]["UpdateSRSSettingsRequestDTO"];
+export type SRSEnrollmentDTO = components["schemas"]["SRSEnrollmentDTO"];
+export type ListSRSEnrollmentsResponseDTO = components["schemas"]["ListSRSEnrollmentsResponseDTO"];
+export type UpsertSRSEnrollmentInput = components["schemas"]["UpsertSRSEnrollmentRequestDTO"];
+export type PatchSRSEnrollmentInput = components["schemas"]["PatchSRSEnrollmentRequestDTO"];
+export type DeleteSRSEnrollmentParams = NonNullable<
+  paths["/api/v1/srs/enrollments/{collectionId}"]["delete"]["parameters"]["query"]
+>;
+export type SRSDeckCoverageSummaryDTO = components["schemas"]["SRSDeckCoverageSummaryDTO"];
+export type SRSGlobalSummaryDTO = components["schemas"]["SRSGlobalSummaryDTO"];
+export type SRSMissingPrerequisiteDTO = components["schemas"]["SRSMissingPrerequisiteDTO"];
+export type SRSLessonCandidateFacetDTO = components["schemas"]["SRSLessonCandidateFacetDTO"];
+export type SRSLessonCandidateEntryDTO = components["schemas"]["SRSLessonCandidateEntryDTO"];
+export type SRSLessonCandidatesResponseDTO =
+  components["schemas"]["SRSLessonCandidatesResponseDTO"];
+export type ListSRSLessonCandidatesParams = NonNullable<
+  paths["/api/v1/srs/lessons/candidates"]["get"]["parameters"]["query"]
+>;
+export type SRSTriageItemInput = components["schemas"]["SRSTriageItemRequestDTO"];
+export type TriageSRSLessonsInput = components["schemas"]["TriageSRSLessonsRequestDTO"];
+export type SRSTriageResultDTO = components["schemas"]["SRSTriageResultDTO"];
+export type SRSVocabKanjiReadingHintDTO = components["schemas"]["SRSVocabKanjiReadingHintDTO"];
+export type SRSAttachedVocabPreviewDTO = components["schemas"]["SRSAttachedVocabPreviewDTO"];
+export type SRSRadicalIntroPayloadDTO = components["schemas"]["SRSRadicalIntroPayloadDTO"];
+export type SRSKanjiIntroPayloadDTO = components["schemas"]["SRSKanjiIntroPayloadDTO"];
+export type SRSVocabIntroPayloadDTO = components["schemas"]["SRSVocabIntroPayloadDTO"];
+export type SRSIntroPayloadDTO =
+  SRSRadicalIntroPayloadDTO | SRSKanjiIntroPayloadDTO | SRSVocabIntroPayloadDTO;
+export type SRSLessonTargetFacetDTO = components["schemas"]["SRSLessonTargetFacetDTO"];
+export type SRSLessonEntryIntroDTO = components["schemas"]["SRSLessonEntryIntroDTO"];
+export type SRSLessonProgressDTO = components["schemas"]["SRSLessonProgressDTO"];
+export type SRSLessonSettingsDTO = components["schemas"]["SRSLessonSettingsDTO"];
+export type PatchSRSLessonSettingsDTO = components["schemas"]["PatchSRSLessonSettingsDTO"];
+export type SRSLessonSessionSummaryDTO = components["schemas"]["SRSLessonSessionSummaryDTO"];
+export type SRSLessonSessionDetailDTO = components["schemas"]["SRSLessonSessionDetailDTO"];
+export type ListSRSLessonSessionsResponseDTO =
+  components["schemas"]["ListSRSLessonSessionsResponseDTO"];
+export type ListSRSLessonSessionsParams = NonNullable<
+  paths["/api/v1/srs/lessons/sessions"]["get"]["parameters"]["query"]
+>;
+export type CreateSRSLessonSessionInput = components["schemas"]["CreateSRSLessonSessionRequestDTO"];
+export type UpdateSRSLessonSessionInput = components["schemas"]["UpdateSRSLessonSessionRequestDTO"];
+export type RecordSRSLessonCardResultInput =
+  components["schemas"]["RecordSRSLessonCardResultRequestDTO"];
+export type SRSGraduatedCardSummaryDTO = components["schemas"]["SRSGraduatedCardSummaryDTO"];
+export type SRSLessonGraduationResultDTO = components["schemas"]["SRSLessonGraduationResultDTO"];
+export type SRSLessonRadicalNamingCardDTO = components["schemas"]["SRSLessonRadicalNamingCardDTO"];
+export type SRSLessonKanjiMeaningCardDTO = components["schemas"]["SRSLessonKanjiMeaningCardDTO"];
+export type SRSLessonKanjiReadingCardDTO = components["schemas"]["SRSLessonKanjiReadingCardDTO"];
+export type SRSLessonKanjiWritingCardDTO = components["schemas"]["SRSLessonKanjiWritingCardDTO"];
+export type SRSLessonVocabMeaningCardDTO = components["schemas"]["SRSLessonVocabMeaningCardDTO"];
+export type SRSLessonVocabReadingCardDTO = components["schemas"]["SRSLessonVocabReadingCardDTO"];
+export type SRSLessonCardDTO =
+  | SRSLessonRadicalNamingCardDTO
+  | SRSLessonKanjiMeaningCardDTO
+  | SRSLessonKanjiReadingCardDTO
+  | SRSLessonKanjiWritingCardDTO
+  | SRSLessonVocabMeaningCardDTO
+  | SRSLessonVocabReadingCardDTO;
+export type SRSReviewRadicalNamingCardDTO = components["schemas"]["SRSReviewRadicalNamingCardDTO"];
+export type SRSReviewKanjiMeaningCardDTO = components["schemas"]["SRSReviewKanjiMeaningCardDTO"];
+export type SRSReviewKanjiReadingCardDTO = components["schemas"]["SRSReviewKanjiReadingCardDTO"];
+export type SRSReviewKanjiWritingCardDTO = components["schemas"]["SRSReviewKanjiWritingCardDTO"];
+export type SRSReviewVocabMeaningCardDTO = components["schemas"]["SRSReviewVocabMeaningCardDTO"];
+export type SRSReviewVocabReadingCardDTO = components["schemas"]["SRSReviewVocabReadingCardDTO"];
+export type SRSReviewCardDTO =
+  | SRSReviewRadicalNamingCardDTO
+  | SRSReviewKanjiMeaningCardDTO
+  | SRSReviewKanjiReadingCardDTO
+  | SRSReviewKanjiWritingCardDTO
+  | SRSReviewVocabMeaningCardDTO
+  | SRSReviewVocabReadingCardDTO;
+export type SRSIntervalPreviewDTO = components["schemas"]["SRSIntervalPreviewDTO"];
+export type SRSIntervalPreviewSetDTO = components["schemas"]["SRSIntervalPreviewSetDTO"];
+export type SRSReviewQueueResponseDTO = components["schemas"]["SRSReviewQueueResponseDTO"];
+export type GetSRSReviewQueueParams = NonNullable<
+  paths["/api/v1/srs/reviews/queue"]["get"]["parameters"]["query"]
+>;
+export type GradeSRSReviewInput = components["schemas"]["GradeSRSReviewRequestDTO"];
+export type GradeSRSReviewResponseDTO = components["schemas"]["GradeSRSReviewResponseDTO"];
+export type SRSRating = GradeSRSReviewInput["rating"];
+export type SRSCardSummaryDTO = components["schemas"]["SRSCardSummaryDTO"];
+export type ListSRSCardsResponseDTO = components["schemas"]["ListSRSCardsResponseDTO"];
+export type ListSRSCardsParams = NonNullable<
+  paths["/api/v1/srs/cards"]["get"]["parameters"]["query"]
+>;
+export type UpdateSRSCardInput = components["schemas"]["UpdateSRSCardRequestDTO"];
+
 export type SetupInput = components["schemas"]["SetupInputDTOBody"];
 export type LoginInput = components["schemas"]["LoginInputDTOBody"];
 export type RegisterInput = components["schemas"]["RegisterInputDTOBody"];
@@ -683,6 +772,92 @@ export interface MomijiApiClient {
     ) => Promise<StudySessionDetailDTO>;
     abandon: (sessionId: string, opts?: RequestOptions) => Promise<StudySessionDetailDTO>;
     delete: (sessionId: string, opts?: RequestOptions) => Promise<void>;
+  };
+  srs: {
+    getSettings: (opts?: RequestOptions) => Promise<SRSSettingsDTO>;
+    updateSettings: (
+      body: UpdateSRSSettingsInput,
+      opts?: RequestOptions,
+    ) => Promise<SRSSettingsDTO>;
+    getSummary: (opts?: RequestOptions) => Promise<SRSGlobalSummaryDTO>;
+    getDeckSummary: (
+      collectionId: string,
+      opts?: RequestOptions,
+    ) => Promise<SRSDeckCoverageSummaryDTO>;
+    listEnrollments: (opts?: RequestOptions) => Promise<ListSRSEnrollmentsResponseDTO>;
+    upsertEnrollment: (
+      collectionId: string,
+      body: UpsertSRSEnrollmentInput,
+      opts?: RequestOptions,
+    ) => Promise<SRSEnrollmentDTO>;
+    updateEnrollment: (
+      collectionId: string,
+      body: PatchSRSEnrollmentInput,
+      opts?: RequestOptions,
+    ) => Promise<SRSEnrollmentDTO>;
+    deleteEnrollment: (
+      collectionId: string,
+      params?: DeleteSRSEnrollmentParams,
+      opts?: RequestOptions,
+    ) => Promise<void>;
+    listLessonCandidates: (
+      params?: ListSRSLessonCandidatesParams,
+      opts?: RequestOptions,
+    ) => Promise<SRSLessonCandidatesResponseDTO>;
+    triageLessons: (
+      body: TriageSRSLessonsInput,
+      opts?: RequestOptions,
+    ) => Promise<SRSTriageResultDTO>;
+    listLessonSessions: (
+      params?: ListSRSLessonSessionsParams,
+      opts?: RequestOptions,
+    ) => Promise<ListSRSLessonSessionsResponseDTO>;
+    createLessonSession: (
+      body: CreateSRSLessonSessionInput,
+      opts?: RequestOptions,
+    ) => Promise<SRSLessonSessionDetailDTO>;
+    getLessonSession: (
+      sessionId: string,
+      opts?: RequestOptions,
+    ) => Promise<SRSLessonSessionDetailDTO>;
+    updateLessonSession: (
+      sessionId: string,
+      body: UpdateSRSLessonSessionInput,
+      opts?: RequestOptions,
+    ) => Promise<SRSLessonSessionDetailDTO>;
+    startLessonQuiz: (
+      sessionId: string,
+      opts?: RequestOptions,
+    ) => Promise<SRSLessonSessionDetailDTO>;
+    recordLessonCardResult: (
+      sessionId: string,
+      cardId: string,
+      body: RecordSRSLessonCardResultInput,
+      opts?: RequestOptions,
+    ) => Promise<SRSLessonSessionDetailDTO>;
+    abandonLessonSession: (
+      sessionId: string,
+      opts?: RequestOptions,
+    ) => Promise<SRSLessonSessionDetailDTO>;
+    deleteLessonSession: (sessionId: string, opts?: RequestOptions) => Promise<void>;
+    getReviewQueue: (
+      params?: GetSRSReviewQueueParams,
+      opts?: RequestOptions,
+    ) => Promise<SRSReviewQueueResponseDTO>;
+    gradeReviewCard: (
+      cardId: string,
+      body: GradeSRSReviewInput,
+      opts?: RequestOptions,
+    ) => Promise<GradeSRSReviewResponseDTO>;
+    listCards: (
+      params?: ListSRSCardsParams,
+      opts?: RequestOptions,
+    ) => Promise<ListSRSCardsResponseDTO>;
+    updateCard: (
+      cardId: string,
+      body: UpdateSRSCardInput,
+      opts?: RequestOptions,
+    ) => Promise<SRSCardSummaryDTO>;
   };
 }
 
@@ -1271,6 +1446,150 @@ export function createApiClient(
         execEmpty(
           raw.DELETE("/api/v1/study/sessions/{sessionId}", {
             params: { path: { sessionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+    },
+
+    srs: {
+      getSettings: (opts) => execJson(raw.GET("/api/v1/me/settings/srs", { ...signalOpt(opts) })),
+      updateSettings: (body, opts) =>
+        execJson(raw.PATCH("/api/v1/me/settings/srs", { body, ...signalOpt(opts) })),
+      getSummary: (opts) => execJson(raw.GET("/api/v1/srs/summary", { ...signalOpt(opts) })),
+      getDeckSummary: (collectionId, opts) =>
+        execJson(
+          raw.GET("/api/v1/srs/decks/{collectionId}/summary", {
+            params: { path: { collectionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      listEnrollments: (opts) =>
+        execJson(raw.GET("/api/v1/srs/enrollments", { ...signalOpt(opts) })),
+      upsertEnrollment: (collectionId, body, opts) =>
+        execJson(
+          raw.PUT("/api/v1/srs/enrollments/{collectionId}", {
+            params: { path: { collectionId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      updateEnrollment: (collectionId, body, opts) =>
+        execJson(
+          raw.PATCH("/api/v1/srs/enrollments/{collectionId}", {
+            params: { path: { collectionId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      deleteEnrollment: (collectionId, params, opts) => {
+        const query = compactQuery(params);
+        return execEmpty(
+          raw.DELETE("/api/v1/srs/enrollments/{collectionId}", {
+            params: {
+              path: { collectionId },
+              ...(query ? { query } : {}),
+            },
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      listLessonCandidates: (params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/srs/lessons/candidates", {
+            ...(query ? { params: { query } } : {}),
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      triageLessons: (body, opts) =>
+        execJson(raw.POST("/api/v1/srs/lessons/triage", { body, ...signalOpt(opts) })),
+      listLessonSessions: (params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/srs/lessons/sessions", {
+            ...(query ? { params: { query } } : {}),
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      createLessonSession: (body, opts) =>
+        execJson(raw.POST("/api/v1/srs/lessons/sessions", { body, ...signalOpt(opts) })),
+      getLessonSession: (sessionId, opts) =>
+        execJson(
+          raw.GET("/api/v1/srs/lessons/sessions/{sessionId}", {
+            params: { path: { sessionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      updateLessonSession: (sessionId, body, opts) =>
+        execJson(
+          raw.PATCH("/api/v1/srs/lessons/sessions/{sessionId}", {
+            params: { path: { sessionId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      startLessonQuiz: (sessionId, opts) =>
+        execJson(
+          raw.POST("/api/v1/srs/lessons/sessions/{sessionId}/start-quiz", {
+            params: { path: { sessionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      recordLessonCardResult: (sessionId, cardId, body, opts) =>
+        execJson(
+          raw.POST("/api/v1/srs/lessons/sessions/{sessionId}/cards/{cardId}/result", {
+            params: { path: { sessionId, cardId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      abandonLessonSession: (sessionId, opts) =>
+        execJson(
+          raw.POST("/api/v1/srs/lessons/sessions/{sessionId}/abandon", {
+            params: { path: { sessionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      deleteLessonSession: (sessionId, opts) =>
+        execEmpty(
+          raw.DELETE("/api/v1/srs/lessons/sessions/{sessionId}", {
+            params: { path: { sessionId } },
+            ...signalOpt(opts),
+          }),
+        ),
+      getReviewQueue: (params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/srs/reviews/queue", {
+            ...(query ? { params: { query } } : {}),
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      gradeReviewCard: (cardId, body, opts) =>
+        execJson(
+          raw.POST("/api/v1/srs/reviews/{cardId}/grade", {
+            params: { path: { cardId } },
+            body,
+            ...signalOpt(opts),
+          }),
+        ),
+      listCards: (params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/srs/cards", {
+            ...(query ? { params: { query } } : {}),
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      updateCard: (cardId, body, opts) =>
+        execJson(
+          raw.PATCH("/api/v1/srs/cards/{cardId}", {
+            params: { path: { cardId } },
+            body,
             ...signalOpt(opts),
           }),
         ),
