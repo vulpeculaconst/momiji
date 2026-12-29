@@ -183,9 +183,20 @@ export function SRSHomeDashboard() {
         <div className="srs-empty-copy">
           <h1 id={headingId}>{t("home.empty_title")}</h1>
           <p className="srs-muted">{t("home.empty_body")}</p>
-          <Button as={Link} variant="primary" to="/decks">
-            {t("home.browse_decks")}
-          </Button>
+          <div className="srs-hero-actions">
+            <Button as={Link} variant="primary" to="/decks">
+              {t("home.browse_decks")}
+            </Button>
+            <Button
+              as={Link}
+              variant="ghost"
+              size="sm"
+              leadingIcon="book-open"
+              to="/guides/srs-and-scheduling"
+            >
+              {t("home.srs_guide")}
+            </Button>
+          </div>
         </div>
         <div className="srs-empty-art" aria-hidden="true">
           <img src={tatsutagawaFrontispiece} alt="" decoding="async" />

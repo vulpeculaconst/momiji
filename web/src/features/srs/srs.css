@@ -1894,6 +1894,14 @@
   }
 
   /* SRS Settings panel grid */
+  .srs-settings-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+  }
+
   .srs-settings-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));

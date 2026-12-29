@@ -5,7 +5,7 @@
   },
   "hub": {
     "heading": "Leitfäden",
-    "lead": "Praktische Handbücher zum Erstellen von Stapeln, Lernen mit allen sechs Kartentypen und Suchen im kanonischen Lexikon.",
+    "lead": "Praktische Handbücher zum Erstellen von Stapeln, Lernen mit allen sechs Kartentypen, Anpassen der Wiederholungsplanung (FSRS-6) und Suchen im kanonischen Lexikon.",
     "read_guide": "Leitfaden öffnen",
     "sections_label": "Inhalt dieses Leitfadens"
   },
@@ -61,6 +61,20 @@
         "grading_and_strictness": "Bewertung & Strengegrade",
         "escape_hatches": "Schutzregeln & Korrekturhilfen",
         "personal_aids": "Additive persönliche Merkhilfen"
+      }
+    },
+    "srs_and_scheduling": {
+      "category": "Planung",
+      "title": "SRS- & FSRS-6-Leitfaden",
+      "short_title": "SRS & FSRS-6",
+      "summary": "Erfahre, wie Lektionen in FSRS-6-Wiederholungen übergehen, welche Einstellungen du anpassen kannst und welche Standardwerte unberührt bleiben sollten.",
+      "reading_time": "5 Min. Lesezeit",
+      "sections": {
+        "how_srs_works": "Wie Momiji SRS & FSRS-6 funktionieren",
+        "grading_and_ratings": "Bewertungsdisziplin & Stufen",
+        "safe_to_customize": "Sinnvoll anpassbare Einstellungen",
+        "leave_at_defaults": "Standardwerte besser beibehalten",
+        "deck_overrides": "Deck-Überschreibungen & Schreiben"
       }
     },
     "lexicon_search": {

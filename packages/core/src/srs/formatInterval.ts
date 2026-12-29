@@ -1,3 +1,5 @@
+import { formatLocaleNumber } from "./localeNumber.js";
+
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_DAY = 86_400;
@@ -45,21 +47,26 @@ export function describeInterval(intervalSeconds: number): DescribedInterval {
   return { unit: "year", value: Math.max(1, years) };
 }
 
-/** Formats an FSRS-6 interval in seconds as a compact tabular label (e.g. `15m`, `4d`, `2mo`, `1.5y`). */
-export function formatCompactInterval(intervalSeconds: number): string {
+/**
+ * Formats an FSRS-6 interval in seconds as a compact locale-aware tabular label
+ * (e.g. EN: `15m`, `4d`, `2mo`, `1.5y`; DE: `15m`, `4T`, `2Mo`, `1,5J`).
+ */
+export function formatCompactInterval(intervalSeconds: number, locale = "en"): string {
   const { unit, value } = describeInterval(intervalSeconds);
+  const formatted = formatLocaleNumber(value, locale, { maximumFractionDigits: 1 });
+  const isGerman = locale.toLowerCase().startsWith("de");
   switch (unit) {
     case "less_than_minute":
       return "<1m";
     case "minute":
-      return `${value}m`;
+      return `${formatted}m`;
     case "hour":
-      return `${value}h`;
+      return `${formatted}h`;
     case "day":
-      return `${value}d`;
+      return isGerman ? `${formatted}T` : `${formatted}d`;
     case "month":
-      return `${value}mo`;
+      return isGerman ? `${formatted}Mo` : `${formatted}mo`;
     case "year":
-      return `${value}y`;
+      return isGerman ? `${formatted}J` : `${formatted}y`;
   }
 }

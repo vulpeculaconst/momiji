@@ -64,12 +64,15 @@ function collectHeadingIds(container: HTMLElement): string[] {
 }
 
 describe("Guides pages & bilingual MDX parity", () => {
-  it("renders the Guides hub in English with all three guides and passes axe", async () => {
+  it("renders the Guides hub in English with all four guides and passes axe", async () => {
     const { container } = await renderGuidesRoute("/guides", "en");
 
     expect(screen.getByRole("heading", { level: 1, name: "Guides" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Deck Authoring Guide" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "Study & Practice Guide" })).toBeVisible();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "SRS & FSRS-6 Scheduling Guide" }),
+    ).toBeVisible();
     expect(
       screen.getByRole("heading", { level: 2, name: "Lexicon Search & Filters" }),
     ).toBeVisible();
@@ -97,38 +100,40 @@ describe("Guides pages & bilingual MDX parity", () => {
     );
   });
 
-  it.each<GuideSlug>(["deck-authoring", "study-and-practice", "lexicon-search"])(
-    "renders %s in EN and DE with matching anchor IDs and zero inline styles",
-    async (slug) => {
-      const guide = GUIDES.find((item) => item.slug === slug);
-      expect(guide).toBeDefined();
-      const expectedIds = guide?.sections.map((section) => section.id) ?? [];
+  it.each<GuideSlug>([
+    "deck-authoring",
+    "study-and-practice",
+    "srs-and-scheduling",
+    "lexicon-search",
+  ])("renders %s in EN and DE with matching anchor IDs and zero inline styles", async (slug) => {
+    const guide = GUIDES.find((item) => item.slug === slug);
+    expect(guide).toBeDefined();
+    const expectedIds = guide?.sections.map((section) => section.id) ?? [];
 
-      const enView = await renderGuidesRoute(`/guides/${slug}`, "en");
-      await waitFor(() => {
-        expect(enView.container.querySelectorAll("article.guide-prose h2[id]").length).toBe(
-          expectedIds.length,
-        );
-      });
-      const enIds = collectHeadingIds(enView.container);
-      expect(enIds).toEqual(expectedIds);
-      expect(enView.container.querySelectorAll("[style]")).toHaveLength(0);
-      expect(await axe(enView.container)).toHaveNoViolations();
-      enView.unmount();
-      cleanup();
+    const enView = await renderGuidesRoute(`/guides/${slug}`, "en");
+    await waitFor(() => {
+      expect(enView.container.querySelectorAll("article.guide-prose h2[id]").length).toBe(
+        expectedIds.length,
+      );
+    });
+    const enIds = collectHeadingIds(enView.container);
+    expect(enIds).toEqual(expectedIds);
+    expect(enView.container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(enView.container)).toHaveNoViolations();
+    enView.unmount();
+    cleanup();
 
-      const deView = await renderGuidesRoute(`/guides/${slug}`, "de");
-      await waitFor(() => {
-        expect(deView.container.querySelectorAll("article.guide-prose h2[id]").length).toBe(
-          expectedIds.length,
-        );
-      });
-      const deIds = collectHeadingIds(deView.container);
-      expect(deIds).toEqual(expectedIds);
-      expect(deView.container.querySelectorAll("[style]")).toHaveLength(0);
-      expect(await axe(deView.container)).toHaveNoViolations();
-    },
-  );
+    const deView = await renderGuidesRoute(`/guides/${slug}`, "de");
+    await waitFor(() => {
+      expect(deView.container.querySelectorAll("article.guide-prose h2[id]").length).toBe(
+        expectedIds.length,
+      );
+    });
+    const deIds = collectHeadingIds(deView.container);
+    expect(deIds).toEqual(expectedIds);
+    expect(deView.container.querySelectorAll("[style]")).toHaveLength(0);
+    expect(await axe(deView.container)).toHaveNoViolations();
+  });
 
   it("observes lazy MDX section headings and scrolls initial hash deep-links once mounted", async () => {
     const observedElements: Element[] = [];

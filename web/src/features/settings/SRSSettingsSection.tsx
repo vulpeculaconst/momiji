@@ -1,15 +1,26 @@
 import "../srs/srs.css";
+import {
+  formatLocaleNumber,
+  parseLocaleDecimal,
+  retentionPercentToRatio,
+  retentionRatioToPercent,
+} from "@momiji/core/srs";
 import { useSRSSettingsQuery, useUpdateSRSSettingsMutation } from "@momiji/react/srs";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { ApiErrorBanner, Button, Divider, FormField, useToast } from "../../ui";
+
+const PREREQ_MIN_DAYS = 0;
+const PREREQ_MAX_DAYS = 3650;
 
 /**
  * FSRS-6 & Review UI preferences section mounted directly inside `AccountSettingsPage`.
  * Degrades to `null` when settings are unavailable or unmocked in non-SRS account tests.
  */
 export function SRSSettingsSection() {
-  const { t } = useTranslation("srs");
+  const { t, i18n } = useTranslation("srs");
+  const locale = i18n.resolvedLanguage || "en";
   const toast = useToast();
   const headingId = useId();
   const settingsQuery = useSRSSettingsQuery();
@@ -17,10 +28,11 @@ export function SRSSettingsSection() {
 
   const [dirty, setDirty] = useState(false);
   const [defaultBatchSize, setDefaultBatchSize] = useState("10");
-  const [desiredRetention, setDesiredRetention] = useState("0.9");
+  const [desiredRetentionPct, setDesiredRetentionPct] = useState("90");
   const [maxIntervalDays, setMaxIntervalDays] = useState("36500");
   const [learningStepMinutes, setLearningStepMinutes] = useState("15");
   const [prereqThresholdDays, setPrereqThresholdDays] = useState("0");
+  const [prereqError, setPrereqError] = useState<string | null>(null);
   const [rolloverHour, setRolloverHour] = useState("4");
   const [timezone, setTimezone] = useState("UTC");
   const [enableFuzz, setEnableFuzz] = useState(true);
@@ -34,31 +46,50 @@ export function SRSSettingsSection() {
       return;
     }
     setDefaultBatchSize(String(data.defaultLessonFacetBudget));
-    setDesiredRetention(String(data.desiredRetention));
+    setDesiredRetentionPct(String(retentionRatioToPercent(data.desiredRetention)));
     setMaxIntervalDays(String(data.maxIntervalDays));
     setLearningStepMinutes(String(data.learningStepMinutes));
-    setPrereqThresholdDays(String(data.prereqThresholdDays));
+    setPrereqThresholdDays(
+      formatLocaleNumber(data.prereqThresholdDays, locale, { maximumFractionDigits: 1 }),
+    );
+    setPrereqError(null);
     setRolloverHour(String(data.rolloverHour));
     setTimezone(data.timezone);
     setEnableFuzz(data.enableFuzz);
     setBurySiblings(data.burySiblings);
     setShowGradeTuning(data.showGradeTuning);
     setFlipFourButtons(data.flipFourButtons);
-  }, [dirty, settingsQuery.data]);
+  }, [dirty, locale, settingsQuery.data]);
 
   if (settingsQuery.isPending || settingsQuery.isError || !settingsQuery.data) {
     return null;
   }
 
+  const handlePrereqBlur = () => {
+    const parsed = parseLocaleDecimal(prereqThresholdDays);
+    if (parsed === null || parsed < PREREQ_MIN_DAYS || parsed > PREREQ_MAX_DAYS) {
+      setPrereqError(t("settings.invalid_decimal", { min: PREREQ_MIN_DAYS, max: PREREQ_MAX_DAYS }));
+      return;
+    }
+    setPrereqError(null);
+    setPrereqThresholdDays(formatLocaleNumber(parsed, locale, { maximumFractionDigits: 1 }));
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const parsedPrereq = parseLocaleDecimal(prereqThresholdDays);
+    if (parsedPrereq === null || parsedPrereq < PREREQ_MIN_DAYS || parsedPrereq > PREREQ_MAX_DAYS) {
+      setPrereqError(t("settings.invalid_decimal", { min: PREREQ_MIN_DAYS, max: PREREQ_MAX_DAYS }));
+      return;
+    }
+    setPrereqError(null);
     try {
       await updateMutation.mutateAsync({
         defaultLessonFacetBudget: Number(defaultBatchSize),
-        desiredRetention: Number(desiredRetention),
+        desiredRetention: retentionPercentToRatio(Number(desiredRetentionPct)),
         maxIntervalDays: Number(maxIntervalDays),
         learningStepMinutes: Number(learningStepMinutes),
-        prereqThresholdDays: Number(prereqThresholdDays),
+        prereqThresholdDays: parsedPrereq,
         rolloverHour: Number(rolloverHour),
         timezone: timezone.trim(),
         enableFuzz,
@@ -66,6 +97,9 @@ export function SRSSettingsSection() {
         showGradeTuning,
         flipFourButtons,
       });
+      setPrereqThresholdDays(
+        formatLocaleNumber(parsedPrereq, locale, { maximumFractionDigits: 1 }),
+      );
       setDirty(false);
       toast.show(t("settings.saved"), "success");
     } catch {
@@ -77,8 +111,17 @@ export function SRSSettingsSection() {
     <>
       <Divider variant="section" spacing="none" />
       <section className="settings-section" aria-labelledby={headingId}>
-        <div className="settings-section-title">
+        <div className="settings-section-title srs-settings-head">
           <h2 id={headingId}>{t("settings.title")}</h2>
+          <Button
+            as={Link}
+            variant="ghost"
+            size="sm"
+            leadingIcon="book-open"
+            to="/guides/srs-and-scheduling"
+          >
+            {t("settings.guide_link")}
+          </Button>
         </div>
 
         {updateMutation.isError && <ApiErrorBanner error={updateMutation.error} namespace="srs" />}
@@ -89,6 +132,7 @@ export function SRSSettingsSection() {
               <FormField.Label>{t("settings.default_batch_size")}</FormField.Label>
               <FormField.Input
                 type="number"
+                inputMode="numeric"
                 required
                 min={4}
                 max={30}
@@ -98,28 +142,32 @@ export function SRSSettingsSection() {
                   setDirty(true);
                 }}
               />
+              <FormField.Hint>{t("settings.hints.default_batch_size")}</FormField.Hint>
             </FormField>
 
             <FormField>
               <FormField.Label>{t("settings.desired_retention")}</FormField.Label>
               <FormField.Input
                 type="number"
+                inputMode="numeric"
                 required
-                min={0.7}
-                max={0.97}
-                step={0.01}
-                value={desiredRetention}
+                min={70}
+                max={97}
+                step={1}
+                value={desiredRetentionPct}
                 onChange={(e) => {
-                  setDesiredRetention(e.target.value);
+                  setDesiredRetentionPct(e.target.value);
                   setDirty(true);
                 }}
               />
+              <FormField.Hint>{t("settings.hints.desired_retention")}</FormField.Hint>
             </FormField>
 
             <FormField>
               <FormField.Label>{t("settings.max_interval_days")}</FormField.Label>
               <FormField.Input
                 type="number"
+                inputMode="numeric"
                 required
                 min={1}
                 max={36500}
@@ -129,12 +177,14 @@ export function SRSSettingsSection() {
                   setDirty(true);
                 }}
               />
+              <FormField.Hint>{t("settings.hints.max_interval_days")}</FormField.Hint>
             </FormField>
 
             <FormField>
               <FormField.Label>{t("settings.learning_step_minutes")}</FormField.Label>
               <FormField.Input
                 type="number"
+                inputMode="numeric"
                 required
                 min={0}
                 max={30}
@@ -144,28 +194,32 @@ export function SRSSettingsSection() {
                   setDirty(true);
                 }}
               />
+              <FormField.Hint>{t("settings.hints.learning_step_minutes")}</FormField.Hint>
             </FormField>
 
-            <FormField>
+            <FormField invalid={prereqError !== null}>
               <FormField.Label>{t("settings.prereq_threshold_days")}</FormField.Label>
               <FormField.Input
-                type="number"
+                type="text"
+                inputMode="decimal"
                 required
-                min={0}
-                max={3650}
-                step={0.5}
                 value={prereqThresholdDays}
                 onChange={(e) => {
                   setPrereqThresholdDays(e.target.value);
+                  setPrereqError(null);
                   setDirty(true);
                 }}
+                onBlur={handlePrereqBlur}
               />
+              <FormField.Hint>{t("settings.hints.prereq_threshold_days")}</FormField.Hint>
+              {prereqError && <FormField.Error>{prereqError}</FormField.Error>}
             </FormField>
 
             <FormField>
               <FormField.Label>{t("settings.rollover_hour")}</FormField.Label>
               <FormField.Input
                 type="number"
+                inputMode="numeric"
                 required
                 min={0}
                 max={23}
@@ -175,6 +229,7 @@ export function SRSSettingsSection() {
                   setDirty(true);
                 }}
               />
+              <FormField.Hint>{t("settings.hints.rollover_hour")}</FormField.Hint>
             </FormField>
 
             <FormField>
@@ -189,6 +244,7 @@ export function SRSSettingsSection() {
                   setDirty(true);
                 }}
               />
+              <FormField.Hint>{t("settings.hints.timezone")}</FormField.Hint>
             </FormField>
           </div>
 

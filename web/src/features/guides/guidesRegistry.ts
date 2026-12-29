@@ -3,7 +3,8 @@ import type { MDXProps } from "mdx/types";
 import { type ComponentType, type LazyExoticComponent, lazy } from "react";
 import type { IconName } from "../../ui";
 
-export type GuideSlug = "deck-authoring" | "study-and-practice" | "lexicon-search";
+export type GuideSlug =
+  "deck-authoring" | "study-and-practice" | "srs-and-scheduling" | "lexicon-search";
 
 export interface GuideSectionMeta {
   readonly id: string;
@@ -13,7 +14,11 @@ export interface GuideSectionMeta {
 export interface GuideDefinition {
   readonly slug: GuideSlug;
   readonly icon: IconName;
-  readonly i18nKey: "deck_authoring" | "study_and_practice" | "lexicon_search";
+  readonly i18nKey:
+    | "deck_authoring"
+    | "study_and_practice"
+    | "srs_and_scheduling"
+    | "lexicon_search";
   readonly sections: readonly GuideSectionMeta[];
   readonly loaders: Record<LocaleCode, () => Promise<{ default: ComponentType<MDXProps> }>>;
 }
@@ -56,6 +61,25 @@ export const GUIDES: readonly GuideDefinition[] = [
     loaders: {
       en: () => import("./content/en/study-and-practice.mdx"),
       de: () => import("./content/de/study-and-practice.mdx"),
+    },
+  },
+  {
+    slug: "srs-and-scheduling",
+    icon: "sliders",
+    i18nKey: "srs_and_scheduling",
+    sections: [
+      { id: "how-srs-works", labelKey: "items.srs_and_scheduling.sections.how_srs_works" },
+      {
+        id: "grading-and-ratings",
+        labelKey: "items.srs_and_scheduling.sections.grading_and_ratings",
+      },
+      { id: "safe-to-customize", labelKey: "items.srs_and_scheduling.sections.safe_to_customize" },
+      { id: "leave-at-defaults", labelKey: "items.srs_and_scheduling.sections.leave_at_defaults" },
+      { id: "deck-overrides", labelKey: "items.srs_and_scheduling.sections.deck_overrides" },
+    ],
+    loaders: {
+      en: () => import("./content/en/srs-and-scheduling.mdx"),
+      de: () => import("./content/de/srs-and-scheduling.mdx"),
     },
   },
   {

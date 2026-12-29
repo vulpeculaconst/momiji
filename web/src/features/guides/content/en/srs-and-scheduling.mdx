@@ -1,0 +1,76 @@
+<GuideSection id="how-srs-works" title="How Momiji SRS & FSRS-6 work" />
+
+When you enroll a deck, Momiji turns each active learning facet (for example a kanji's **meaning**, **reading**, or **writing** card) into its own independent spaced-repetition card powered by **FSRS-6**:
+
+1. **Enroll a deck** from the Decks view. Shared memory means a kanji learned in one deck never resets or duplicates when it appears in another.
+2. **Take a facet-budgeted lesson** (default **10 facets** per batch). Each entry introduces only the facets you are learning, followed immediately by an interleaved **Learn-Check quiz**.
+3. **Graduate into FSRS-6 reviews.** After passing the quiz, each facet tracks its own **Stability** (how long until recall probability drops) and **Difficulty** (how hard that specific facet is for you).
+4. **Sibling spacing.** By default, facets of the same entry are separated inside the queue so they do not spoil each other back-to-back. Enable *Bury sibling facets until rollover* in <GuideLink to="/settings/account">Account settings</GuideLink> if you prefer Anki-style next-day burying.
+
+<GuideCallout tone="note" title="Shared cards across decks">
+  Un-enrolling a deck removes it from your active lesson shelf while keeping already-learned cards in your reviews by default. You can optionally suspend cards that belong exclusively to that deck.
+</GuideCallout>
+
+<GuideSection id="grading-and-ratings" title="Grading discipline & ratings" />
+
+By default, Momiji grades **Typed** and **Writing** cards in binary mode (**Again** / **Good**). This avoids the common *"Hard = soft fail"* calibration trap where learners tap **Hard** after forgetting a card, which inflates FSRS-6 stability and delays reviews too far.
+
+| Rating | Shortcut | Meaning | When to use |
+| :--- | :--- | :--- | :--- |
+| **Again** | <Kbd>1</Kbd> | Forgot / lapsed | You could not recall it without help. Resets the card into short relearning. |
+| **Hard** | <Kbd>2</Kbd> | Recalled with hesitation | You genuinely got it right, but it felt slow or strained. |
+| **Good** | <Kbd>3</Kbd> | Recalled normally | The default grade for clean, unassisted recall. |
+| **Easy** | <Kbd>4</Kbd> | Effortless recall | Instant, automatic recall. Disabled on Writing cards after misses or hints. |
+
+- **Optional tuning:** Press <Kbd>T</Kbd> (or open **Tune**) on any revealed Typed or Writing card to stage a different rating before committing with **Next card** (<Kbd>Enter</Kbd>). Turn on *Always show rating buttons in review* if you prefer the 4-button strip expanded by default.
+- **Mistake Delay:** A brief countdown runs after an initial miss so you can actually read the answer instead of muscle-memory skipping straight past it.
+- **Writing cards stay binary:** Auto-grading never picks **Easy** or **Hard** for you. Simple 1–3 stroke kanji would otherwise explode to huge intervals on fast draws, and minor stylus slips should not trigger false penalties. Unassisted completion maps to **Good** (with a quiet miss-count badge when strokes were rejected); using hints or *I don't know* maps to **Again**.
+
+<GuideSection id="safe-to-customize" title="Settings safe to customize" />
+
+Adjust these in <GuideLink to="/settings/account">Account settings</GuideLink> to fit your schedule and energy level:
+
+| Setting | Default | Good to adjust for |
+| :--- | :--- | :--- |
+| **Default lesson batch size** (`4–30`) | `10` facets | Your main daily workload knob. Lower it during busy weeks before changing retention. |
+| **Target retention (%)** (`70–97%`) | `90%` | Controlling review volume vs. recall accuracy (see table below). |
+| **Daily rollover hour & Timezone** | `4` · `UTC` | Matching the local hour when you sleep so late-night reviews stay on today's ledger. |
+| **Prerequisite stability threshold** | `0` days | `0` uses learned-first order. Set `> 0` (e.g. `3`) to gate dependent kanji/vocab behind prerequisite stability. |
+| **Bury sibling facets until rollover** | Off | Deferring other due facets of the same entry until tomorrow. |
+| **Always show rating buttons / 4-button Flip** | Off | Exposing `Again / Hard / Good / Easy` directly instead of the default 2-button flow. |
+
+### How target retention affects daily workload
+
+Daily review volume rises **nonlinearly** as target retention approaches `100%`:
+
+| Target retention | Feel & workload | Best for |
+| :--- | :--- | :--- |
+| **80%** | Very light review queue | Broad passive exposure or maintaining a huge backlog |
+| **85%** | Noticeably lighter than default | Steady long-term kanji study with limited daily time |
+| **90%** *(Default)* | Balanced recall & workload | Most learners preparing for reading and JLPT goals |
+| **95%+** | Roughly **2–3× more reviews** | Short-term exam crunch on a small, focused deck |
+
+<GuideCallout tone="tip" title="Tune batch size first">
+  If reviews start piling up, pausing new lessons (or lowering batch size and per-deck daily new caps) relieves load smoothly without sacrificing recall quality on cards you already know.
+</GuideCallout>
+
+<GuideSection id="leave-at-defaults" title="Settings best left at defaults" />
+
+These scheduler parameters protect FSRS-6's math and are normally best left untouched:
+
+- **First learning step (`15` min, capped at `30`):** FSRS-6 is designed for short intraday confirmation steps only (`0` skips straight to FSRS-6). Never mimic legacy multi-day Anki learning steps—they override FSRS-6's memory curve.
+- **Slight interval fuzzing (ON):** Adds small random jitter to scheduled intervals so cards learned in the same lesson do not all return on the exact same future day in giant spikes.
+- **Maximum interval (`36500` days / 100 years):** Lowering this cap artificially forces mature cards you know effortlessly back into your queue, creating permanent review overhead for little recall gain.
+
+<GuideCallout tone="warning" title="Changing retention mid-journey">
+  Lowering or raising target retention applies cleanly to future reviews—already-scheduled cards adjust naturally the next time you grade them. Give any change a week or two before tweaking again.
+</GuideCallout>
+
+<GuideSection id="deck-overrides" title="Per-deck overrides & Writing" />
+
+Open **Configure** on any enrolled deck on the Study home page to customize that deck without changing your global defaults:
+
+- **Status (`Active` / `Paused`):** Temporarily pause new lessons from a deck while keeping reviews running.
+- **Priority:** Higher-priority decks fill your recommended lesson batches first.
+- **Daily new cap:** Cap how many new facets a single deck can introduce per day.
+- **Card types (including Writing):** Toggle **Writing** (or any other facet) ON/OFF per deck—for instance, keep Writing ON for a tablet kanji deck and OFF for a reading-heavy vocab deck.

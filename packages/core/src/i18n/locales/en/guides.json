@@ -5,7 +5,7 @@
   },
   "hub": {
     "heading": "Guides",
-    "lead": "Practical handbooks for authoring decks, studying with all six card types, and searching the canonical lexicon.",
+    "lead": "Practical handbooks for authoring decks, studying with all six card types, tuning spaced repetition (FSRS-6), and searching the canonical lexicon.",
     "read_guide": "Open guide",
     "sections_label": "Inside this guide"
   },
@@ -61,6 +61,20 @@
         "grading_and_strictness": "Grading & strictness presets",
         "escape_hatches": "Guards & escape hatches",
         "personal_aids": "Additive personal recall aids"
+      }
+    },
+    "srs_and_scheduling": {
+      "category": "Scheduling",
+      "title": "SRS & FSRS-6 Scheduling Guide",
+      "short_title": "SRS & FSRS-6",
+      "summary": "Learn how deck lessons graduate into FSRS-6 reviews, which settings are worth tuning, and which defaults should stay untouched.",
+      "reading_time": "5 min read",
+      "sections": {
+        "how_srs_works": "How Momiji SRS & FSRS-6 work",
+        "grading_and_ratings": "Grading discipline & ratings",
+        "safe_to_customize": "Settings safe to customize",
+        "leave_at_defaults": "Settings best left at defaults",
+        "deck_overrides": "Per-deck overrides & Writing"
       }
     },
     "lexicon_search": {

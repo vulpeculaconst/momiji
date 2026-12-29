@@ -1,5 +1,6 @@
 import "./srs.css";
 import type { SRSLessonCandidateEntryDTO } from "@momiji/core/api";
+import { formatLocaleNumber } from "@momiji/core/srs";
 import { useTranslation } from "react-i18next";
 import { Button, EntityStamp, ModalDialog } from "../../ui";
 
@@ -15,7 +16,8 @@ export interface LockedPrereqDialogProps {
  * (CSP-safe SVG `<rect>`) and an explicit bypass confirmation button.
  */
 export function LockedPrereqDialog({ entry, onClose, onBypass }: LockedPrereqDialogProps) {
-  const { t } = useTranslation("srs");
+  const { t, i18n } = useTranslation("srs");
+  const locale = i18n.resolvedLanguage || "en";
 
   return (
     <ModalDialog
@@ -71,8 +73,14 @@ export function LockedPrereqDialog({ entry, onClose, onBypass }: LockedPrereqDia
                   <span className="srs-prereq-label">
                     {prereq.reason === "below_stability"
                       ? t("picker.prereq_stability", {
-                          current: current.toFixed(1),
-                          required: required.toFixed(1),
+                          current: formatLocaleNumber(current, locale, {
+                            minimumFractionDigits: 1,
+                            maximumFractionDigits: 1,
+                          }),
+                          required: formatLocaleNumber(required, locale, {
+                            minimumFractionDigits: 1,
+                            maximumFractionDigits: 1,
+                          }),
                         })
                       : t("picker.prereq_unlearned")}
                   </span>

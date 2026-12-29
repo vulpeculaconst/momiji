@@ -13,6 +13,12 @@ export {
   resolveInitialIntroTab,
   resolveReviewBackTab,
 } from "./introTabs.js";
+export {
+  formatLocaleNumber,
+  parseLocaleDecimal,
+  retentionPercentToRatio,
+  retentionRatioToPercent,
+} from "./localeNumber.js";
 export { srsKeys } from "./queryKeys.js";
 export {
   applyUserOverlayToSRSIntroEntry,

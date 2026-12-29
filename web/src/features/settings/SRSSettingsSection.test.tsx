@@ -1,11 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import type { SRSSettingsDTO } from "@momiji/core/api";
-import { createI18nInstance } from "@momiji/core/i18n";
+import { createI18nInstance, type LocaleCode } from "@momiji/core/i18n";
 import { ApiClientProvider } from "@momiji/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { I18nextProvider, initReactI18next } from "react-i18next";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
@@ -36,8 +37,8 @@ const settingsFixture: SRSSettingsDTO = {
   isDefault: true,
 };
 
-async function renderSettingsSection() {
-  const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+async function renderSettingsSection(locale: LocaleCode = "en") {
+  const i18n = await createI18nInstance({ lng: locale, plugins: [initReactI18next] });
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -46,9 +47,11 @@ async function renderSettingsSection() {
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
         <ApiClientProvider client={apiClient}>
-          <ToastProvider>
-            <SRSSettingsSection />
-          </ToastProvider>
+          <MemoryRouter>
+            <ToastProvider>
+              <SRSSettingsSection />
+            </ToastProvider>
+          </MemoryRouter>
         </ApiClientProvider>
       </QueryClientProvider>
     </I18nextProvider>,
@@ -60,7 +63,7 @@ describe("SRSSettingsSection", () => {
     cleanup();
   });
 
-  it("loads FSRS settings, saves edited values via PATCH, and passes axe", async () => {
+  it("loads FSRS settings with percentage retention, links to the SRS guide, saves edited values via PATCH, and passes axe", async () => {
     let patchedBody: Record<string, unknown> | null = null;
     server.use(
       http.get("*/api/v1/me/settings/srs", () => HttpResponse.json(settingsFixture)),
@@ -79,12 +82,23 @@ describe("SRSSettingsSection", () => {
     expect(
       await screen.findByRole("heading", { name: "Spaced repetition (FSRS-6)" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "How FSRS-6 & SRS settings work" })).toHaveAttribute(
+      "href",
+      "/guides/srs-and-scheduling",
+    );
+    const retentionInput = screen.getByLabelText("Target retention (%)");
+    expect(retentionInput).toHaveValue(90);
+
     const saveBtn = screen.getByRole("button", { name: "Save SRS settings" });
     expect(saveBtn).toBeDisabled();
     expect(await axe(container)).toHaveNoViolations();
 
     fireEvent.change(screen.getByLabelText("Default lesson batch size"), {
       target: { value: "14" },
+    });
+    fireEvent.change(retentionInput, { target: { value: "85" } });
+    fireEvent.change(screen.getByLabelText("Prerequisite stability threshold (days)"), {
+      target: { value: "2,5" },
     });
     fireEvent.click(screen.getByLabelText("Always show rating buttons in review"));
     expect(saveBtn).toBeEnabled();
@@ -93,8 +107,38 @@ describe("SRSSettingsSection", () => {
     await waitFor(() => {
       expect(patchedBody).toMatchObject({
         defaultLessonFacetBudget: 14,
+        desiredRetention: 0.85,
+        prereqThresholdDays: 2.5,
         showGradeTuning: true,
       });
     });
+  });
+
+  it("formats prerequisite threshold with a comma in German and rejects invalid decimal input", async () => {
+    let patchCalled = false;
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () =>
+        HttpResponse.json({ ...settingsFixture, prereqThresholdDays: 2.5 }),
+      ),
+      http.patch("*/api/v1/me/settings/srs", () => {
+        patchCalled = true;
+        return HttpResponse.json(settingsFixture);
+      }),
+    );
+
+    await renderSettingsSection("de");
+
+    const prereqInput = await screen.findByLabelText(
+      "Stabilitätsschwelle für Voraussetzungen (Tage)",
+    );
+    expect(prereqInput).toHaveValue("2,5");
+
+    fireEvent.change(prereqInput, { target: { value: "abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "SRS-Einstellungen speichern" }));
+
+    expect(
+      await screen.findByText("Gib eine gültige Zahl zwischen 0 und 3650 ein."),
+    ).toBeInTheDocument();
+    expect(patchCalled).toBe(false);
   });
 });

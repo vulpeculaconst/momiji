@@ -1,6 +1,6 @@
 import "./srs.css";
 import type { SRSIntervalPreviewSetDTO, StudyCardType, StudyModality } from "@momiji/core/api";
-import { formatCompactInterval } from "@momiji/core/srs";
+import { formatCompactInterval, formatLocaleNumber } from "@momiji/core/srs";
 import { useTranslation } from "react-i18next";
 import { Icon, Popover } from "../../ui";
 import type { SRSRating } from "./reviewCardAdapter";
@@ -61,10 +61,11 @@ export function SRSReviewVerdictBar({
   onCommit,
   onCommitFlipRating,
 }: SRSReviewVerdictBarProps) {
-  const { t } = useTranslation("srs");
+  const { t, i18n } = useTranslation("srs");
+  const locale = i18n.resolvedLanguage || "en";
 
   const getIntervalLabel = (rating: SRSRating): string =>
-    formatCompactInterval(intervalPreviews[rating].intervalSeconds);
+    formatCompactInterval(intervalPreviews[rating].intervalSeconds, locale);
 
   const renderInlineStrip = (cols: 2 | 4) => {
     const items: Array<{ key: SRSRating; label: string }> =
@@ -147,7 +148,12 @@ export function SRSReviewVerdictBar({
 
           {isDelayActive && (
             <span className="srs-delay-pill">
-              {t("review.reviewing_delay", { seconds: (delayRemainingMs / 1000).toFixed(1) })}
+              {t("review.reviewing_delay", {
+                seconds: formatLocaleNumber(delayRemainingMs / 1000, locale, {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                }),
+              })}
             </span>
           )}
 
