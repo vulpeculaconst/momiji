@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   countRichDocRunes,
+  hasDisallowedRichTextControlChar,
   isEmptyRichDoc,
   isSafeRichTextUrl,
   normalizeRichDoc,
@@ -84,25 +85,6 @@ function countNodes(nodes: readonly RichDocNode[] | undefined): number {
   return total;
 }
 
-function hasDisallowedControlOrBidi(text: string): boolean {
-  for (const ch of text) {
-    const cp = ch.codePointAt(0);
-    if (cp === undefined) {
-      continue;
-    }
-    if (
-      cp <= 0x1f ||
-      (cp >= 0x7f && cp <= 0x9f) ||
-      cp === 0x061c ||
-      (cp >= 0x202a && cp <= 0x202e) ||
-      (cp >= 0x2066 && cp <= 0x2069)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 const ALL_FIXTURES = readdirSync(TESTDATA_DIR)
   .filter((name) => name.endsWith(".json"))
   .sort();
@@ -165,10 +147,13 @@ describe("richtext cross-language golden parity", () => {
           break;
         }
         case "richtext.unsupported_mark": {
-          // Client normalizer strips unknown marks and marks inside codeBlock; Go strictly rejects them.
+          // Client normalizer strips unknown marks, marks inside codeBlock, and disallowed marks on ruby; Go strictly rejects them.
           const normalized = normalizeRichDoc(doc);
-          const textNode = normalized?.content[0]?.content?.[0];
-          expect(textNode?.marks).toBeUndefined();
+          const inlineNode = normalized?.content[0]?.content?.[0];
+          if (doc.content[0]?.content?.[0]?.type === "ruby") {
+            expect(inlineNode?.type).toBe("ruby");
+          }
+          expect(inlineNode?.marks).toBeUndefined();
           break;
         }
         case "richtext.invalid_attrs": {
@@ -199,10 +184,11 @@ describe("richtext cross-language golden parity", () => {
           break;
         }
         case "richtext.control_char_disallowed": {
-          // Server-only strict rejection in Go's pkg/richtext validator;
-          // confirm the fixture input actually contains a disallowed control/bidi code point.
           const plain = richDocToPlainText(doc);
-          expect(hasDisallowedControlOrBidi(plain)).toBe(true);
+          expect(hasDisallowedRichTextControlChar(plain)).toBe(true);
+          if (doc.content[0]?.type === "callout" || doc.content[0]?.content?.[0]?.type === "ruby") {
+            expect(normalizeRichDoc(doc)).toBeNull();
+          }
           break;
         }
         default:

@@ -216,6 +216,14 @@
     color: var(--color-danger);
   }
 
+  .rte-menu-group {
+    display: grid;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-inline-size: 0;
+  }
+
   .rte-overflow-menu,
   .momiji-popover-panel[popover].rte-overflow-menu {
     min-inline-size: 14rem;
@@ -356,6 +364,14 @@
       --color-highlight-ring: light-dark(var(--sumi-800), var(--color-border-strong));
     }
 
+    & .rich-text-callout-head {
+      white-space: normal;
+    }
+
+    & .rich-text-callout-body {
+      white-space: pre-wrap;
+    }
+
     & .rich-text-ruby.ProseMirror-selectednode {
       outline: 2.5px solid var(--color-focus);
       outline-offset: 2px;
@@ -491,6 +507,10 @@
         background-color: Highlight;
         border-color: Highlight;
         color: HighlightText;
+
+        & .rte-callout-icon {
+          color: HighlightText;
+        }
       }
 
       &[aria-disabled="true"] {

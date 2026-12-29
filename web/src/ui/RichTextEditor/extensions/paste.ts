@@ -54,20 +54,37 @@ export function parseBoundedPositiveInt(
   return value;
 }
 
+const MAX_PASTE_HTML_LEN = 256 * 1024;
+const MAX_PASTE_DEPTH = 32;
+const MAX_PASTE_NODES = 5000;
+
 /**
  * Strips untrusted markup and attributes from pasted HTML before ProseMirror parses it.
- * Removes `style`, `class`, `id`, `data-*`, `on*`, active/embedded elements, and unsafe URLs.
+ * Removes `style`, `class`, `id`, `data-*`, `on*`, active/embedded elements, and unsafe URLs,
+ * and enforces bounded HTML size, nesting depth, and node counts.
  */
 export function transformPastedHTML(html: string): string {
-  if (!html) {
+  if (!html || html.length > MAX_PASTE_HTML_LEN) {
     return "";
   }
   const doc = new DOMParser().parseFromString(html, "text/html");
   const { body } = doc;
+  let seenNodes = 0;
 
-  const sanitizeNode = (node: globalThis.Node) => {
+  const sanitizeNode = (node: globalThis.Node, depth: number) => {
+    if (depth > MAX_PASTE_DEPTH) {
+      while (node.firstChild) {
+        node.firstChild.remove();
+      }
+      return;
+    }
     const children = Array.from(node.childNodes);
     for (const child of children) {
+      seenNodes += 1;
+      if (seenNodes > MAX_PASTE_NODES) {
+        child.remove();
+        continue;
+      }
       if (child.nodeType === 1) {
         const el = child as HTMLElement;
         const tag = el.tagName.toLowerCase();
@@ -77,7 +94,7 @@ export function transformPastedHTML(html: string): string {
           continue;
         }
 
-        sanitizeNode(el);
+        sanitizeNode(el, depth + 1);
 
         const keptAttrs = new Map<string, string>();
         if (tag === "a") {
@@ -164,6 +181,6 @@ export function transformPastedHTML(html: string): string {
     }
   };
 
-  sanitizeNode(body);
+  sanitizeNode(body, 0);
   return body.innerHTML;
 }

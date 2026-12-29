@@ -2,12 +2,18 @@ import "@testing-library/jest-dom/vitest";
 import { createI18nInstance } from "@momiji/core/i18n";
 import { RICHTEXT_VERSION, type RichDoc } from "@momiji/core/richtext";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Editor } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
 import type { ReactNode } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { FormField } from "../FormField/FormField";
-import { isImeComposingProseMirror, transformPastedHTML } from "./extensions";
+import {
+  createRichTextExtensions,
+  isImeComposingProseMirror,
+  transformPastedHTML,
+} from "./extensions";
 import { RichTextEditor } from "./RichTextEditor";
 
 async function renderWithI18n(ui: ReactNode) {
@@ -906,6 +912,120 @@ describe("RichTextEditor component", () => {
     expect(container.querySelector("[style]")).toBeNull();
   });
 
+  it("preserves inline marks when wrapping selected text in ruby and removing it", async () => {
+    const onChange = vi.fn();
+    const markedDoc: RichDoc = {
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "学生",
+              marks: [{ type: "bold" }, { type: "termHighlight", attrs: { kind: "vocab" } }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = await renderWithI18n(
+      <RichTextEditor
+        value={markedDoc}
+        onChange={onChange}
+        variant="full"
+        maxRunes={2000}
+        ariaLabel="Marked ruby editor"
+      />,
+    );
+
+    const textbox = await screen.findByRole("textbox", { name: "Marked ruby editor" });
+    const selectParagraphContents = () => {
+      textbox.focus();
+      const paragraph = textbox.querySelector("p");
+      expect(paragraph).toBeInTheDocument();
+      const range = document.createRange();
+      range.selectNodeContents(paragraph as HTMLElement);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      fireEvent(document, new Event("selectionchange"));
+    };
+    selectParagraphContents();
+
+    // Open Furigana bar with selected marked text, enter reading, apply.
+    fireEvent.click(screen.getByRole("button", { name: "Furigana" }));
+    expect(screen.getByLabelText("Base text")).toHaveValue("学生");
+    fireEvent.change(screen.getByLabelText("Reading"), { target: { value: "がくせい" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(textbox.querySelector("ruby.rich-text-ruby")).toBeInTheDocument();
+    });
+    expect(onChange).toHaveBeenLastCalledWith({
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "ruby",
+              attrs: { base: "学生", rt: "がくせい" },
+              marks: [{ type: "bold" }, { type: "termHighlight", attrs: { kind: "vocab" } }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(container.querySelector("[style]")).toBeNull();
+
+    // Verify removeRuby preserves marks on the restored text node when selected via NodeSelection.
+    const headless = new Editor({
+      extensions: createRichTextExtensions(),
+      content: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "ruby",
+                attrs: { base: "学生", rt: "がくせい" },
+                marks: [{ type: "bold" }, { type: "termHighlight", attrs: { kind: "vocab" } }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    try {
+      headless.view.dispatch(
+        headless.state.tr.setSelection(NodeSelection.create(headless.state.doc, 1)),
+      );
+      expect(headless.commands.removeRuby()).toBe(true);
+      expect(headless.getJSON()).toEqual({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "学生",
+                marks: [{ type: "bold" }, { type: "termHighlight", attrs: { kind: "vocab" } }],
+              },
+            ],
+          },
+        ],
+      });
+    } finally {
+      headless.destroy();
+    }
+  });
+
   it("wraps, switches tone, edits/clears title, and removes callout blocks via toolbar menu and passes axe", async () => {
     const onChange = vi.fn();
     const { container } = await renderWithI18n(
@@ -929,6 +1049,8 @@ describe("RichTextEditor component", () => {
         textbox.querySelector('aside.rich-text-callout[data-tone="note"]'),
       ).toBeInTheDocument();
     });
+    // Verify ZERO inline style attributes WHILE the callout NodeView is mounted!
+    expect(container.querySelector("[style]")).toBeNull();
     expect(getCalloutTrigger()).toHaveAttribute("aria-pressed", "true");
     expect(await axe(container)).toHaveNoViolations();
 
@@ -951,25 +1073,127 @@ describe("RichTextEditor component", () => {
       expect(textbox.querySelector(".rich-text-callout-title")?.textContent).toBe("Study tip");
     });
 
+    // Switching tone preserves existing title.
+    fireEvent.click(getCalloutTrigger());
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Warning" }));
+    await waitFor(() => {
+      expect(
+        textbox.querySelector('aside.rich-text-callout[data-tone="warning"]'),
+      ).toBeInTheDocument();
+    });
+    expect(textbox.querySelector(".rich-text-callout-title")?.textContent).toBe("Study tip");
+
     expect(onChange).toHaveBeenLastCalledWith({
       version: RICHTEXT_VERSION,
       type: "doc",
       content: [
         {
           type: "callout",
-          attrs: { tone: "tip", title: "Study tip" },
+          attrs: { tone: "warning", title: "Study tip" },
           content: [{ type: "paragraph", content: [{ type: "text", text: "Hello kanji" }] }],
         },
       ],
     });
 
-    // Remove callout.
+    // Clear title omits title cleanly.
     fireEvent.click(getCalloutTrigger());
-    fireEvent.click(screen.getByRole("menuitem", { name: "Remove callout" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit title…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear title" }));
+    await waitFor(() => {
+      expect(textbox.querySelector(".rich-text-callout-title")?.textContent).toBe("Warning");
+    });
+
+    // Toggle off active tone removes callout.
+    fireEvent.click(getCalloutTrigger());
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Warning" }));
     await waitFor(() => {
       expect(textbox.querySelector("aside.rich-text-callout")).toBeNull();
     });
     expect(container.querySelector("[style]")).toBeNull();
+  });
+
+  it("unwraps multi-block callout containing ruby, bulletList, and codeBlock without breaking lists", async () => {
+    const onChange = vi.fn();
+    const multiBlockDoc: RichDoc = {
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "callout",
+          attrs: { tone: "note", title: "Combo" },
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "ruby", attrs: { base: "海", rt: "うみ" } }],
+            },
+            {
+              type: "bulletList",
+              content: [
+                {
+                  type: "listItem",
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "Item 1" }] }],
+                },
+              ],
+            },
+            {
+              type: "codeBlock",
+              content: [{ type: "text", text: "x = 1" }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = await renderWithI18n(
+      <RichTextEditor
+        value={multiBlockDoc}
+        onChange={onChange}
+        variant="full"
+        maxRunes={2000}
+        ariaLabel="Multi-block callout"
+      />,
+    );
+
+    const textbox = await screen.findByRole("textbox", { name: "Multi-block callout" });
+    expect(textbox.querySelector("aside.rich-text-callout")).toBeInTheDocument();
+    expect(container.querySelector("[style]")).toBeNull();
+
+    // Remove callout unwraps ALL 3 inner blocks intact (list preserved, no split callout).
+    fireEvent.click(screen.getByRole("button", { name: /^Callout/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove callout" }));
+    await waitFor(() => {
+      expect(textbox.querySelector("aside.rich-text-callout")).toBeNull();
+    });
+    expect(textbox.querySelector("ruby rt")?.textContent).toBe("うみ");
+    expect(textbox.querySelector("ul li")?.textContent).toBe("Item 1");
+    expect(textbox.querySelector("pre code")?.textContent).toBe("x = 1");
+  });
+
+  it("caps oversized pasted HTML and nested depth in transformPastedHTML", () => {
+    const huge = `<p>${"a".repeat(260 * 1024)}</p>`;
+    expect(transformPastedHTML(huge)).toBe("");
+
+    const deep = `${"<div>".repeat(45)}<span>deep</span>${"</div>".repeat(45)}`;
+    const cleaned = transformPastedHTML(deep);
+    expect(cleaned).not.toContain("deep");
+  });
+
+  it("exposes grouped Callout items inside the compact overflow menu", async () => {
+    await renderWithI18n(
+      <RichTextEditor
+        value={sampleDoc}
+        onChange={vi.fn()}
+        variant="compact"
+        maxRunes={2000}
+        ariaLabel="Compact callout editor"
+      />,
+    );
+
+    await screen.findByRole("textbox", { name: "Compact callout editor" });
+    fireEvent.click(screen.getByRole("button", { name: "More formatting" }));
+    expect(screen.getByRole("group", { name: "Heading" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Callout" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "Tip" })).toBeInTheDocument();
   });
 
   it("preserves safe callout attrs in transformPastedHTML while stripping invalid tones and styles", () => {

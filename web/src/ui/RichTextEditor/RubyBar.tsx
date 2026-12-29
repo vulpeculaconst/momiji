@@ -34,6 +34,7 @@ export function RubyBar({
   const { t } = useTranslation("common");
   const baseInputRef = useRef<HTMLInputElement | null>(null);
   const rtInputRef = useRef<HTMLInputElement | null>(null);
+  const didFocusRef = useRef(false);
   const baseId = useId();
   const rtId = useId();
   const errorId = `${baseId}-error`;
@@ -41,15 +42,18 @@ export function RubyBar({
   const [rt, setRt] = useState(initialRt);
   const [touched, setTouched] = useState(false);
 
+  // Focus on initial open only; focus reading directly when base was pre-filled from selection.
   useEffect(() => {
     setBase(initialBase);
     setRt(initialRt);
     setTouched(false);
-    // Focus reading directly when base was pre-filled from selected text.
-    if (initialBase && !initialRt) {
-      rtInputRef.current?.focus();
-    } else {
-      baseInputRef.current?.focus();
+    if (!didFocusRef.current) {
+      didFocusRef.current = true;
+      if (initialBase && !initialRt) {
+        rtInputRef.current?.focus();
+      } else {
+        baseInputRef.current?.focus();
+      }
     }
   }, [initialBase, initialRt]);
 
@@ -78,16 +82,20 @@ export function RubyBar({
     if (!normalizedBase || !normalizedRt) {
       return;
     }
-    editor.chain().focus().setRuby({ base: normalizedBase, rt: normalizedRt }).run();
-    onClose();
+    const ok = editor.chain().focus().setRuby({ base: normalizedBase, rt: normalizedRt }).run();
+    if (ok) {
+      onClose();
+    }
   }, [disabled, editor, normalizedBase, normalizedRt, onClose]);
 
   const removeRuby = useCallback(() => {
     if (!editor || disabled) {
       return;
     }
-    editor.chain().focus().removeRuby().run();
-    onClose();
+    const ok = editor.chain().focus().removeRuby().run();
+    if (ok) {
+      onClose();
+    }
   }, [disabled, editor, onClose]);
 
   const handleKeyDown = useCallback(

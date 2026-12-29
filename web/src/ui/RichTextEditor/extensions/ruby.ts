@@ -1,6 +1,7 @@
-import { RICHTEXT_LIMITS } from "@momiji/core/richtext";
+import { normalizeSingleLineRichTextAttr, RICHTEXT_LIMITS } from "@momiji/core/richtext";
 import { Node } from "@tiptap/core";
-import { NodeSelection } from "@tiptap/pm/state";
+import type { Mark, NodeType } from "@tiptap/pm/model";
+import { type EditorState, NodeSelection } from "@tiptap/pm/state";
 
 export interface RubyAttrs {
   base: string;
@@ -16,41 +17,9 @@ declare module "@tiptap/core" {
   }
 }
 
-function isDisallowedControlOrBidi(text: string): boolean {
-  for (const ch of text) {
-    const cp = ch.codePointAt(0);
-    if (cp === undefined) {
-      return true;
-    }
-    if (
-      cp <= 0x1f ||
-      (cp >= 0x7f && cp <= 0x9f) ||
-      cp === 0x061c ||
-      (cp >= 0x202a && cp <= 0x202e) ||
-      (cp >= 0x2066 && cp <= 0x2069)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export function normalizeRubyText(raw: unknown, maxRunes: number): string | null {
-  if (typeof raw !== "string" || isDisallowedControlOrBidi(raw)) {
-    return null;
-  }
-  const normalized = raw.normalize("NFC").trim();
-  if (normalized.length === 0) {
-    return null;
-  }
-  let count = 0;
-  for (const _ of normalized) {
-    count += 1;
-    if (count > maxRunes) {
-      return null;
-    }
-  }
-  return normalized;
+  const normalized = normalizeSingleLineRichTextAttr(raw, maxRunes, false);
+  return normalized || null;
 }
 
 function extractRubyFromElement(el: HTMLElement): RubyAttrs | null {
@@ -72,7 +41,7 @@ function extractRubyFromElement(el: HTMLElement): RubyAttrs | null {
       const tag = childEl.tagName.toLowerCase();
       if (tag === "rt") {
         rawRT += childEl.textContent ?? "";
-      } else if (tag !== "rp") {
+      } else if (tag !== "rp" && tag !== "script" && tag !== "style") {
         rawBase += childEl.textContent ?? "";
       }
     }
@@ -81,6 +50,25 @@ function extractRubyFromElement(el: HTMLElement): RubyAttrs | null {
   const base = normalizeRubyText(rawBase, RICHTEXT_LIMITS.maxRubyBaseRunes);
   const rt = normalizeRubyText(rawRT, RICHTEXT_LIMITS.maxRubyTextRunes);
   return base && rt ? { base, rt } : null;
+}
+
+function collectSelectionMarks(state: EditorState, rubyType: NodeType): readonly Mark[] {
+  const { selection } = state;
+  if (selection instanceof NodeSelection && selection.node.type === rubyType) {
+    return selection.node.marks;
+  }
+  if (selection.empty) {
+    return selection.$from.marks();
+  }
+  let common: readonly Mark[] | null = null;
+  state.doc.nodesBetween(selection.from, selection.to, (node) => {
+    if (!node.isInline) {
+      return true;
+    }
+    common = common === null ? node.marks : common.filter((mark) => mark.isInSet(node.marks));
+    return false;
+  });
+  return common ?? selection.$from.marks();
 }
 
 export const MomijiRuby = Node.create({
@@ -95,13 +83,13 @@ export const MomijiRuby = Node.create({
     return {
       base: {
         default: null,
-        parseHTML: (element: HTMLElement) => extractRubyFromElement(element)?.base ?? null,
+        parseHTML: () => null,
         renderHTML: (attributes) =>
           typeof attributes.base === "string" ? { "data-ruby-base": attributes.base } : {},
       },
       rt: {
         default: null,
-        parseHTML: (element: HTMLElement) => extractRubyFromElement(element)?.rt ?? null,
+        parseHTML: () => null,
         renderHTML: (attributes) =>
           typeof attributes.rt === "string" ? { "data-ruby-rt": attributes.rt } : {},
       },
@@ -157,12 +145,10 @@ export const MomijiRuby = Node.create({
             return false;
           }
 
-          const { selection, tr } = state;
-          const allowedMarks = (
-            selection instanceof NodeSelection && selection.node.type === rubyType
-              ? selection.node.marks
-              : selection.$from.marks()
-          ).filter((mark) => mark.type.name !== "code");
+          const { tr } = state;
+          const allowedMarks = collectSelectionMarks(state, rubyType).filter(
+            (mark) => mark.type.name !== "code",
+          );
 
           const node = rubyType.create({ base, rt }, null, allowedMarks);
           if (!node) {

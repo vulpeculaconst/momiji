@@ -61,7 +61,11 @@ export const MomijiTable = Table.extend({
   },
 });
 
+const CELL_BLOCK_CONTENT =
+  "(paragraph | heading | bulletList | orderedList | blockquote | codeBlock | horizontalRule)+";
+
 export const MomijiTableHeader = TableHeader.extend({
+  content: CELL_BLOCK_CONTENT,
   addAttributes() {
     return {
       colspan: { default: 1 },
@@ -71,6 +75,7 @@ export const MomijiTableHeader = TableHeader.extend({
 });
 
 export const MomijiTableCell = TableCell.extend({
+  content: CELL_BLOCK_CONTENT,
   addAttributes() {
     return {
       colspan: { default: 1 },

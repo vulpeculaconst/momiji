@@ -29,10 +29,14 @@ export function LinkBar({ editor, disabled, initialHref, hasActiveLink, onClose 
   const [url, setUrl] = useState(initialHref);
   const [touched, setTouched] = useState(false);
 
+  // Focus input on initial open only; don't steal focus on cursor moves.
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
   useEffect(() => {
     setUrl(initialHref);
     setTouched(false);
-    inputRef.current?.focus();
   }, [initialHref]);
 
   const trimmedUrl = url.trim().normalize("NFC");

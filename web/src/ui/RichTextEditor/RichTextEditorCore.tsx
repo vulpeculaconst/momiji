@@ -109,7 +109,18 @@ export function RichTextEditorCore({
   onCancelRef.current = onCancelShortcut;
   activeBarRef.current = activeBar;
 
-  const extensions = useMemo(() => createRichTextExtensions({ placeholder }), [placeholder]);
+  const calloutLabels = useMemo(
+    () => ({
+      note: t("richtext_editor.callout_note", "Note"),
+      tip: t("richtext_editor.callout_tip", "Tip"),
+      warning: t("richtext_editor.callout_warning", "Warning"),
+    }),
+    [t],
+  );
+  const extensions = useMemo(
+    () => createRichTextExtensions({ placeholder, calloutLabels }),
+    [calloutLabels, placeholder],
+  );
 
   const editor = useEditor({
     extensions,
@@ -307,31 +318,41 @@ export function RichTextEditorCore({
     setActiveBar((prev) => (prev === "link" ? null : "link"));
   }, [disabled, editor]);
 
+  // Close any open contextual bar if the editor becomes disabled.
+  useEffect(() => {
+    if (disabled && activeBarRef.current !== null) {
+      setActiveBar(null);
+    }
+  }, [disabled]);
+
   const toggleRubyBar = useCallback(() => {
     if (!editor || disabled || editor.isActive("codeBlock")) {
       return;
     }
-    setActiveBar((prev) => {
-      if (prev === "ruby") {
-        return null;
-      }
-      const { selection, doc } = editor.state;
-      if (selection instanceof NodeSelection && selection.node.type.name === "ruby") {
-        setRubyDraft({
-          base: typeof selection.node.attrs.base === "string" ? selection.node.attrs.base : "",
-          rt: typeof selection.node.attrs.rt === "string" ? selection.node.attrs.rt : "",
-          isEditingExisting: true,
-        });
-      } else {
-        const selected = selection.empty ? "" : doc.textBetween(selection.from, selection.to, "");
-        setRubyDraft({
-          base: selected,
-          rt: "",
-          isEditingExisting: false,
-        });
-      }
-      return "ruby";
-    });
+    if (activeBarRef.current === "ruby") {
+      setActiveBar(null);
+      return;
+    }
+    const { selection, doc } = editor.state;
+    if (selection instanceof NodeSelection && selection.node.type.name === "ruby") {
+      setRubyDraft({
+        base: typeof selection.node.attrs.base === "string" ? selection.node.attrs.base : "",
+        rt: typeof selection.node.attrs.rt === "string" ? selection.node.attrs.rt : "",
+        isEditingExisting: true,
+      });
+    } else {
+      const selected = selection.empty
+        ? ""
+        : doc.textBetween(selection.from, selection.to, "", (leaf) =>
+            leaf.type.name === "ruby" && typeof leaf.attrs.base === "string" ? leaf.attrs.base : "",
+          );
+      setRubyDraft({
+        base: selected,
+        rt: "",
+        isEditingExisting: false,
+      });
+    }
+    setActiveBar("ruby");
   }, [disabled, editor]);
 
   const openCalloutTitleBar = useCallback(() => {
@@ -460,6 +481,7 @@ export function RichTextEditorCore({
                 editor?.commands.clearContent(false);
                 lastEmittedRef.current = null;
                 runeCacheRef.current = { doc: editor?.state.doc ?? null, runeCount: 0 };
+                setActiveBar(null);
                 onClear();
                 editor?.commands.focus();
               }

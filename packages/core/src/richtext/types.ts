@@ -117,6 +117,7 @@ export interface RichDocNodeSpec {
   readonly disallowedMarks?: readonly RichDocMarkType[];
   readonly allowedChildren?: readonly RichDocNodeType[];
   readonly minChildren?: number;
+  readonly requiresValidAttrs?: boolean;
   readonly allowedAttrs?: readonly string[];
 }
 
@@ -172,6 +173,7 @@ export const RICHTEXT_NODE_SPECS: Readonly<Record<RichDocNodeType, RichDocNodeSp
     allowedChildren: INLINE_CHILDREN,
     minChildren: 0,
     allowMarksOnText: true,
+    requiresValidAttrs: true,
     allowedAttrs: ["level"],
   },
   bulletList: {
@@ -274,6 +276,7 @@ export const RICHTEXT_NODE_SPECS: Readonly<Record<RichDocNodeType, RichDocNodeSp
     contentKind: "block",
     allowedChildren: CALLOUT_BLOCK_CHILDREN,
     minChildren: 1,
+    requiresValidAttrs: true,
     allowedAttrs: ["tone", "title"],
   },
 };

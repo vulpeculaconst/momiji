@@ -37,8 +37,10 @@ export {
 } from "./types.js";
 export {
   areRichDocsEqual,
+  hasDisallowedRichTextControlChar,
   isRichDocCalloutTone,
   isRichDocTermHighlightKind,
   isSafeRichTextUrl,
   normalizeRichDoc,
+  normalizeSingleLineRichTextAttr,
 } from "./validate.js";

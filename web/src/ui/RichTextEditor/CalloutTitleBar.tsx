@@ -29,10 +29,14 @@ export function CalloutTitleBar({ editor, disabled, initialTitle, onClose }: Cal
   const [title, setTitle] = useState(initialTitle);
   const [touched, setTouched] = useState(false);
 
+  // Focus input on initial open only; don't steal focus on cursor moves.
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
   useEffect(() => {
     setTitle(initialTitle);
     setTouched(false);
-    inputRef.current?.focus();
   }, [initialTitle]);
 
   const parsed = normalizeCalloutTitle(title);

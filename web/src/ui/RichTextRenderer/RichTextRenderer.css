@@ -206,7 +206,8 @@
       color: var(--washi-50);
       border-color: light-dark(var(--sumi-800), var(--color-border-strong));
 
-      &::selection {
+      &::selection,
+      & ::selection {
         background-color: #f3cac3;
         color: #1a1918;
       }

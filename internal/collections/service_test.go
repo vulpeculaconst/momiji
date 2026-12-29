@@ -3451,3 +3451,76 @@ func TestVocabCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
 	assertMeanings("PatchItem(de) after overlay Entry.Meanings", patchDeAfter.Entry.Meanings, wantBilingualDe)
 	assertStrings("PatchItem(de) after overlay EffectiveMeanings", patchDeAfter.OverlaySummary.EffectiveMeanings, []string{"speisen"})
 }
+
+func TestListItemsSearchMatchesRubyAndCallout(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+
+	_, kanjiPub := seedKanji(t, f.database, "桜", "cherry blossom", nil)
+	deck, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+		Title: "Ruby & Callout Search",
+	})
+	if err != nil {
+		t.Fatalf("Create deck: %v", err)
+	}
+	if _, err := f.svc.AddItems(ctx, f.owner.principal, deck.ID, collections.AddItemsInput{
+		Entries: []collections.AddItemEntryInput{{EntryID: kanjiPub}},
+	}); err != nil {
+		t.Fatalf("AddItems: %v", err)
+	}
+
+	raw := `{
+		"version": 1,
+		"type": "doc",
+		"content": [
+			{
+				"type": "paragraph",
+				"content": [
+					{"type": "ruby", "attrs": {"base": "桜並木", "rt": "さくらなみき"}}
+				]
+			},
+			{
+				"type": "callout",
+				"attrs": {"tone": "tip", "title": "Blossom mnemonic"},
+				"content": [
+					{"type": "paragraph", "content": [{"type": "text", "text": "Springtime avenue note"}]}
+				]
+			}
+		]
+	}`
+	doc, err := richtext.ParseAndValidate([]byte(raw), richtext.LimitsNote)
+	if err != nil {
+		t.Fatalf("richtext.ParseAndValidate: %v", err)
+	}
+	if _, err := f.svc.PatchItem(ctx, f.owner.principal, deck.ID, kanjiPub, collections.PatchItemInput{
+		HasNote: true,
+		Note:    doc,
+		Locale:  "en",
+	}); err != nil {
+		t.Fatalf("PatchItem: %v", err)
+	}
+
+	for _, q := range []string{"桜並木", "さくらなみき", "桜並木(さくらなみき)", "Blossom mnemonic", "Springtime avenue"} {
+		res, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{
+			Locale: "en",
+			Query:  q,
+		})
+		if err != nil {
+			t.Fatalf("ListItems(%q): %v", q, err)
+		}
+		if res.Total != 1 || len(res.Items) != 1 || res.Items[0].Entry.ID != kanjiPub {
+			t.Fatalf("ListItems(%q) = total %d items %+v, want 1 match (%s)", q, res.Total, res.Items, kanjiPub)
+		}
+	}
+
+	miss, err := f.svc.ListItems(ctx, f.owner.principal, deck.ID, collections.ListItemsFilter{
+		Locale: "en",
+		Query:  "nonexistent-token-xyz",
+	})
+	if err != nil {
+		t.Fatalf("ListItems miss: %v", err)
+	}
+	if miss.Total != 0 || len(miss.Items) != 0 {
+		t.Fatalf("ListItems miss = %+v, want 0 matches", miss)
+	}
+}

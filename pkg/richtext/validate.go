@@ -190,7 +190,7 @@ func validateDocInternal(doc *Document, limits Limits, checkCanonicalBytes bool)
 	}
 
 	state := &validationState{limits: limits}
-	content, err := state.validateChildren(doc.Content, blockChildren, 1, false)
+	content, err := state.validateChildren(doc.Content, blockChildren, 1, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -331,12 +331,18 @@ func (d *Document) MarshalCanonical() string {
 	return strings.TrimSuffix(buf.String(), "\n")
 }
 
+const (
+	ctxInCodeBlock uint8 = 1 << iota
+	ctxInCallout
+	ctxInTableCell
+)
+
 type validationState struct {
 	limits    Limits
 	nodeCount int
 }
 
-func (s *validationState) validateChildren(children []Node, allowed map[NodeType]bool, depth int, inCodeBlock bool) ([]Node, error) {
+func (s *validationState) validateChildren(children []Node, allowed map[NodeType]bool, depth int, ctxFlags uint8) ([]Node, error) {
 	if len(children) == 0 {
 		return nil, nil
 	}
@@ -346,7 +352,7 @@ func (s *validationState) validateChildren(children []Node, allowed map[NodeType
 
 	out := make([]Node, 0, len(children))
 	for i := range children {
-		n, err := s.validateNode(&children[i], allowed, depth, inCodeBlock)
+		n, err := s.validateNode(&children[i], allowed, depth, ctxFlags)
 		if err != nil {
 			return nil, err
 		}
@@ -355,7 +361,7 @@ func (s *validationState) validateChildren(children []Node, allowed map[NodeType
 	return out, nil
 }
 
-func (s *validationState) validateNode(node *Node, allowed map[NodeType]bool, depth int, inCodeBlock bool) (Node, error) {
+func (s *validationState) validateNode(node *Node, allowed map[NodeType]bool, depth int, ctxFlags uint8) (Node, error) {
 	s.nodeCount++
 	if s.nodeCount > s.limits.MaxNodes {
 		return Node{}, newValidationError(CodeTooManyNodes, map[string]any{"max": s.limits.MaxNodes})
@@ -371,12 +377,19 @@ func (s *validationState) validateNode(node *Node, allowed map[NodeType]bool, de
 	if !allowed[node.Type] {
 		return Node{}, newValidationError(CodeInvalidStructure, nil)
 	}
+	if (ctxFlags&ctxInCallout) != 0 && (node.Type == NodeCallout || node.Type == NodeBlockquote || node.Type == NodeTable) {
+		return Node{}, newValidationError(CodeInvalidStructure, nil)
+	}
+	if (ctxFlags&ctxInTableCell) != 0 && (node.Type == NodeCallout || node.Type == NodeTable) {
+		return Node{}, newValidationError(CodeInvalidStructure, nil)
+	}
 
 	attrs, issue := spec.validateAttrs(node.Attrs, s.limits)
 	if issue != nil {
 		return Node{}, &ValidationError{Issues: []Issue{*issue}}
 	}
 
+	inCodeBlock := (ctxFlags & ctxInCodeBlock) != 0
 	if spec.isText {
 		return s.validateTextNode(node, inCodeBlock)
 	}
@@ -412,7 +425,17 @@ func (s *validationState) validateNode(node *Node, allowed map[NodeType]bool, de
 		return Node{}, newValidationError(CodeInvalidStructure, nil)
 	}
 
-	children, err := s.validateChildren(node.Content, spec.allowedChildren, depth+1, inCodeBlock || spec.isCodeBlock)
+	childFlags := ctxFlags
+	if spec.isCodeBlock {
+		childFlags |= ctxInCodeBlock
+	}
+	if node.Type == NodeCallout {
+		childFlags |= ctxInCallout
+	}
+	if node.Type == NodeTableCell || node.Type == NodeTableHeader {
+		childFlags |= ctxInTableCell
+	}
+	children, err := s.validateChildren(node.Content, spec.allowedChildren, depth+1, childFlags)
 	if err != nil {
 		return Node{}, err
 	}
@@ -421,6 +444,7 @@ func (s *validationState) validateNode(node *Node, allowed map[NodeType]bool, de
 		Type:    node.Type,
 		Attrs:   attrs,
 		Content: children,
+		Marks:   marks,
 	}, nil
 }
 
@@ -697,27 +721,35 @@ func validateCalloutAttrs(attrs map[string]any, limits Limits) (map[string]any, 
 	if len(attrs) != 2 {
 		return nil, &Issue{Code: CodeInvalidAttrs}
 	}
-	title, ok := rawTitle.(string)
-	if !ok {
-		return nil, &Issue{Code: CodeInvalidAttrs}
+	title, issue := validateSingleLineAttrTextAllowEmpty(rawTitle, limits.MaxCalloutTitleRunes)
+	if issue != nil {
+		return nil, issue
 	}
-	if !utf8.ValidString(title) {
-		return nil, &Issue{Code: CodeControlCharDisallowed}
-	}
-	for _, r := range title {
-		if isDisallowedControlOrBidi(r, false) {
-			return nil, &Issue{Code: CodeControlCharDisallowed}
-		}
-	}
-	normalized := strings.TrimSpace(norm.NFC.String(title))
-	if normalized == "" {
+	if title == "" {
 		return out, nil
 	}
-	if limits.MaxCalloutTitleRunes > 0 && utf8.RuneCountInString(normalized) > limits.MaxCalloutTitleRunes {
-		return nil, &Issue{Code: CodeInvalidAttrs}
-	}
-	out["title"] = normalized
+	out["title"] = title
 	return out, nil
+}
+
+func validateSingleLineAttrTextAllowEmpty(raw any, maxRunes int) (string, *Issue) {
+	s, ok := raw.(string)
+	if !ok {
+		return "", &Issue{Code: CodeInvalidAttrs}
+	}
+	if !utf8.ValidString(s) {
+		return "", &Issue{Code: CodeControlCharDisallowed}
+	}
+	for _, r := range s {
+		if isDisallowedControlOrBidi(r, false) {
+			return "", &Issue{Code: CodeControlCharDisallowed}
+		}
+	}
+	normalized := strings.TrimSpace(norm.NFC.String(s))
+	if maxRunes > 0 && utf8.RuneCountInString(normalized) > maxRunes {
+		return "", &Issue{Code: CodeInvalidAttrs}
+	}
+	return normalized, nil
 }
 
 func parseExactInt(v any) (int, bool) {
@@ -795,7 +827,7 @@ func isDisallowedControlOrBidi(r rune, allowNewlineAndTab bool) bool {
 	if r >= 0x007F && r <= 0x009F {
 		return true
 	}
-	if (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) || r == 0x061C {
+	if (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) || r == 0x061C || r == 0xFEFF {
 		return true
 	}
 	return false

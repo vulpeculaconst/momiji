@@ -15,7 +15,7 @@ import Strike from "@tiptap/extension-strike";
 import { TableRow } from "@tiptap/extension-table";
 import Text from "@tiptap/extension-text";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
-import { MomijiCallout } from "./callout";
+import { type CalloutLabels, MomijiCallout } from "./callout";
 import {
   MomijiLink,
   MomijiOrderedList,
@@ -48,6 +48,7 @@ export function isImeComposingProseMirror(
 
 export interface CreateRichTextExtensionsOptions {
   placeholder?: string;
+  calloutLabels?: CalloutLabels;
 }
 
 /**
@@ -83,7 +84,7 @@ export function createRichTextExtensions(
     }),
     MomijiTermHighlight,
     MomijiRuby,
-    MomijiCallout,
+    MomijiCallout.configure(options.calloutLabels ? { labels: options.calloutLabels } : undefined),
     MomijiTable.configure({
       resizable: false,
       View: null,

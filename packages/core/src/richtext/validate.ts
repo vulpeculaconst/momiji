@@ -254,7 +254,11 @@ const normalizeTableCellAttrs: AttrNormalizer = (attrs) => {
   return Object.keys(out).length > 0 ? out : undefined;
 };
 
-function hasDisallowedControlOrBidiChar(text: string): boolean {
+/**
+ * Reports whether `text` contains ASCII/C1 control characters, Unicode bidi
+ * override/isolate/mark characters, or BOM (`U+FEFF`).
+ */
+export function hasDisallowedRichTextControlChar(text: string): boolean {
   for (const ch of text) {
     const cp = ch.codePointAt(0);
     if (cp === undefined) {
@@ -264,6 +268,7 @@ function hasDisallowedControlOrBidiChar(text: string): boolean {
       cp <= 0x1f ||
       (cp >= 0x7f && cp <= 0x9f) ||
       cp === 0x061c ||
+      cp === 0xfeff ||
       (cp >= 0x202a && cp <= 0x202e) ||
       (cp >= 0x2066 && cp <= 0x2069)
     ) {
@@ -273,22 +278,35 @@ function hasDisallowedControlOrBidiChar(text: string): boolean {
   return false;
 }
 
-function normalizeSingleLineAttrText(raw: unknown, maxRunes: number): string | null {
+/**
+ * Validates and normalizes a single-line RichDoc attribute value (`ruby.base`,
+ * `ruby.rt`, `callout.title`) with a pre-NFC length guard to prevent CPU spikes
+ * on oversized clipboard payloads.
+ */
+export function normalizeSingleLineRichTextAttr(
+  raw: unknown,
+  maxRunes: number,
+  allowEmpty = false,
+): string | null | false {
   if (typeof raw !== "string") {
-    return null;
+    return false;
   }
-  if (hasDisallowedControlOrBidiChar(raw)) {
-    return null;
+  // Generous pre-NFC cap prevents huge combining-mark strings from stalling normalize().
+  if (raw.length > maxRunes * 16) {
+    return false;
+  }
+  if (hasDisallowedRichTextControlChar(raw)) {
+    return false;
   }
   const normalized = raw.normalize("NFC").trim();
   if (normalized.length === 0) {
-    return null;
+    return allowEmpty ? null : false;
   }
   let count = 0;
   for (const _ of normalized) {
     count += 1;
     if (count > maxRunes) {
-      return null;
+      return false;
     }
   }
   return normalized;
@@ -317,8 +335,8 @@ const NODE_ATTR_NORMALIZERS: Partial<Record<RichDocNodeType, AttrNormalizer>> = 
     return undefined;
   },
   ruby: (attrs) => {
-    const base = normalizeSingleLineAttrText(attrs.base, RICHTEXT_LIMITS.maxRubyBaseRunes);
-    const rt = normalizeSingleLineAttrText(attrs.rt, RICHTEXT_LIMITS.maxRubyTextRunes);
+    const base = normalizeSingleLineRichTextAttr(attrs.base, RICHTEXT_LIMITS.maxRubyBaseRunes);
+    const rt = normalizeSingleLineRichTextAttr(attrs.rt, RICHTEXT_LIMITS.maxRubyTextRunes);
     if (!base || !rt) {
       return undefined;
     }
@@ -331,24 +349,15 @@ const NODE_ATTR_NORMALIZERS: Partial<Record<RichDocNodeType, AttrNormalizer>> = 
     if (attrs.title === undefined || attrs.title === null) {
       return { tone: attrs.tone };
     }
-    if (typeof attrs.title !== "string") {
+    const title = normalizeSingleLineRichTextAttr(
+      attrs.title,
+      RICHTEXT_LIMITS.maxCalloutTitleRunes,
+      true,
+    );
+    if (title === false) {
       return undefined;
     }
-    if (hasDisallowedControlOrBidiChar(attrs.title)) {
-      return undefined;
-    }
-    const trimmed = attrs.title.normalize("NFC").trim();
-    if (trimmed.length === 0) {
-      return { tone: attrs.tone };
-    }
-    let count = 0;
-    for (const _ of trimmed) {
-      count += 1;
-      if (count > RICHTEXT_LIMITS.maxCalloutTitleRunes) {
-        return undefined;
-      }
-    }
-    return { tone: attrs.tone, title: trimmed };
+    return title ? { tone: attrs.tone, title } : { tone: attrs.tone };
   },
   tableHeader: normalizeTableCellAttrs,
   tableCell: normalizeTableCellAttrs,
@@ -365,12 +374,27 @@ function normalizeNodeAttrs(
   return normalizer ? normalizer(attrs) : undefined;
 }
 
-function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | null {
+const CTX_IN_CODE_BLOCK = 1;
+const CTX_IN_CALLOUT = 2;
+const CTX_IN_TABLE_CELL = 4;
+
+function normalizeNode(node: RichDocNode, ctxFlags: number): RichDocNode | null {
   if (!node || typeof node !== "object" || !isKnownNodeType(node.type)) {
     return null;
   }
 
+  if (
+    (ctxFlags & CTX_IN_CALLOUT) !== 0 &&
+    (node.type === "callout" || node.type === "blockquote" || node.type === "table")
+  ) {
+    return null;
+  }
+  if ((ctxFlags & CTX_IN_TABLE_CELL) !== 0 && (node.type === "callout" || node.type === "table")) {
+    return null;
+  }
+
   const spec = RICHTEXT_NODE_SPECS[node.type];
+  const inCodeBlock = (ctxFlags & CTX_IN_CODE_BLOCK) !== 0;
 
   if (node.type === "text") {
     if (typeof node.text !== "string" || node.text.length === 0) {
@@ -403,9 +427,19 @@ function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | n
     };
   }
 
-  const childInCodeBlock = inCodeBlock || spec.allowMarksOnText === false;
+  let childFlags = ctxFlags;
+  if (spec.allowMarksOnText === false) {
+    childFlags |= CTX_IN_CODE_BLOCK;
+  }
+  if (node.type === "callout") {
+    childFlags |= CTX_IN_CALLOUT;
+  }
+  if (node.type === "tableCell" || node.type === "tableHeader") {
+    childFlags |= CTX_IN_TABLE_CELL;
+  }
+
   const attrs = normalizeNodeAttrs(node.type, node.attrs);
-  if ((node.type === "heading" || node.type === "callout") && attrs === undefined) {
+  if (spec.requiresValidAttrs && attrs === undefined) {
     return null;
   }
   const allowedChildren = spec.allowedChildren ? new Set(spec.allowedChildren) : undefined;
@@ -413,7 +447,7 @@ function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | n
 
   if (Array.isArray(node.content)) {
     for (const child of node.content) {
-      const normalizedChild = normalizeNode(child, childInCodeBlock);
+      const normalizedChild = normalizeNode(child, childFlags);
       if (!normalizedChild) {
         continue;
       }
@@ -424,7 +458,7 @@ function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | n
     }
   }
 
-  if (node.type === "callout" && content.length === 0) {
+  if (spec.minChildren && content.length < spec.minChildren) {
     return null;
   }
 
@@ -457,7 +491,7 @@ export function normalizeRichDoc(doc: RichDoc | null | undefined): RichDoc | nul
 
   const content: RichDocNode[] = [];
   for (const node of doc.content) {
-    const normalized = normalizeNode(node, false);
+    const normalized = normalizeNode(node, 0);
     if (normalized) {
       content.push(normalized);
     }

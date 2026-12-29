@@ -247,12 +247,13 @@ export function RichTextToolbar({
     : t("richtext_editor.callout", "Callout");
 
   const renderCalloutMenuItems = () => (
-    <>
+    <fieldset className="rte-menu-group" aria-label={t("richtext_editor.callout", "Callout")}>
       {CALLOUT_OPTIONS.map((opt) => (
         <Menu.Item
           key={opt.tone}
           role="menuitemradio"
           aria-checked={activeCalloutTone === opt.tone}
+          disabled={state.inTable && !activeCalloutTone}
           onMouseDown={keepEditorFocus}
           onClick={() => editor?.chain().focus().toggleCallout(opt.tone).run()}
         >
@@ -277,7 +278,7 @@ export function RichTextToolbar({
       >
         {t("richtext_editor.callout_remove", "Remove callout")}
       </Menu.Item>
-    </>
+    </fieldset>
   );
 
   const inlineGroup = (
@@ -473,10 +474,12 @@ export function RichTextToolbar({
                 aria-label={calloutTriggerLabel}
                 title={calloutTriggerLabel}
                 aria-pressed={Boolean(activeCalloutTone) || calloutTitleBarOpen}
-                aria-disabled={disabled ? "true" : undefined}
+                aria-disabled={
+                  disabled || (state.inTable && !activeCalloutTone) ? "true" : undefined
+                }
                 onMouseDown={keepEditorFocus}
                 onClick={(event) => {
-                  if (disabled) {
+                  if (disabled || (state.inTable && !activeCalloutTone)) {
                     event.preventDefault();
                   }
                 }}
@@ -577,7 +580,12 @@ export function RichTextToolbar({
               ariaLabel={t("richtext_editor.more_formatting", "More formatting")}
               className="rte-overflow-menu"
             >
-              {renderHeadingMenuItems()}
+              <fieldset
+                className="rte-menu-group"
+                aria-label={t("richtext_editor.heading", "Heading")}
+              >
+                {renderHeadingMenuItems()}
+              </fieldset>
               <Menu.Divider />
               <Menu.Item
                 icon="list-ordered"
