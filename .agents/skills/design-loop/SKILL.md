@@ -11,7 +11,8 @@ Execute this 5-step loop whenever designing a new screen, redesigning an existin
 
 1. Read [`docs/design/DESIGN.md`](../../docs/design/DESIGN.md) (domain constraints and anti-slop guardrails).
 2. Read `web/src/styles/tokens.css` (current `--color-bg`, `--color-surface`, `--color-text`, `--color-text-muted`, `--color-border`, `--color-accent`, `--font-sans`, `--font-ja`).
-3. Invoke the global `modern-web-guidance` skill before authoring mock HTML/CSS (`Baseline 2024 / Newly available` with `@supports` / `popover` fallbacks).
+3. Ground mocks in real backend contracts (`internal/*/dto.go` and relevant `docs/architecture/*.md`) and existing UI assets (`packages/icons/src/*.svg`, existing `web/src/features/` components) so mocks invent zero fields and reuse existing icons (`momiji-mark.svg`, `pencil.svg`, `position-*.svg`, etc.) before creating new glyphs.
+4. Invoke the global `modern-web-guidance` skill before authoring mock HTML/CSS (`Baseline 2024 / Newly available` with `@supports` / `popover` fallbacks).
 
 ## Step 2: Create 2–3 Distinct Static Mock Variants
 
@@ -19,27 +20,35 @@ Create a sequential topic directory `docs/design/mocks/<nn-topic>/` (e.g., `01-s
 
 Requirements for every variant:
 - Explore genuinely different **interaction models and information architectures** (e.g., toggle-pill board vs. structured checklist ledger vs. direct-manipulation workbench)—not the same primary control with one sub-section moved between a tab, disclosure, or sidebar.
+- Parallelize independent variant authoring across scoped subagents when helpful, keeping shared DTO fixtures and helpers in one shared mock data file (never passing `null` into native `Element.append(...)`; filter falsy nodes or guard with `if`).
 - Use realistic university Kanji & Radical SRS data (e.g., `桜`, `紅葉`, `鬱`, `森`, radical breakdowns like `木 + 炎`, kun/on readings with `<ruby>` furigana, and SRS interval labels)—never Lorem Ipsum.
 - Support both light ("washi paper") and dark ("sumi ink") `color-scheme` via `light-dark()` tokens.
+- When adding new utility SVGs, match `packages/icons/src/*.svg` grammar (`stroke-width="1.75"`, zero `<polygon>`, clean geometric `rx="1.75"`–`"2.25"`, mono `currentColor`, and shared body/arc geometry for paired states like `lock` / `unlock`).
 
 ## Step 3: Visual Inspection & Anti-Slop Critique
 
 Preview the mock variants in a real browser via the `browser` subagent (serving `docs/design/mocks/` locally or opening the files):
 - Capture and inspect screenshots in **both light and dark mode**.
 - Capture and inspect **both desktop (~1280px+) and mobile (~390px) viewports**.
+- **Interactive Click-Through & DOM Hygiene Checks** (not just static screenshots):
+  - Click top-bar nav links, `[popover="auto"]` menus (confirming open popovers persist across stepper/checkbox re-renders), `<dialog>` open/`Esc` dismiss, primary flows, and undo states.
+  - Assert `0` console errors, `0` failed network requests, `0` horizontal overflow, `0` `<44×44px` interactive targets (including brand `<a>` links on mobile), and `0` literal `"null"`/`"undefined"` text nodes rendered in the DOM.
 - Critique each variant explicitly against `docs/design/DESIGN.md`:
   - Are dense Kanji strokes and `<ruby>` furigana crisp without clipping or collision?
   - Are surfaces calm for 30–60 minute study sessions?
   - Zero purple/blue SaaS gradients, glassmorphism, neon glow, emoji icons, or fake stats cards?
+- **Noise Distillation & Coherence Pass**: Before Step 4, strip non-essential text/chrome (redundant counters, filler subtitles, duplicate headings/furigana across Cap + Desk, unnecessary interstitial screens, disabled step-1 Back buttons) and align header chrome, button taxonomy, and icon geometry across variants.
 - **Mandatory SVG & Icon Verification** (never promote blind one-shot SVGs):
   - Inspect every new or modified SVG rendered in real Chromium (`browser` subagent) at **actual UI sizes (`16px`, `18px`)** and **magnified (`48px`)** in both Light and Dark mode before promoting.
   - For carved/stamped marks (e.g., hanko seals), render binary `100%` ink vs `0%` paper void using compound `fill-rule="evenodd"` cutouts (never darker secondary vein fills), keeping non-cutout stems in a separate `<path>` if boundaries sit near each other.
   - Follow [`docs/design/SVG_WORKFLOW_EVAL.md`](../../docs/design/SVG_WORKFLOW_EVAL.md) to pick the right pipeline per graphic type (`lucide-react` behind `Icon.tsx` for standard single-tone UI glyphs, parametric Node.js script + render loop for geometric diagram families, alpha-matted rasters for painterly vignettes).
-- **Pair `impeccable` Reference Checks**: Run `.agents/skills/impeccable/scripts/impeccable detect --json web/src/features web/src/ui web/src/styles` and critique against `.agents/skills/impeccable/reference/{craft-floor,critique,audit}.md` before locking UI specs or signing off visual polish.
+- **Pair `impeccable` Reference Checks**: Run `.agents/skills/impeccable/scripts/impeccable detect --json web/src/features web/src/ui web/src/styles` and critique against `.agents/skills/impeccable/reference/{craft-floor,critique,audit,distill}.md` before locking UI specs or signing off visual polish. If the `impeccable` CLI engine is unavailable in the sandbox, run the critique directly against rendered screenshots and source via a `pro` review subagent and note the fallback explicitly.
 
 ## Step 4: Iterate & Lock In with the User
 
 Present the variants, trade-offs, and screenshots to the user. Iterate on the preferred direction until the user explicitly approves and locks in the design.
+- Keep the local mock preview server daemon running throughout Step 4 user review (do not kill it while the user is clicking through), and remind the user to hard-reload (`Ctrl+Shift+R`) after mock edits.
+- When synthesizing across multiple variants, run an opinionated **Senior Web Designer Keep / Drop / Synthesize** review (`research` subagent, `pro`), build **one consolidated `locked.html` candidate** (default in the workbench `index.html`), and re-verify it in Chromium before final Gate 4 lock-in.
 
 ## Step 5: Promote & Verify
 
