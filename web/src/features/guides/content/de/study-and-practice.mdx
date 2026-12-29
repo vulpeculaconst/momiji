@@ -1,29 +1,29 @@
-<GuideSection id="entity-system" title="Entitätsfarben & Hanko-Stempel" />
+<GuideSection id="entity-system" title="Farben & Hanko-Stempel" />
 
-Jede Entitätsart trägt in ganz Momiji dieselbe Farbe und denselben flachen Hanko-Stempel — in Stapelzeilen, Lexikon-Chips, Suchtreffern und Kartenköpfen. So erkennst du sofort, ob eine Karte nach einem **Radikal**, **Kanji** oder einer **Vokabel** fragt.
+Jeder Eintragstyp trägt in ganz Momiji dieselbe Farbe und denselben flachen Hanko-Stempel — in Deckzeilen, Lexikon-Chips, Suchtreffern und Kartenköpfen. So erkennst du sofort, ob eine Karte nach einem **Radikal**, **Kanji** oder einer **Vokabel** fragt.
 
 <EntityLegendDemo />
 
 <GuideSection id="card-types" title="Die sechs Kartentypen" />
 
-Jede Karte prüft **genau ein Abrufziel** (Minimalinformationsprinzip), statt Bedeutung, Lesungen und Schreiben in einer einzigen Bewertung zu vermischen:
+Jede Karte prüft **jeweils genau eine Sache**, statt Bedeutung, Lesungen und Schreiben in einer einzigen Bewertung zu vermischen:
 
-| Kartentyp | Entität | Aufgabe & Ziel | Modus |
+| Kartentyp | Typ | Aufgabe & Ziel | Modus |
 | :--- | :--- | :--- | :--- |
 | **Radikalname** | Radikal | Namen des Radikals (oder eigenes Synonym) abrufen. Zeigt Position und Ursprungs-Kanji beim Aufdecken. | Eingabe / Aufdecken |
-| **Kanji-Bedeutung** | Kanji | Aktive Bedeutung(en) in der Stapelsprache (oder eigenes Synonym) abrufen. | Eingabe / Aufdecken |
+| **Kanji-Bedeutung** | Kanji | Aktive Bedeutung(en) in der Decksprache (oder eigenes Synonym) abrufen. | Eingabe / Aufdecken |
 | **Kanji-Lesung** | Kanji | *On-Lesung* (**Katakana**), *Kun-Lesung* (**Hiragana** + Okurigana) oder aktiviertes *Nanori*. | Eingabe / Aufdecken |
-| **Kanji-Schreiben** | Kanji | Strich für Strich auf der KanjiVG-Fläche zeichnen — mit Hinweis, Rückgängig/Leeren und Fokus-Modus (<Kbd>F</Kbd>). | Zeichnen / Aufdecken |
-| **Vokabelbedeutung** | Vokabel | Aktive Wortbedeutung(en) abrufen. Blendet `<ruby>`-Furigana und verständliche Wortarten ein. | Eingabe / Aufdecken |
+| **Kanji-Schreiben** | Kanji | Strich für Strich auf der Zeichenfläche zeichnen — mit Hinweis, Rückgängig/Leeren und Fokus-Modus (<Kbd>F</Kbd>). | Zeichnen / Aufdecken |
+| **Vokabelbedeutung** | Vokabel | Aktive Wortbedeutung(en) abrufen. Blendet Furigana über dem Kanji und verständliche Wortarten ein. | Eingabe / Aufdecken |
 | **Vokabellesung** | Vokabel | Kana-Lesung abrufen. Wird bei reinen Kana-Wörtern automatisch übersprungen. | Eingabe / Aufdecken |
 
-<GuideCallout tone="note" title="Schreibkarten und KanjiVG-Daten">
-  Schreibkarten werden erzeugt, sobald KanjiVG-Strichpfade für ein Kanji vorliegen. Deaktiviere <strong>Schreiben</strong> am Desktop ohne Stift oder übe gezielt nur Schreiben auf dem Tablet.
+<GuideCallout tone="note" title="Schreibkarten und Strichfolge-Daten">
+  Schreibkarten erscheinen, sobald Strichfolge-Daten für ein Kanji vorliegen (aus KanjiVG). Deaktiviere <strong>Schreiben</strong> am Desktop ohne Stift oder übe gezielt nur Schreiben auf dem Tablet.
 </GuideCallout>
 
 <GuideSection id="interactive-cards" title="Alle sechs Karten live testen" />
 
-Teste hier jede umgesetzte Lernkarte live — inklusive Katakana/Hiragana-Prüfung, `<ruby>`-Aufdeckung und echter Strichfolge-Eingabe auf der **Schreiben**-Karte. Diese Vorschau verändert keine echten Stapel oder Serverdaten.
+Teste hier jede Lernkarte live — inklusive Katakana/Hiragana-Prüfung, Furigana über dem Kanji und echter Strichfolge-Eingabe auf der **Schreiben**-Karte. Diese Vorschau verändert keine echten Decks oder Serverdaten.
 
 <StudyCardMiniDemo />
 
@@ -35,7 +35,7 @@ Beim Start einer Übungssitzung kannst du die Schwierigkeit pro Sitzung anpassen
 - **Bedeutungs-Strenge**:
   - `Beliebig 1` *(Standard)* — eine beliebige aktive Bedeutung oder ein Synonym reicht.
   - `Alle (Anzahl sichtbar)` *(Streng)* — ein Eingabefeld pro aktiver Bedeutung.
-  - `Alle (Schwer)` *(Schwer)* — Chip-Eingabe mit expliziter **Hinzufügen**-Schaltfläche.
+  - `Alle (Schwer)` *(Schwer)* — Chip-Eingabe mit eigener **Hinzufügen**-Taste.
 - **Lesungs-Strenge**: `Anzahl sichtbar` *(Standard)* oder `Anzahl verborgen` *(Schwer)*.
 - **Okurigana**: `Geführt` *(Standard)* zeigt die Endung neben dem Wortstamm; `Verborgen + '.'` *(Streng)* verlangt den Punkt als Trennzeichen.
 
@@ -43,11 +43,11 @@ Beim Start einer Übungssitzung kannst du die Schwierigkeit pro Sitzung anpassen
 
 Die automatische Prüfung bleibt präzise bei der Schriftwahl und fair bei Tippfehlern:
 
-- **Straffreie Eingabeschutzregeln**: Hiragana bei einer *On-Lesung*, Katakana bei einer *Kun-Lesung*, fehlender `.` im strengen Okurigana-Modus oder doppelte Chip-Einträge geben einen Hinweis, **ohne die Karte als falsch zu werten**.
-- **`Weiß ich nicht`**: Deckt die Antwort sofort auf und wertet sie als nicht gewusst — kein Dummy-Text nötig.
+- **Straffreie Eingabehinweise**: Hiragana bei einer *On-Lesung*, Katakana bei einer *Kun-Lesung*, fehlender `.` im strengen Okurigana-Modus oder doppelte Chip-Einträge geben einen Hinweis, **ohne die Karte als falsch zu werten**.
+- **`Weiß ich nicht`**: Deckt die Antwort sofort auf und wertet sie als nicht gewusst — kein Platzhalter-Text nötig.
 - **`Als richtig werten` / `Rückgängig`**: Korrigiert versehentliche Ablehnungen (z. B. Tippfehler auf dem Smartphone, gültige Formulierung oder Strichhilfe). Bei Bedeutungs- und Radikalkarten kannst du die Eingabe direkt als eigenes Synonym speichern.
 - **`Als falsch werten`**: Korrigiert einen glücklichen Zufallstreffer, damit die Karte erneut geübt wird.
 
 <GuideSection id="personal-aids" title="Additive persönliche Merkhilfen" />
 
-Auf jeder Kartenrückseite — auch in geteilten und abonnierten Stapeln — kannst du **eigene Synonyme** und **eigene Eselsbrücken** direkt ergänzen. Sie bleiben privat in deinem `user_overlays`, erhöhen keine Pflichtanzahl und verändern niemals den Inhalt der Stapelautorin oder des Stapelautors.
+Auf jeder Kartenrückseite — auch in geteilten und abonnierten Decks — kannst du **eigene Synonyme** und **eigene Eselsbrücken** direkt ergänzen. Sie bleiben privat in deinem Konto, erhöhen keine Pflichtanzahl und verändern niemals den Inhalt der Autorin oder des Autors.

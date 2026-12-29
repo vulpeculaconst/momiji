@@ -1,29 +1,29 @@
 <GuideSection id="entity-system" title="Entity colors & Hanko stamps" />
 
-Every entity kind keeps one unmistakable pigment and flat-pressed Hanko stamp everywhere in Momiji — in deck rows, lexicon chips, search results, and study card caps. That lets you recognize whether a card asks for a **radical**, **kanji**, or **vocabulary word** at a glance without noisy corner text labels.
+Every item type keeps one unmistakable color and flat-pressed Hanko stamp everywhere in Momiji — in deck rows, lexicon chips, search results, and study card headers. That lets you tell at a glance whether a card asks for a **radical**, **kanji**, or **vocabulary word** without noisy corner labels.
 
 <EntityLegendDemo />
 
 <GuideSection id="card-types" title="The six card types" />
 
-Each card tests **one focused retrieval target** (Minimum Information Principle) rather than bundling meaning, readings, and writing into a single pass/fail prompt:
+Each card tests **one small piece at a time** rather than bundling meaning, readings, and writing into a single pass/fail prompt:
 
-| Card type | Entity | Prompt & target | Modality |
+| Card type | Item | Prompt & target | Mode |
 | :--- | :--- | :--- | :--- |
 | **Radical naming** | Radical | Recall the radical's name (or personal synonym). Shows structural position and origin kanji on reveal. | Typed / Flip |
-| **Kanji meaning** | Kanji | Recall active kanji meaning(s) in the deck locale (or personal synonym). | Typed / Flip |
+| **Kanji meaning** | Kanji | Recall active kanji meaning(s) in the deck language (or personal synonym). | Typed / Flip |
 | **Kanji reading** | Kanji | Recall *On'yomi* (**Katakana**), *Kun'yomi* (**Hiragana** + okurigana), or deck-activated *Nanori*. | Typed / Flip |
-| **Kanji writing** | Kanji | Draw stroke-by-stroke on a KanjiVG canvas with optional hints, Undo/Clear, and Focus Canvas (<Kbd>F</Kbd>). | Draw / Flip |
-| **Vocab meaning** | Vocabulary | Recall active word meaning(s). Reveals `<ruby>` furigana and learner-friendly POS labels. | Typed / Flip |
-| **Vocab reading** | Vocabulary | Recall the kana reading. Automatically skipped for pure-kana words whose headword already reveals it. | Typed / Flip |
+| **Kanji writing** | Kanji | Draw stroke-by-stroke on a drawing canvas with optional hints, Undo/Clear, and Focus Canvas (<Kbd>F</Kbd>). | Draw / Flip |
+| **Vocab meaning** | Vocabulary | Recall active word meaning(s). Reveals furigana above the kanji and learner-friendly part-of-speech labels. | Typed / Flip |
+| **Vocab reading** | Vocabulary | Recall the kana reading. Automatically skipped for pure-kana words whose spelling already reveals it. | Typed / Flip |
 
-<GuideCallout tone="note" title="Writing cards and KanjiVG data">
-  Writing cards appear whenever KanjiVG stroke paths exist for a kanji. Toggle <strong>Writing</strong> off in the practice launcher when studying on desktop without a stylus, or drill Writing-only on a tablet.
+<GuideCallout tone="note" title="Writing cards and stroke-order data">
+  Writing cards appear whenever stroke-order data exists for a kanji (from KanjiVG). Toggle <strong>Writing</strong> off when studying on desktop without a stylus, or drill Writing-only on a tablet.
 </GuideCallout>
 
 <GuideSection id="interactive-cards" title="Try all six cards live" />
 
-Test every implemented study card right here — including Katakana/Hiragana script checking, in-place `<ruby>` furigana reveal, and real stroke-order drawing on the **Writing** card. Nothing in this sandbox touches your decks or server state.
+Test every implemented study card right here — including Katakana/Hiragana script checking, in-place furigana above the kanji, and real stroke-order drawing on the **Writing** card. Nothing in this preview touches your decks or server data.
 
 <StudyCardMiniDemo />
 
@@ -31,7 +31,7 @@ Test every implemented study card right here — including Katakana/Hiragana scr
 
 When launching a practice session from any deck, tailor the difficulty per session:
 
-- **Modality**: **Typed** active recall (default) or **Flip** self-grade (handy for one-handed commuting).
+- **Mode**: **Typed** active recall (default) or **Flip** self-grade (handy for one-handed commuting).
 - **Meaning strictness**:
   - `Any 1` *(Default)* — any single active meaning or synonym passes.
   - `All active, count shown` *(Strict)* — one input slot per active meaning.
@@ -50,4 +50,4 @@ Auto-grading stays strict about scripts while remaining fair about human mistake
 
 <GuideSection id="personal-aids" title="Additive personal recall aids" />
 
-On every study card back — including shared and subscribed decks — you can add **personal synonyms** and **personal mnemonics** inline. Those aids live strictly in your private `user_overlays`, accept valid answers without inflating required counts, and never modify the deck author's original content.
+On every study card back — including shared and subscribed decks — you can add **personal synonyms** and **personal mnemonics** inline. Those aids stay strictly private in your account, accept valid answers without inflating required counts, and never modify the deck author's original content.

@@ -38,24 +38,24 @@
       "category": "Erstellung",
       "title": "Leitfaden zur Deck-Erstellung",
       "short_title": "Deck-Erstellung",
-      "summary": "Erstelle klare, wiederverwendbare Stapel mit Ankerlesungen, vokabelgetragenen Lesungen, Lektionsbäumen und sauberen Ebenen.",
+      "summary": "Erstelle klare, wiederverwendbare Decks mit einer Hauptlesung, Vokabellesungen, Lektionsbäumen und getrennten persönlichen Notizen.",
       "reading_time": "6 Min. Lesezeit",
       "sections": {
-        "why_momiji": "Warum Momiji-Stapel anders funktionieren",
-        "anchor_reading": "Ankerlesung + vokabelgetragene Lesungen",
-        "course_trees": "Kursbäume & Gleichwertigkeit",
-        "workbench_workflow": "Workflow in der Werkbank",
-        "overlays_and_locales": "Overlays & mehrsprachige Stapel"
+        "why_momiji": "Warum Momiji-Decks anders funktionieren",
+        "anchor_reading": "Eine Hauptlesung + Vokabellesungen",
+        "course_trees": "Kursbäume & Duplikat-Erkennung",
+        "workbench_workflow": "Werkzeuge im Deck-Editor",
+        "overlays_and_locales": "Anpassungen & mehrsprachige Decks"
       }
     },
     "study_and_practice": {
       "category": "Lernen",
       "title": "Lern- & Übungsleitfaden",
       "short_title": "Lernen & Üben",
-      "summary": "Verstehe Entitätsstempel, teste alle sechs echten Kartentypen (inkl. Kanji-Schreiben) und erfahre, wie Bewertung und Korrekturen funktionieren.",
+      "summary": "Verstehe Farben und Stempel, teste alle sechs echten Kartentypen (inkl. Kanji-Schreiben) und erfahre, wie Bewertung und Korrekturen funktionieren.",
       "reading_time": "5 Min. Lesezeit",
       "sections": {
-        "entity_system": "Entitätsfarben & Hanko-Stempel",
+        "entity_system": "Farben & Hanko-Stempel",
         "card_types": "Die sechs Kartentypen",
         "interactive_cards": "Alle sechs Karten live testen",
         "grading_and_strictness": "Bewertung & Strengegrade",

@@ -38,24 +38,24 @@
       "category": "Authoring",
       "title": "Deck Authoring Guide",
       "short_title": "Deck Authoring",
-      "summary": "Build clean, reusable decks using anchor readings, vocab-carried readings, nested lesson trees, and layered overlays.",
+      "summary": "Build clean, reusable decks using one main reading, vocabulary readings, nested lesson trees, and separate personal notes.",
       "reading_time": "6 min read",
       "sections": {
         "why_momiji": "Why Momiji decks work differently",
-        "anchor_reading": "Anchor reading + vocab-carried readings",
-        "course_trees": "Course trees & equivalence",
-        "workbench_workflow": "Workbench workflow",
-        "overlays_and_locales": "Overlays & multi-language decks"
+        "anchor_reading": "One main reading + vocabulary readings",
+        "course_trees": "Course trees & duplicate handling",
+        "workbench_workflow": "Deck editor tools",
+        "overlays_and_locales": "Customizations & multi-language decks"
       }
     },
     "study_and_practice": {
       "category": "Learning",
       "title": "Study & Practice Guide",
       "short_title": "Study & Practice",
-      "summary": "Understand entity stamps, try all six live card types (including Kanji writing), and learn how grading and escape hatches stay fair.",
+      "summary": "Understand colors and stamps, try all six live card types (including Kanji writing), and learn how grading and escape hatches stay fair.",
       "reading_time": "5 min read",
       "sections": {
-        "entity_system": "Entity colors & Hanko stamps",
+        "entity_system": "Colors & Hanko stamps",
         "card_types": "The six card types",
         "interactive_cards": "Try all six cards live",
         "grading_and_strictness": "Grading & strictness presets",
