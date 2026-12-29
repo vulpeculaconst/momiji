@@ -7,13 +7,14 @@
 Momiji is a self-hosted, multi-user Kanji & Radical study workspace and Spaced Repetition System (SRS) packaged as a single static Go/SQLite binary with an embedded React 19 offline-ready PWA.
 
 > [!WARNING]
-> **Early Alpha (`0.1.0-alpha.x`)**: Momiji is under active development. APIs, database schemas, and configuration defaults may change before `1.0.0`. FSRS review scheduling is on the roadmap and not yet finished.
+> **Early Alpha (`0.1.0-alpha.x`)**: Momiji is under active development. APIs, database schemas, and configuration defaults may change before `1.0.0`.
 
 ## Features
 
 - **Multi-user accounts & roles**: Invite/open registration, sessions, password resets, and admin management.
 - **Kanji, radical & vocabulary lexicon**: Built-in bilingual (`ja` / `en` / `de`) 214 Kangxi radical catalog paired with runtime sync for KANJIDIC2, JMdict vocabulary & German glosses (`MOMIJI_SYNC_VOCAB_SCOPE=common`), JmdictFurigana per-kanji reading alignment, KanjiVG stroke order & structural components (with KRADFILE fallback), and optional curated German gloss overlays.
 - **Nested decks & courses**: Kanji → Vocab and Built-from component deck hierarchies with anchor readings, per-locale overlays, sharing, and cloning.
+- **FSRS-6 spaced repetition (SRS)**: Deck enrollment, dependency-ordered lessons with guided stroke tracing and learn-check graduation, cross-deck canonical progress, sibling burying, timezone-aware daily rollover, and customizable FSRS retention and parameters.
 - **6-facet ad-hoc study sessions**: Typed, Flip, and Writing study modes with a stroke-guided Focus Canvas across kanji, radicals, and vocabulary.
 - **Personal study overlays & spotlight search**: Private mnemonics, notes, synonyms, tags, and bookmarks with fast keyboard-driven lookup.
 - **Bilingual interactive `/guides` & offline-ready PWA**: English and German UI, interactive study/product guides, zero external CDNs, and a strict static Content Security Policy.
