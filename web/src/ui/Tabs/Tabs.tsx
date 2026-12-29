@@ -163,7 +163,12 @@ export function Tabs<T extends string = string>({
               <span className="tabs-tab-content">
                 {item.icon && <Icon name={item.icon} className="icon-sm" />}
                 <span>{item.label}</span>
-                {item.count !== undefined && <span className="tabs-tab-count">{item.count}</span>}
+                {item.count !== undefined && (
+                  <>
+                    {" "}
+                    <span className="tabs-tab-count">{item.count}</span>
+                  </>
+                )}
               </span>
             </button>
           );

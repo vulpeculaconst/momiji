@@ -101,43 +101,64 @@ export function EntryRow({
     <>
       {leadingSlot !== undefined && leadingSlot !== null && leadingSlot !== false && (
         <span className="entry-row-leading">{leadingSlot}</span>
-      )}
+      )}{" "}
       {emblem !== undefined && emblem !== null && emblem !== false && (
         <span className="entry-row-emblem">{emblem}</span>
-      )}
+      )}{" "}
       <span className="entry-row-content">
         <span className="entry-row-body">
           <span className="entry-row-title-row">
             <span className="entry-row-title">{title}</span>
             {titleBadges !== undefined && titleBadges !== null && titleBadges !== false && (
-              <span className="entry-row-title-badges">{titleBadges}</span>
+              <>
+                {" "}
+                <span className="entry-row-title-badges">{titleBadges}</span>
+              </>
             )}
           </span>
           {subtitle !== undefined && subtitle !== null && subtitle !== false && (
-            <span className="entry-row-subtitle" lang={subtitleLang}>
-              {subtitle}
-            </span>
+            <>
+              {" "}
+              <span className="entry-row-subtitle" lang={subtitleLang}>
+                {subtitle}
+              </span>
+            </>
           )}
           {summary !== undefined && summary !== null && summary !== false && (
-            <span className="entry-row-summary">{summary}</span>
+            <>
+              {" "}
+              <span className="entry-row-summary">{summary}</span>
+            </>
           )}
           {footerSlot !== undefined && footerSlot !== null && footerSlot !== false && (
-            <span className="entry-row-footer">{footerSlot}</span>
+            <>
+              {" "}
+              <span className="entry-row-footer">{footerSlot}</span>
+            </>
           )}
         </span>
         {(hasMetaContent || showEntitySeal) && (
-          <span className="entry-row-meta">
-            {hasMetaContent && meta}
-            {showEntitySeal && (
-              <span className="entry-row-entity-seal">
-                <EntityStamp kind={entity} size="sm" />
-              </span>
-            )}
-          </span>
+          <>
+            {" "}
+            <span className="entry-row-meta">
+              {hasMetaContent && meta}
+              {showEntitySeal && (
+                <>
+                  {" "}
+                  <span className="entry-row-entity-seal">
+                    <EntityStamp kind={entity} size="sm" />
+                  </span>
+                </>
+              )}
+            </span>
+          </>
         )}
       </span>
       {trailingSlot !== undefined && trailingSlot !== null && trailingSlot !== false && (
-        <span className="entry-row-trailing">{trailingSlot}</span>
+        <>
+          {" "}
+          <span className="entry-row-trailing">{trailingSlot}</span>
+        </>
       )}
     </>
   );

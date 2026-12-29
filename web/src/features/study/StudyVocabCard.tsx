@@ -363,7 +363,7 @@ export function StudyVocabCard({
                             <span className="study-ref-chip" data-entity="kanji">
                               <span className="study-ref-chip-glyph" lang="ja">
                                 {k.character}
-                              </span>
+                              </span>{" "}
                               <span className="study-ref-chip-name">{k.primaryMeaning}</span>
                             </span>
                           ) : (
@@ -376,10 +376,9 @@ export function StudyVocabCard({
                             >
                               <span className="study-ref-chip-glyph" lang="ja">
                                 {k.character}
-                              </span>
-                              <span className="study-ref-chip-name">{k.primaryMeaning}</span>
+                              </span>{" "}
+                              <span className="study-ref-chip-name">{k.primaryMeaning}</span>{" "}
                               <span className="visually-hidden">
-                                {" "}
                                 {t("opens_in_new_tab", { ns: "common" })}
                               </span>
                             </a>

@@ -404,7 +404,7 @@ function StudyWritingCanvasFront({
                     </span>
                   ) : comp.kind === "radical" ? (
                     <Icon name="entity-radical-mark" className="study-ref-chip-mark" />
-                  ) : null}
+                  ) : null}{" "}
                   <span>{comp.displayName}</span>
                 </li>
               );
@@ -690,11 +690,13 @@ export function StudyWritingCard({
                           rel="noopener noreferrer"
                         >
                           {isPhonetic && (
-                            <Icon
-                              name="rikusho-phonetic"
-                              className="icon-sm"
-                              label={t("cards.phonetic_source", { ns: "study" })}
-                            />
+                            <>
+                              <Icon
+                                name="rikusho-phonetic"
+                                className="icon-sm"
+                                label={t("cards.phonetic_source", { ns: "study" })}
+                              />{" "}
+                            </>
                           )}
                           {comp.character ? (
                             <span className="study-ref-chip-glyph" lang="ja">
@@ -702,10 +704,9 @@ export function StudyWritingCard({
                             </span>
                           ) : comp.kind === "radical" ? (
                             <Icon name="entity-radical-mark" className="study-ref-chip-mark" />
-                          ) : null}
-                          <span className="study-ref-chip-name">{comp.displayName}</span>
+                          ) : null}{" "}
+                          <span className="study-ref-chip-name">{comp.displayName}</span>{" "}
                           <span className="visually-hidden">
-                            {" "}
                             {t("opens_in_new_tab", { ns: "common" })}
                           </span>
                         </a>
