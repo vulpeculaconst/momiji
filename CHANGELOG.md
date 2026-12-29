@@ -6,6 +6,14 @@
 ### Bug Fixes
 
 * **ci:** split Go lint/test jobs and guard release PR freshness ([f77004e](https://github.com/vulpeculaconst/momiji/commit/f77004eb0a00bca7ff29cceb3b012bb763a12543))
+* **web:** emit `popover="manual"` on toasts only when native Popover API is available and add explicit accessible-name spacing in `Tabs`, `EntryRow`, and study chips ([c19d46e](https://github.com/vulpeculaconst/momiji/commit/c19d46e8a1141def200083051e0acfbcb19119fb))
+
+
+### Dependencies
+
+* **deps:** bump `react-router` from 7.18.7 to 8.5.5 ([15da32f](https://github.com/vulpeculaconst/momiji/commit/15da32f0e2658d4cf7a124a231f3ca6f381b8fcb))
+* **deps:** bump `@testing-library/jest-dom` from 6.9.1 to 8.0.0 ([a87d2bd](https://github.com/vulpeculaconst/momiji/commit/a87d2bd949027964a4fee6849d2e646da0c4bbc6))
+* **deps:** bump `jsdom` from 26.1.0 to 31.3.0 ([c19d46e](https://github.com/vulpeculaconst/momiji/commit/c19d46e8a1141def200083051e0acfbcb19119fb))
 
 ## [0.1.0-alpha.9](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.8...v0.1.0-alpha.9) (2026-12-28)
 
