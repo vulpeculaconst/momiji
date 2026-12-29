@@ -67,7 +67,7 @@ export function AppShell({
   const { t } = useTranslation("common");
   const { pathname } = useLocation();
   const compactHeader = useMediaQuery(COMPACT_HEADER_QUERY);
-  const isHome = pathname === "/";
+  const isHome = pathname === "/" || pathname.startsWith("/srs");
   const isLexicon = pathname.startsWith("/lexicon");
   const isCollections = pathname.startsWith("/decks");
   const isBookmarks = pathname.startsWith("/bookmarks");

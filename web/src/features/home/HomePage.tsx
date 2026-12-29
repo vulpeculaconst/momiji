@@ -8,8 +8,18 @@ import { Link, useNavigate } from "react-router";
 import { useShortcutPlatform } from "../../lib/shortcuts";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import { Button, Divider, FormField, Icon, Surface } from "../../ui";
+import { useOptionalAuth } from "../auth";
+import { SRSHomeDashboard } from "../srs";
 
 export function HomePage() {
+  const auth = useOptionalAuth();
+  if (auth?.user && !auth.user.mustChangePassword) {
+    return <SRSHomeDashboard />;
+  }
+  return <LexiconHomePage />;
+}
+
+function LexiconHomePage() {
   const { t, i18n } = useTranslation(["common", "lexicon"]);
   const navigate = useNavigate();
   const platform = useShortcutPlatform();

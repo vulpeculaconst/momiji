@@ -1,0 +1,882 @@
+@layer components {
+  /* =========================================================================
+   * SRS Home Dashboard, Deck Configure & Optional WaniKani Lesson Picker
+   * Built strictly on locked tokens.css (Warm Washi / Charcoal Dark + P2)
+   * Zero inline styles, zero straight 1px row dividers, >= 44px touch targets.
+   * ========================================================================= */
+
+  .srs-folio-grid,
+  .srs-deck-panel,
+  .srs-picker-shell {
+    --srs-cov-known: var(--color-success);
+    --srs-cov-learning: var(--entity-kanji-border);
+    --srs-cov-new: var(--color-surface);
+    --srs-cov-suspended: var(--color-border-strong);
+  }
+
+  .srs-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .srs-muted {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    line-height: 1.5;
+  }
+
+  /* Desktop-only keyboard shortcut hints */
+  .srs-kbd-desktop {
+    display: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .srs-kbd-desktop {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: 1.3rem;
+      block-size: 1.3rem;
+      padding-inline: 0.3rem;
+      border-radius: var(--radius-code);
+      border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+      font-family: var(--font-mono);
+      font-size: 0.6875rem;
+      font-weight: 500;
+      line-height: 1;
+      opacity: 0.85;
+    }
+  }
+
+  /* =========================================================================
+   * Coverage Bar (SVG rects — zero inline style attributes, CSP-safe)
+   * ========================================================================= */
+  .srs-cov-track {
+    inline-size: 100%;
+    block-size: 0.375rem;
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    background-color: var(--srs-cov-new);
+    border: 1px solid var(--color-border);
+  }
+
+  .srs-cov-svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .srs-cov-seg-known {
+    fill: var(--srs-cov-known);
+  }
+
+  .srs-cov-seg-learning {
+    fill: var(--srs-cov-learning);
+  }
+
+  .srs-cov-seg-suspended {
+    fill: var(--srs-cov-suspended);
+  }
+
+  /* =========================================================================
+   * Shared Anchored Configure Popover
+   * ========================================================================= */
+  .srs-config-popover {
+    display: grid;
+    gap: var(--space-3);
+    min-inline-size: 18rem;
+    max-inline-size: min(calc(100vw - 1.5rem), 22rem);
+    padding: var(--space-3);
+  }
+
+  .srs-pop-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .srs-pop-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-base);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .srs-pop-section {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .srs-pop-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .srs-pop-label {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+  }
+
+  .srs-facet-list {
+    display: grid;
+    gap: 0.15rem;
+  }
+
+  .srs-check-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-sm);
+    color: var(--color-text);
+    cursor: pointer;
+
+    &:has(input:disabled) {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    &:hover:not(:has(input:disabled)) {
+      background-color: var(--color-wash-hover);
+    }
+
+    & input[type="checkbox"] {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+      accent-color: var(--color-accent-fill);
+      flex: none;
+    }
+  }
+
+  .srs-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .srs-stepper-val {
+    min-inline-size: 2.75rem;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text);
+  }
+
+  .srs-unenroll-check {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-sm);
+    color: var(--color-text);
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--color-wash-hover);
+    }
+
+    & input[type="checkbox"] {
+      inline-size: 1.125rem;
+      block-size: 1.125rem;
+      accent-color: var(--color-accent-fill);
+      flex: none;
+    }
+  }
+
+  .srs-unenroll-body {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  /* =========================================================================
+   * Home SRS Editorial Folio (Variant A Spine: 1.55fr / 0.9fr)
+   * ========================================================================= */
+  .srs-folio-grid {
+    display: grid;
+    gap: var(--space-10);
+    align-items: start;
+  }
+
+  @media (min-width: 52rem) {
+    .srs-folio-grid {
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.9fr);
+      gap: var(--space-12);
+    }
+  }
+
+  .srs-folio-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    min-inline-size: 0;
+  }
+
+  .srs-hero-block {
+    display: grid;
+    gap: var(--space-4);
+
+    & h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: var(--text-2xl);
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+  }
+
+  .srs-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .srs-resume-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .srs-resume-copy {
+    display: grid;
+    gap: 0.15rem;
+    min-inline-size: 0;
+  }
+
+  .srs-resume-title {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .srs-resume-meta {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .srs-deck-section {
+    display: grid;
+    gap: var(--space-4);
+
+    & h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: var(--text-lg);
+      font-weight: 600;
+      line-height: 1.25;
+    }
+  }
+
+  .srs-deck-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  /* Gap + hover wash only — zero straight 1px rules between rows */
+  .srs-deck-row {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border-radius: var(--radius-squircle-sm);
+    background-color: transparent;
+    transition: background-color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+      background-color: var(--color-wash-hover);
+    }
+  }
+
+  .srs-deck-row-top {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .srs-deck-title-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .srs-deck-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: 600;
+    color: var(--color-text);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--color-accent);
+    }
+  }
+
+  .srs-deck-title-revoked {
+    font-style: italic;
+    color: var(--color-text-secondary);
+
+    &:hover {
+      color: var(--color-text-secondary);
+    }
+  }
+
+  .srs-deck-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .srs-deck-counts {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .srs-deck-due {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    color: var(--color-text);
+  }
+
+  /* Aside — Today's Ledger (zero vertical T-junction rules) */
+  .srs-ledger-aside {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
+    padding-block-start: var(--space-1);
+
+    & h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: var(--text-lg);
+      font-weight: 600;
+      line-height: 1.25;
+    }
+  }
+
+  .srs-ledger-dl {
+    margin: 0;
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .srs-ledger-item {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+
+    & dt {
+      font-size: var(--text-sm);
+      color: var(--color-text-secondary);
+    }
+
+    & dd {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: var(--text-base);
+      font-weight: 500;
+      color: var(--color-text);
+    }
+  }
+
+  /* All-caught-up calm state (FallenLeavesIllustration) */
+  .srs-calm-state {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-3);
+    padding-block: var(--space-2);
+  }
+
+  .srs-fallen-leaves {
+    inline-size: 4.75rem;
+    block-size: 4.75rem;
+  }
+
+  /* Empty 0-decks frontispiece (Tatsutagawa woodblock vignette) */
+  .srs-empty-grid {
+    display: grid;
+    gap: var(--space-8);
+    align-items: center;
+    padding-block: var(--space-4);
+  }
+
+  @media (min-width: 52rem) {
+    .srs-empty-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+      gap: var(--space-12);
+    }
+  }
+
+  .srs-empty-copy {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+    max-inline-size: 38ch;
+
+    & h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: var(--text-2xl);
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+  }
+
+  .srs-empty-art {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 4%;
+      border-radius: 50%;
+      pointer-events: none;
+      background: light-dark(
+        none,
+        radial-gradient(
+          ellipse at center,
+          rgb(242 239 232 / 0.11) 0%,
+          rgb(242 239 232 / 0.03) 56%,
+          transparent 78%
+        )
+      );
+    }
+
+    & img {
+      position: relative;
+      display: block;
+      inline-size: min(100%, 26rem);
+      block-size: auto;
+      user-select: none;
+      pointer-events: none;
+    }
+  }
+
+  /* =========================================================================
+   * Deck Page SRS Integration Strip
+   * ========================================================================= */
+  .srs-deck-panel {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .srs-deck-stat-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-5);
+  }
+
+  .srs-deck-stat {
+    display: grid;
+    gap: 0.15rem;
+  }
+
+  .srs-deck-stat-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-xl);
+    font-weight: 500;
+    color: var(--color-text);
+  }
+
+  .srs-deck-stat-lbl {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .srs-deck-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .srs-deck-unenrolled {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .srs-deck-unenrolled-cov {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  /* =========================================================================
+   * Optional WaniKani-Style Lesson Picker
+   * ========================================================================= */
+  .srs-picker-shell {
+    display: grid;
+    gap: var(--space-8);
+    padding-block-end: 6.5rem;
+  }
+
+  .srs-picker-header {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .srs-picker-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .srs-picker-search {
+    inline-size: min(100%, 16rem);
+  }
+
+  .srs-picker-budget {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .srs-picker-budget-label {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .srs-picker-group {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .srs-picker-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .srs-picker-group-title {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .srs-picker-group-count {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+  }
+
+  .srs-tile-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
+    gap: var(--space-2);
+  }
+
+  @media (min-width: 44rem) {
+    .srs-tile-grid {
+      grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr));
+      gap: var(--space-3);
+    }
+  }
+
+  .srs-tile {
+    position: relative;
+    inline-size: 100%;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.3rem;
+    min-block-size: 5rem;
+    min-inline-size: 2.75rem;
+    padding: var(--space-3) var(--space-2) var(--space-2);
+    border-radius: var(--radius-squircle-sm);
+    border: 1.5px solid color-mix(in srgb, var(--entity-border) 42%, transparent);
+    background-color: var(--entity-tint);
+    color: var(--entity-ink);
+    cursor: pointer;
+    text-align: center;
+    transition:
+      border-color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out);
+
+    &:hover {
+      border-color: var(--entity-ink);
+    }
+
+    &[aria-pressed="true"] {
+      border: 2px solid var(--entity-ink);
+      box-shadow: inset 0 0 0 1px var(--entity-ink);
+    }
+
+    &[data-locked="true"] {
+      background-color: var(--color-surface);
+      border-style: dashed;
+      border-color: var(--color-border-strong);
+      color: var(--color-text-secondary);
+    }
+  }
+
+  .srs-tile-glyph {
+    font-family: var(--font-ja-display);
+    font-size: 1.75rem;
+    font-weight: 500;
+    line-height: 1.1;
+    color: var(--color-text);
+  }
+
+  .srs-tile[data-entity="vocab"] .srs-tile-glyph {
+    font-family: var(--font-ja);
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .srs-tile-gloss {
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-xs);
+    color: var(--entity-ink);
+  }
+
+  .srs-tile[data-locked="true"] .srs-tile-glyph,
+  .srs-tile[data-locked="true"] .srs-tile-gloss {
+    color: var(--color-text-secondary);
+  }
+
+  .srs-tile-badge {
+    position: absolute;
+    inset-block-start: 0.3rem;
+    inset-inline-end: 0.35rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: var(--entity-ink);
+    opacity: 0.82;
+  }
+
+  .srs-tile-check {
+    position: absolute;
+    inset-block-start: 0.3rem;
+    inset-inline-start: 0.3rem;
+    inline-size: 1.15rem;
+    block-size: 1.15rem;
+    border-radius: 50%;
+    background-color: var(--entity-ink);
+    color: var(--color-bg);
+    display: grid;
+    place-items: center;
+
+    & svg {
+      inline-size: 0.75rem;
+      block-size: 0.75rem;
+    }
+  }
+
+  .srs-tile-lock {
+    position: absolute;
+    inset-block-start: 0.3rem;
+    inset-inline-end: 0.3rem;
+    inline-size: 0.95rem;
+    block-size: 0.95rem;
+    color: var(--color-text-secondary);
+  }
+
+  /* Sticky bottom selection bar */
+  .srs-picker-bar {
+    position: fixed;
+    inset-block-end: 0;
+    inset-inline: 0;
+    z-index: 30;
+    background-color: var(--color-surface-elevated);
+    border-block-start: 1px solid var(--color-border-strong);
+    box-shadow: var(--shadow-md);
+  }
+
+  .srs-picker-bar-inner {
+    inline-size: min(100%, var(--measure-container));
+    margin-inline: auto;
+    padding: var(--space-3) var(--space-4);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .srs-picker-summary {
+    display: grid;
+    gap: 0.3rem;
+    min-inline-size: 12rem;
+    flex: 1 1 14rem;
+  }
+
+  .srs-picker-count {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text);
+  }
+
+  .srs-facet-meter {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    block-size: 0.5rem;
+    max-inline-size: 18rem;
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+  }
+
+  .srs-meter-seg {
+    flex: 1 1 0;
+    min-inline-size: 3px;
+
+    &[data-entity="radical"] {
+      background-color: var(--entity-radical-ink);
+    }
+
+    &[data-entity="kanji"] {
+      background-color: var(--entity-kanji-ink);
+    }
+
+    &[data-entity="vocab"] {
+      background-color: var(--entity-vocab-ink);
+    }
+
+    &[data-empty="true"] {
+      background-color: transparent;
+    }
+  }
+
+  .srs-picker-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* Locked prereq list in <dialog> */
+  .srs-prereq-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .srs-prereq-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface);
+  }
+
+  .srs-prereq-glyph {
+    font-family: var(--font-ja-display);
+    font-size: 1.5rem;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-text);
+  }
+
+  .srs-prereq-info {
+    display: grid;
+    gap: 0.2rem;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .srs-prereq-label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text);
+  }
+
+  .srs-prereq-bar {
+    inline-size: 100%;
+    block-size: 0.35rem;
+    border-radius: var(--radius-full);
+    background-color: var(--color-border);
+    overflow: hidden;
+  }
+
+  .srs-prereq-bar-svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .srs-prereq-bar-fill {
+    fill: var(--entity-kanji-border);
+  }
+
+  @media (forced-colors: active) {
+    .srs-cov-track,
+    .srs-facet-meter {
+      border-color: CanvasText;
+    }
+
+    .srs-tile[aria-pressed="true"] {
+      outline: 2px solid Highlight;
+      outline-offset: -3px;
+    }
+  }
+}

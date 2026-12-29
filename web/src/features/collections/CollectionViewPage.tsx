@@ -14,6 +14,7 @@ import {
   collectionDetailQueryOptions,
   collectionItemsInfiniteOptions,
 } from "@momiji/react/collections";
+import { useSRSDeckSummaryQuery, useSRSEnrollmentsQuery } from "@momiji/react/srs";
 import { useActiveStudySessionsQuery } from "@momiji/react/study";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useId, useMemo, useState } from "react";
@@ -38,6 +39,7 @@ import {
   type SegmentedControlOption,
   UserIdentity,
 } from "../../ui";
+import { DeckSRSPanel } from "../srs/DeckSRSPanel";
 import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
 import { StudyLaunchDialog } from "../study/StudyLaunchDialog";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
@@ -81,6 +83,20 @@ export function CollectionViewPage() {
   const detailQuery = useQuery(collectionDetailQueryOptions(apiClient, collectionId, locale));
 
   const collection = detailQuery.data;
+
+  const canFetchSrs = Boolean(
+    collection && (collection.totalItemCount > 0 || collection.itemCount > 0),
+  );
+  const deckSummaryQuery = useSRSDeckSummaryQuery(collectionId, canFetchSrs);
+  const isEnrolledInSrs = Boolean(deckSummaryQuery.data?.enrolled);
+  const enrollmentsQuery = useSRSEnrollmentsQuery(canFetchSrs && isEnrolledInSrs);
+  const rootCollectionId = collection?.ancestors[0]?.id ?? collection?.id ?? "";
+  const matchingEnrollment = useMemo(
+    () =>
+      enrollmentsQuery.data?.items.find((enr) => enr.rootCollectionId === rootCollectionId) ??
+      undefined,
+    [enrollmentsQuery.data?.items, rootCollectionId],
+  );
 
   const activeSessionsQuery = useActiveStudySessionsQuery(collectionId, Boolean(collection));
   const activeSessions = activeSessionsQuery.data?.items ?? [];
@@ -232,7 +248,10 @@ export function CollectionViewPage() {
         actions={
           <div className="collections-head-actions">
             {canPractice && (
-              <Button variant="primary" onClick={() => setPracticeOpen(true)}>
+              <Button
+                variant={isEnrolledInSrs ? "secondary" : "primary"}
+                onClick={() => setPracticeOpen(true)}
+              >
                 {t("study:actions.practice_deck")}
               </Button>
             )}
@@ -331,6 +350,16 @@ export function CollectionViewPage() {
 
       {subscribeMutation.isError && (
         <ApiErrorBanner error={subscribeMutation.error} namespace="collections" />
+      )}
+
+      {canPractice && deckSummaryQuery.data && (
+        <DeckSRSPanel
+          collectionId={collection.id}
+          rootCollectionId={rootCollectionId}
+          collectionTitle={collection.title}
+          summary={deckSummaryQuery.data}
+          enrollment={matchingEnrollment}
+        />
       )}
 
       {activeSessions.length > 0 && (

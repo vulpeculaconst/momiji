@@ -34,6 +34,7 @@ import {
 import { BookmarksPage } from "./features/overlays";
 import { AccountSettingsPage, AdminInvitesPage, AdminUsersPage } from "./features/settings";
 import { SpotlightDialog } from "./features/spotlight/SpotlightDialog";
+import { LessonPickerPage } from "./features/srs";
 import { StudySessionPage } from "./features/study";
 import { apiClient, subscribeAuthError } from "./lib/api";
 import { appBuildInfo } from "./lib/buildInfo";
@@ -126,6 +127,7 @@ function AppContent() {
             </Route>
 
             <Route element={<RequireAuth />}>
+              <Route path="/srs/lessons/picker" element={<LessonPickerPage />} />
               <Route path="/bookmarks" element={<BookmarksPage />} />
               <Route path="/decks" element={<CollectionsHubPage />} />
               <Route path="/decks/:collectionId" element={<CollectionViewPage />} />
