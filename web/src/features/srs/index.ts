@@ -4,7 +4,18 @@ export {
   type DeckConfigurePopoverProps,
 } from "./DeckConfigurePopover";
 export { DeckSRSPanel, type DeckSRSPanelProps } from "./DeckSRSPanel";
+export {
+  type EntryInfoEntry,
+  EntryInfoTabs,
+  type EntryInfoTabsProps,
+} from "./EntryInfoTabs";
+export {
+  GuidedStrokeTrace,
+  type GuidedStrokeTraceProps,
+  type TraceGuidanceMode,
+} from "./GuidedStrokeTrace";
 export { LessonPickerPage } from "./LessonPickerPage";
 export { LockedPrereqDialog, type LockedPrereqDialogProps } from "./LockedPrereqDialog";
 export { SRSHomeDashboard } from "./SRSHomeDashboard";
+export { SRSLessonSessionPage } from "./SRSLessonSessionPage";
 export { UnenrollDeckDialog, type UnenrollDeckDialogProps } from "./UnenrollDeckDialog";
