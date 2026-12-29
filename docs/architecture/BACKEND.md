@@ -22,7 +22,7 @@ pkg/apierr/           -> App-agnostic, stdlib-only JSON APIError envelope (zero 
 pkg/duration/         -> Human-readable duration parsing helper
 pkg/jobs/             -> App-agnostic, stdlib-only job runner, single-flight orchestration, and job_id context log propagation
 pkg/publicid/         -> Opaque URL-safe alphanumeric public ID generator and validator
-pkg/richtext/         -> Pure-Go RichDoc v1 JSON AST validator, anti-DoS limits, NFC/URL checks, & FTS5 plain-text extractor (Huma v2 adapter in pkg/richtext/humarichtext)
+pkg/richtext/         -> Pure-Go RichDoc v1 JSON AST validator (`termHighlight`, `ruby`, `callout`), anti-DoS limits, NFC/URL checks, & FTS5 plain-text extractor (Huma v2 adapter in pkg/richtext/humarichtext)
 pkg/search/           -> App-agnostic FTS5 query parsing and builder helpers
 web/                  -> Embedded Vite + PWA production bundle (web/dist via //go:embed all:dist)
 internal/

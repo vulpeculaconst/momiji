@@ -41,7 +41,7 @@ Momiji targets **`Baseline 2024 / Newly available`** with progressive enhancemen
 
 All JS, CSS, SVGs, and the 6 `@fontsource` fonts are bundled locally with zero external CDNs. Strict static CSP (`script-src 'self'`, `style-src 'self'`, `worker-src 'self'`) forbids inline scripts, inline `style=` props, `'unsafe-inline'`, and `'unsafe-eval'`; pre-paint theme initialization loads from external `web/public/theme-init.js` immediately after `<meta name="color-scheme" content="light dark">`.
 
-User-authored rich prose (`RichDoc` v1 AST in `@momiji/core/richtext`) renders via the zero-TipTap, zero-`dangerouslySetInnerHTML` `<RichTextRenderer />` AST component (0 KB editor cost on read-only views) and edits via the lazy-loaded headless **TipTap v3 (MIT)** `<RichTextEditor />` (`full` / `compact` variants).
+User-authored rich prose (`RichDoc` v1 AST in `@momiji/core/richtext`, including `termHighlight`, inline `ruby` furigana, and `callout` blocks) renders via the zero-TipTap, zero-`dangerouslySetInnerHTML` `<RichTextRenderer />` AST component (0 KB editor cost on read-only views) and edits via the modular lazy-loaded headless **TipTap v3 (MIT)** `<RichTextEditor />` (`full` / `compact` variants).
 
 ## 5. Internationalization Ownership
 
