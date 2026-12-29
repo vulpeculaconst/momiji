@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.0-alpha.11](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.10...v0.1.0-alpha.11) (2026-12-29)
+
+
+### Features
+
+* **richtext:** add callout block node across Go, core, renderer, and editor ([3772fc7](https://github.com/vulpeculaconst/momiji/commit/3772fc765d759da8891c787be2b2790a57a250af))
+* **richtext:** add ruby furigana node across Go, core, renderer, and editor ([7c633bb](https://github.com/vulpeculaconst/momiji/commit/7c633bbd26093b6717ff9f7ed58eaf44b3cfe7a0))
+
+
+### Bug Fixes
+
+* **richtext,web:** resolve Slice 2 review findings ([107d8e4](https://github.com/vulpeculaconst/momiji/commit/107d8e48e436cd80272cea66d7eb1ed06487405a))
+* **web:** improve caret contrast and selection clarity in rich-text highlights ([3d54b2e](https://github.com/vulpeculaconst/momiji/commit/3d54b2e2967605bd19cd87e67cab6379bb61ecd3))
+
+
+### Refactoring
+
+* **richtext,web:** make core specs declarative and modularize RichTextEditor ([e4c8ad6](https://github.com/vulpeculaconst/momiji/commit/e4c8ad6b08346fe48a79fb5f40e14223e4a99f3f))
+
 ## [0.1.0-alpha.10](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.9...v0.1.0-alpha.10) (2026-12-29)
 
 
