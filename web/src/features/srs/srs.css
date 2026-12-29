@@ -143,7 +143,7 @@
     cursor: pointer;
 
     &:has(input:disabled) {
-      opacity: 0.6;
+      color: var(--color-text-muted);
       cursor: not-allowed;
     }
 
@@ -156,6 +156,23 @@
       block-size: 1.125rem;
       accent-color: var(--color-accent-fill);
       flex: none;
+    }
+  }
+
+  .srs-pop-link {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text);
+    text-decoration: none;
+
+    &:hover {
+      background-color: var(--color-wash-hover);
     }
   }
 
@@ -735,7 +752,7 @@
     color: var(--color-text-secondary);
   }
 
-  /* Sticky bottom selection bar */
+  /* Sticky bottom selection bar (stacked cleanly above .mobile-bottom-nav at <= 66rem) */
   .srs-picker-bar {
     position: fixed;
     inset-block-end: 0;
@@ -744,6 +761,16 @@
     background-color: var(--color-surface-elevated);
     border-block-start: 1px solid var(--color-border-strong);
     box-shadow: var(--shadow-md);
+  }
+
+  @media (max-width: 66rem) {
+    .srs-picker-shell {
+      padding-block-end: calc(12.5rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .srs-picker-bar {
+      inset-block-end: calc(3.25rem + max(var(--space-2), env(safe-area-inset-bottom, 0px)) + 1px);
+    }
   }
 
   .srs-picker-bar-inner {
@@ -1012,10 +1039,20 @@
   }
 
   .srs-tablist {
+    position: relative;
     display: flex;
     overflow-x: auto;
     gap: var(--space-1);
-    border-block-end: 1px solid var(--color-border);
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block-end: 0;
+      inset-inline: 0;
+      block-size: 1px;
+      background: var(--divider-fade);
+      pointer-events: none;
+    }
   }
 
   .srs-tab {
@@ -1563,7 +1600,7 @@
     cursor: pointer;
 
     &:disabled {
-      opacity: 0.55;
+      color: var(--color-text-muted);
       cursor: not-allowed;
     }
 
@@ -1752,6 +1789,41 @@
     }
   }
 
+  @media (max-width: 34rem) {
+    .srs-fsrs-strip:not([data-cols="2"]) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      padding-inline: var(--space-4);
+
+      & > .srs-fsrs-btn:nth-child(1) {
+        border-start-start-radius: var(--radius-strip-outer);
+        border-start-end-radius: var(--radius-strip-inner);
+        border-end-start-radius: var(--radius-strip-inner);
+        border-end-end-radius: var(--radius-strip-inner);
+      }
+
+      & > .srs-fsrs-btn:nth-child(2) {
+        border-start-start-radius: var(--radius-strip-inner);
+        border-start-end-radius: var(--radius-strip-outer);
+        border-end-start-radius: var(--radius-strip-inner);
+        border-end-end-radius: var(--radius-strip-inner);
+      }
+
+      & > .srs-fsrs-btn:nth-child(3) {
+        border-start-start-radius: var(--radius-strip-inner);
+        border-start-end-radius: var(--radius-strip-inner);
+        border-end-start-radius: var(--radius-strip-outer);
+        border-end-end-radius: var(--radius-strip-inner);
+      }
+
+      & > .srs-fsrs-btn:nth-child(4) {
+        border-start-start-radius: var(--radius-strip-inner);
+        border-start-end-radius: var(--radius-strip-inner);
+        border-end-start-radius: var(--radius-strip-inner);
+        border-end-end-radius: var(--radius-strip-outer);
+      }
+    }
+  }
+
   .srs-fsrs-btn {
     display: grid;
     justify-items: center;
@@ -1856,9 +1928,33 @@
       outline: 2px solid Highlight;
     }
 
-    .srs-progress-fill {
+    .srs-progress-fill,
+    .srs-cov-seg-known,
+    .srs-prereq-bar-fill {
       fill: Highlight;
       forced-color-adjust: none;
+    }
+
+    .srs-cov-seg-learning,
+    .srs-cov-seg-suspended {
+      fill: CanvasText;
+      forced-color-adjust: none;
+    }
+
+    .srs-stroke-dot[data-state="done"] {
+      background-color: CanvasText;
+      border-color: CanvasText;
+    }
+
+    .srs-stroke-dot[data-state="active"] {
+      background-color: Highlight;
+      border-color: Highlight;
+    }
+
+    .srs-tile-check {
+      background-color: Highlight;
+      color: HighlightText;
+      border: 1px solid HighlightText;
     }
   }
 }

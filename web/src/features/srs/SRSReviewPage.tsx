@@ -88,7 +88,7 @@ function hasOpenOverlay(): boolean {
 function getPromptCue(card: SRSReviewCardDTO, t: (key: string) => string): string {
   switch (card.cardType) {
     case "radical_naming":
-      return t("common:entity.radical");
+      return t("study:cards.radical_name_placeholder");
     case "kanji_meaning":
       return t("study:cards.meaning_placeholder");
     case "kanji_reading":
@@ -116,10 +116,11 @@ function renderCapHero(card: SRSReviewCardDTO, revealed: boolean) {
       />
     );
   }
-  if (card.cardType === "kanji_writing") {
+  if (card.cardType === "radical_naming" && !card.payload.character) {
     return (
-      <span className="study-kanji-glyph" lang="ja">
-        {card.payload.character}
+      <span className="study-radical-mark-hero">
+        <Icon name="entity-radical-mark" className="icon-md" />
+        <span>{card.payload.slug}</span>
       </span>
     );
   }
@@ -176,6 +177,7 @@ export function SRSReviewPage() {
 
   const startedCardIdRef = useRef<string | null>(null);
   const delayTriggeredForRef = useRef<string | null>(null);
+  const delayDeadlineRef = useRef<number>(0);
   const overlayInFlightRef = useRef(false);
 
   const items = queueQuery.data?.items ?? EMPTY_ITEMS;
@@ -222,12 +224,13 @@ export function SRSReviewPage() {
     }
   }, [activeCard]);
 
-  // Trigger 1.5s Mistake Delay on Typed/Writing incorrect or dont_know reveal (once per card).
+  // Trigger 1.5s Mistake Delay on Typed/Writing initial incorrect or dont_know reveal (once per card).
   useEffect(() => {
     if (
       !activeCard ||
       modality === "flip" ||
       controller.phase !== "revealed" ||
+      controller.overridden ||
       controller.settledOutcome === null ||
       controller.settledOutcome === "correct"
     ) {
@@ -237,25 +240,31 @@ export function SRSReviewPage() {
       return;
     }
     delayTriggeredForRef.current = activeCard.cardId;
+    delayDeadlineRef.current = Date.now() + MISTAKE_DELAY_MS;
     setDelayRemainingMs(MISTAKE_DELAY_MS);
-  }, [activeCard, controller.phase, controller.settledOutcome, modality]);
+  }, [activeCard, controller.overridden, controller.phase, controller.settledOutcome, modality]);
 
-  // Tick down Mistake Delay timer.
+  // Single interval while Mistake Delay is active (computes from deadline to avoid drift).
+  const isDelayActive = delayRemainingMs > 0;
   useEffect(() => {
-    if (delayRemainingMs <= 0) {
+    if (!isDelayActive) {
       return;
     }
     const timer = window.setInterval(() => {
-      setDelayRemainingMs((prev) => Math.max(0, prev - MISTAKE_DELAY_TICK_MS));
+      const remaining = Math.max(0, delayDeadlineRef.current - Date.now());
+      setDelayRemainingMs(remaining);
+      if (remaining === 0) {
+        window.clearInterval(timer);
+      }
     }, MISTAKE_DELAY_TICK_MS);
     return () => {
       window.clearInterval(timer);
     };
-  }, [delayRemainingMs]);
+  }, [isDelayActive]);
 
   const showGradeTuning = settingsQuery.data?.showGradeTuning ?? false;
   const flipFourButtons = settingsQuery.data?.flipFourButtons ?? false;
-  const burySiblings = settingsQuery.data?.burySiblings ?? true;
+  const burySiblings = settingsQuery.data?.burySiblings ?? false;
 
   const autoOutcome: "correct" | "incorrect" =
     controller.settledOutcome === "correct" ? "correct" : "incorrect";
@@ -455,7 +464,11 @@ export function SRSReviewPage() {
       }
 
       if (modality !== "flip") {
-        if ((event.key === "t" || event.key === "T") && !isInteractiveElement(event.target)) {
+        if (
+          (event.key === "t" || event.key === "T") &&
+          (tuneOpen || !hasOpenOverlay()) &&
+          !isInteractiveElement(event.target)
+        ) {
           event.preventDefault();
           setTuneOpen((prev) => !prev);
           return;
@@ -476,8 +489,8 @@ export function SRSReviewPage() {
 
       const digitsAllowed =
         tuneOpen ||
-        (modality !== "flip" && showGradeTuning) ||
-        (modality === "flip" && flipFourButtons);
+        (!hasOpenOverlay() &&
+          ((modality !== "flip" && showGradeTuning) || (modality === "flip" && flipFourButtons)));
 
       if (digitsAllowed && ["1", "2", "3", "4"].includes(event.key)) {
         const ratingMap: Record<string, SRSRating> = {
@@ -608,6 +621,7 @@ export function SRSReviewPage() {
               type="button"
               className="study-modality-btn"
               aria-pressed={isFlip}
+              disabled={isRevealed || gradeMutation.isPending}
               aria-label={`${t("study:settings.modality_label")}: ${isFlip ? t("study:settings.modality.flip") : t("study:settings.modality.typed")}`}
               onClick={() => setModality((prev) => (prev === "flip" ? "typed" : "flip"))}
             >
@@ -677,6 +691,10 @@ export function SRSReviewPage() {
                       <span>{t("study:writing.snap_strokes")}</span>
                     </label>
                   </div>
+
+                  {updateSettingsMutation.isError && (
+                    <ApiErrorBanner error={updateSettingsMutation.error} namespace="srs" />
+                  )}
                 </>
               )}
             </Popover.Content>

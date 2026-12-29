@@ -65,7 +65,7 @@ export function DeckConfigurePopover({
   );
 
   const handleStatusChange = (status: "active" | "paused") => {
-    if (status === enrollment.status) {
+    if (!enrollment.accessible || status === enrollment.status) {
       return;
     }
     updateMutation.mutate({
@@ -75,7 +75,10 @@ export function DeckConfigurePopover({
   };
 
   const handlePriorityStep = (delta: number) => {
-    const nextPriority = Math.max(0, enrollment.priority + delta);
+    if (!enrollment.accessible) {
+      return;
+    }
+    const nextPriority = Math.min(1_000_000, Math.max(0, enrollment.priority + delta));
     if (nextPriority === enrollment.priority) {
       return;
     }
@@ -86,6 +89,9 @@ export function DeckConfigurePopover({
   };
 
   const handleCapStep = (direction: -1 | 1) => {
+    if (!enrollment.accessible) {
+      return;
+    }
     const current = enrollment.dailyNewFacetsLimit;
     let nextCap: number | null;
     if (direction === -1) {
@@ -109,6 +115,9 @@ export function DeckConfigurePopover({
   };
 
   const handleToggleCardType = (cardType: StudyCardType) => {
+    if (!enrollment.accessible) {
+      return;
+    }
     const isChecked = effectiveSet.has(cardType);
     if (isChecked && effectiveSet.size <= 1) {
       return;

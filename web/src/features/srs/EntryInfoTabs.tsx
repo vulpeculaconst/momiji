@@ -273,7 +273,7 @@ export function EntryInfoTabs({
                 />
               </div>
             )}
-            {payload.kanjiReadingHints.length > 0 && (
+            {payload.kanjiReadingHints.length > 0 ? (
               <ul className="srs-hint-list">
                 {payload.kanjiReadingHints.map((hint) => (
                   <li
@@ -299,6 +299,20 @@ export function EntryInfoTabs({
                   </li>
                 ))}
               </ul>
+            ) : (
+              payload.readings.length > 0 && (
+                <div className="srs-reading-values" lang="ja">
+                  {payload.readings.map((r, idx) => (
+                    <span
+                      key={`${r.reading}-${r.okurigana}-${String(idx)}`}
+                      className="srs-reading-pill"
+                      data-primary={r.isPrimary ? "true" : "false"}
+                    >
+                      {formatReadingDisplay(r)}
+                    </span>
+                  ))}
+                </div>
+              )
             )}
           </>
         )}

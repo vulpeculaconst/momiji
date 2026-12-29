@@ -60,7 +60,7 @@ const radicalEntry: SRSLessonCandidateEntryDTO = {
   primaryMeaning: "Sun",
   originCollectionId: "col_n5",
   originLocale: "en",
-  facets: [{ cardType: "radical_naming", facetKey: "naming", status: "active" }],
+  facets: [{ cardType: "radical_naming", facetKey: "name", status: "active" }],
   locked: false,
   missingPrerequisites: [],
   coveredByIdenticalKanji: false,
@@ -235,6 +235,9 @@ describe("LessonPickerPage", () => {
       }),
       http.get("*/api/v1/srs/cards", ({ request }) => {
         const url = new URL(request.url);
+        const limit = Number(url.searchParams.get("limit") ?? "0");
+        expect(limit).toBeGreaterThan(0);
+        expect(limit).toBeLessThanOrEqual(50);
         listCardsStatus = url.searchParams.get("status") ?? "";
         return HttpResponse.json({
           items: [
@@ -245,7 +248,7 @@ describe("LessonPickerPage", () => {
               display: "日",
               primaryMeaning: "Sun",
               cardType: "radical_naming",
-              facetKey: "naming",
+              facetKey: "name",
               status: "known",
               graduated: false,
               fsrsState: "new",
@@ -284,7 +287,7 @@ describe("LessonPickerPage", () => {
 
     await waitFor(() => {
       expect(triageBody).toEqual({
-        items: [{ entryId: "rad_sun", facetKeys: ["naming"] }],
+        items: [{ entryId: "rad_sun", facetKeys: ["name"] }],
         action: "mark_known",
       });
     });

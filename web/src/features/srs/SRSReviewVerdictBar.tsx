@@ -131,14 +131,9 @@ export function SRSReviewVerdictBar({
 
   return (
     <>
-      <div
-        className="srs-verdict-bar"
-        data-outcome={isPass ? "correct" : "incorrect"}
-        role="status"
-        aria-live="polite"
-      >
+      <div className="srs-verdict-bar" data-outcome={isPass ? "correct" : "incorrect"}>
         <div className="srs-verdict-left">
-          <span className="srs-verdict-label">
+          <span className="srs-verdict-label" role="status" aria-live="polite">
             <Icon name={isPass ? "check" : "x-circle"} className="icon-sm" />
             <span>{verdictText}</span>
             <span className="srs-verdict-interval">· {getIntervalLabel(effectiveRating)}</span>
@@ -182,7 +177,11 @@ export function SRSReviewVerdictBar({
           </button>
 
           <Popover align="end" open={tuneOpen} onOpenChange={onTuneOpenChange}>
-            <Popover.Trigger className="srs-split-tune" aria-label={t("review.tune_aria")}>
+            <Popover.Trigger
+              className="srs-split-tune"
+              aria-label={t("review.tune_aria")}
+              disabled={submitting}
+            >
               <span>{t("review.tune")}</span>
               <Icon name="chevron-down" className="icon-sm" />
             </Popover.Trigger>

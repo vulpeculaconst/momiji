@@ -313,25 +313,25 @@ describe("SRSReviewPage", () => {
     fireEvent.click(within(tuneMenu).getByRole("menuitemradio", { name: /Hard/ }));
     expect(screen.getByRole("button", { name: /Next card/ })).toBeDisabled();
 
-    // Advance partway and verify still disabled until 1.5s completes.
+    // Advance partway and verify still disabled until full 1.5s completes.
     act(() => {
       vi.advanceTimersByTime(500);
     });
     expect(screen.getByRole("button", { name: /Next card/ })).toBeDisabled();
 
-    // Mark correct / Undo immediately clears Mistake Delay and switches to Correct.
-    fireEvent.click(screen.getByRole("button", { name: "Mark correct / Undo" }));
+    act(() => {
+      vi.advanceTimersByTime(1100);
+    });
     expect(screen.getByRole("button", { name: /Next card/ })).toBeEnabled();
-    expect(screen.getByText("Correct")).toBeInTheDocument();
     vi.useRealTimers();
 
     // Personal synonym button is visible on wrong answer flow.
-    fireEvent.click(screen.getByRole("button", { name: "Mark incorrect" }));
     const addSynBtn = await screen.findByRole("button", { name: "Add personal synonym" });
     fireEvent.click(addSynBtn);
     await waitFor(() => {
       expect(overlayPatch).toEqual({ synonyms: ["blaze"] });
     });
+    expect(await screen.findByText("Correct")).toBeInTheDocument();
   });
 
   it("renders zero <rt> on unrevealed Flip Front and omits duplicate ruby lead on Flip Back with 2 neutral buttons", async () => {
@@ -380,5 +380,84 @@ describe("SRSReviewPage", () => {
     expect(within(strip).getByRole("button", { name: /Hard/ })).toBeInTheDocument();
     expect(within(strip).getByRole("button", { name: /Good/ })).toBeInTheDocument();
     expect(within(strip).getByRole("button", { name: /Easy/ })).toBeInTheDocument();
+  });
+
+  it("supports flipFourButtons with Space reveal and keyboard 1–4 commit, while blocking hotkeys when Settings is open", async () => {
+    let gradeBody: Record<string, unknown> | null = null;
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () =>
+        HttpResponse.json({ ...defaultSettings, flipFourButtons: true }),
+      ),
+      http.get("*/api/v1/srs/reviews/queue", () =>
+        HttpResponse.json(makeQueue([vocabReadingCard])),
+      ),
+      http.post("*/api/v1/srs/reviews/scard_vocab/grade", async ({ request }) => {
+        gradeBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          cardId: "scard_vocab",
+          reviewLogId: "rlog_flip",
+          fsrsState: "review",
+          stability: 5,
+          difficulty: 5,
+          elapsedDays: 4,
+          scheduledDays: 4,
+          reps: 3,
+          lapses: 0,
+          step: 0,
+          dueAt: "2027-01-02T13:00:00Z",
+          lastReviewAt: "2026-12-29T13:00:00Z",
+          version: 2,
+          buriedSiblingCount: 0,
+          nextDueAt: null,
+          replayed: false,
+        });
+      }),
+    );
+
+    await renderReviewPage();
+    await screen.findByText("日本");
+
+    fireEvent.click(screen.getByRole("button", { name: /Answer mode: Typed/ }));
+    fireEvent.keyDown(window, { key: " " });
+
+    expect(await screen.findByRole("button", { name: /Again/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Hard/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Good/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Easy/ })).toBeInTheDocument();
+
+    // Opening Settings popover blocks keyboard 1–4 grading.
+    fireEvent.click(screen.getByRole("button", { name: "Study options" }));
+    await screen.findByRole("dialog", { name: "Study options" });
+    fireEvent.keyDown(window, { key: "3" });
+    expect(gradeBody).toBeNull();
+
+    // Closing Settings allows key 3 commit.
+    fireEvent.click(screen.getByRole("button", { name: "Close options" }));
+    fireEvent.keyDown(window, { key: "3" });
+    await waitFor(() => {
+      expect(gradeBody).toMatchObject({ rating: "good", modality: "flip", overridden: false });
+    });
+  });
+
+  it("renders All caught up when initial queue is empty and ApiErrorBanner on queue error", async () => {
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () => HttpResponse.json(defaultSettings)),
+      http.get("*/api/v1/srs/reviews/queue", () => HttpResponse.json(makeQueue([]))),
+    );
+
+    await renderReviewPage();
+    expect(await screen.findByRole("heading", { name: "All caught up" })).toBeInTheDocument();
+
+    cleanup();
+
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () => HttpResponse.json(defaultSettings)),
+      http.get("*/api/v1/srs/reviews/queue", () =>
+        HttpResponse.json({ code: "internal_error", message: "boom" }, { status: 500 }),
+      ),
+    );
+
+    await renderReviewPage();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 });

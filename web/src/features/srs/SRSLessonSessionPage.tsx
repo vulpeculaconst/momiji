@@ -97,6 +97,25 @@ function getIntroHero(entry: SRSLessonEntryIntroDTO): string {
   return entry.payload.entryKind === "vocab" ? entry.payload.displayForm : entry.payload.character;
 }
 
+function renderIntroHeroContent(entry: SRSLessonEntryIntroDTO) {
+  if (entry.payload.entryKind === "radical" && !entry.payload.character) {
+    return (
+      <span className="study-radical-mark-hero">
+        <Icon name="entity-radical-mark" className="icon-md" />
+        <span>{entry.payload.slug}</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className={entry.entryKind === "vocab" ? "study-vocab-headword" : "study-kanji-glyph"}
+      lang="ja"
+    >
+      {getIntroHero(entry)}
+    </span>
+  );
+}
+
 /**
  * Distraction-free SRS Lesson Runner mounted at `/srs/lessons/:sessionId` outside `AppShell`:
  * - Phase 1 (`intro`): `44rem` folio, facet-aware `EntryInfoTabs`, zero queue rail,
@@ -674,7 +693,7 @@ export function SRSLessonSessionPage() {
 
                     {isIntro && (
                       <>
-                        <Link className="srs-check-item" to={pickerHref} onClick={close}>
+                        <Link className="srs-pop-link" to={pickerHref} onClick={close}>
                           <Icon name="layers" className="icon-sm" />
                           <span>{t("srs:home.lesson_picker")}</span>
                         </Link>
@@ -827,10 +846,10 @@ export function SRSLessonSessionPage() {
                 <p className="srs-muted">
                   {session.graduation.firstDueAt ? (
                     <>
-                      {t("srs:intro.graduated_summary", {
-                        count: session.graduation.graduatedCount,
-                        due: "",
-                      }).trim()}{" "}
+                      <span>
+                        {t("srs:home.total_learned")}: {session.graduation.graduatedCount}
+                      </span>{" "}
+                      · <span>{t("srs:home.next_review")}: </span>
                       <FormattedTime value={session.graduation.firstDueAt} mode="auto" />
                     </>
                   ) : (
@@ -887,18 +906,7 @@ export function SRSLessonSessionPage() {
                 <span className="study-cap-cue">
                   {t(`common:entity.${currentIntroEntry.entryKind}`)}
                 </span>
-                <div className="study-cap-hero">
-                  <span
-                    className={
-                      currentIntroEntry.entryKind === "vocab"
-                        ? "study-vocab-headword"
-                        : "study-kanji-glyph"
-                    }
-                    lang="ja"
-                  >
-                    {getIntroHero(currentIntroEntry)}
-                  </span>
-                </div>
+                <div className="study-cap-hero">{renderIntroHeroContent(currentIntroEntry)}</div>
                 <div className="study-cap-meta" />
               </header>
 

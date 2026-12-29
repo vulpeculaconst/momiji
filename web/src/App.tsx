@@ -64,7 +64,9 @@ function AppContent() {
   const studyMatch = useMatch("/study/:sessionId");
   const srsLessonMatch = useMatch("/srs/lessons/:sessionId");
   const srsReviewsMatch = useMatch("/srs/reviews");
-  const isSRSLessonRoute = Boolean(srsLessonMatch && srsLessonMatch.params.sessionId !== "picker");
+  const isSRSLessonRoute = Boolean(
+    srsLessonMatch && srsLessonMatch.params.sessionId?.toLowerCase() !== "picker",
+  );
 
   if (studyMatch || isSRSLessonRoute || srsReviewsMatch) {
     return (

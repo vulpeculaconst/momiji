@@ -195,9 +195,13 @@ export function SRSHomeDashboard() {
   }
 
   const resumeSession = activeSessions[0] ?? null;
-  const resumeDeckTitle = resumeSession?.sourceCollectionId
-    ? (enrollmentById.get(resumeSession.sourceCollectionId)?.title ?? t("home.title"))
-    : t("home.title");
+  const resumeEnrollment = resumeSession?.sourceCollectionId
+    ? enrollmentById.get(resumeSession.sourceCollectionId)
+    : undefined;
+  const resumeDeckTitle =
+    resumeEnrollment?.accessible && resumeEnrollment.title
+      ? resumeEnrollment.title
+      : t("home.title");
   const isAllCaughtUp = dueReviewsCount === 0 && availableLessonsCount === 0;
 
   return (

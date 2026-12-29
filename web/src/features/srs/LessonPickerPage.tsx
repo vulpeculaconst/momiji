@@ -310,19 +310,39 @@ export function LessonPickerPage() {
   };
 
   const handleUndoTriage = useCallback(
-    async (action: "mark_known" | "suspend", triagedEntryIds: string[]) => {
+    async (
+      action: "mark_known" | "suspend",
+      triagedEntryIds: string[],
+      triagedPairs: ReadonlySet<string>,
+    ) => {
       setUndoError(null);
       try {
-        const targetIdSet = new Set(triagedEntryIds);
-        const list = await apiClient.srs.listCards({
-          status: action === "mark_known" ? "known" : "suspended",
-          limit: 100,
-        });
-        const toRestore = list.items.filter(
-          (card) => !card.graduated && targetIdSet.has(card.entryId),
-        );
+        const status = action === "mark_known" ? "known" : "suspended";
+        const toRestore: string[] = [];
+        const matchedPairs = new Set<string>();
+        let cursor: string | undefined;
+
+        for (let page = 0; page < 20; page++) {
+          const list = await apiClient.srs.listCards({
+            status,
+            limit: 50,
+            ...(cursor ? { cursor } : {}),
+          });
+          for (const card of list.items) {
+            const pairKey = `${card.entryId}:${card.facetKey}`;
+            if (!card.graduated && triagedPairs.has(pairKey) && !matchedPairs.has(pairKey)) {
+              matchedPairs.add(pairKey);
+              toRestore.push(card.cardId);
+            }
+          }
+          if (!list.nextCursor || matchedPairs.size >= triagedPairs.size) {
+            break;
+          }
+          cursor = list.nextCursor;
+        }
+
         await Promise.all(
-          toRestore.map((card) => apiClient.srs.updateCard(card.cardId, { action: "unsuspend" })),
+          toRestore.map((cardId) => apiClient.srs.updateCard(cardId, { action: "unsuspend" })),
         );
         void queryClient.invalidateQueries({ queryKey: srsKeys.cardsRoot() });
         void queryClient.invalidateQueries({ queryKey: srsKeys.summary() });
@@ -348,10 +368,14 @@ export function LessonPickerPage() {
       return;
     }
     const triagedEntryIds = selectedEntries.map((entry) => entry.entryId);
-    const items = selectedEntries.map((entry) => ({
-      entryId: entry.entryId,
-      facetKeys: entry.facets.map((facet) => facet.facetKey),
-    }));
+    const triagedPairs = new Set<string>();
+    const items = selectedEntries.map((entry) => {
+      const facetKeys = entry.facets.map((facet) => {
+        triagedPairs.add(`${entry.entryId}:${facet.facetKey}`);
+        return facet.facetKey;
+      });
+      return { entryId: entry.entryId, facetKeys };
+    });
     try {
       await triageMutation.mutateAsync({
         ...(collectionId ? { collectionId } : {}),
@@ -372,7 +396,7 @@ export function LessonPickerPage() {
       toast.show(message, "success", {
         action: {
           label: t("srs:picker.undo"),
-          onClick: () => void handleUndoTriage(action, triagedEntryIds),
+          onClick: () => void handleUndoTriage(action, triagedEntryIds, triagedPairs),
         },
       });
     } catch {

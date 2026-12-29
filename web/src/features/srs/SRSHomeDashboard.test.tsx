@@ -236,6 +236,15 @@ describe("SRSHomeDashboard", () => {
     fireEvent.keyDown(window, { key: "r", isComposing: true });
     expect(screen.queryByTestId("location-echo")).not.toBeInTheDocument();
 
+    fireEvent.keyDown(window, { key: "r" });
+    await waitFor(() => {
+      expect(screen.getByTestId("location-echo")).toHaveTextContent("/srs/reviews");
+    });
+
+    cleanup();
+    await renderDashboard();
+    await screen.findByRole("link", { name: /Review 14 due/ });
+
     fireEvent.keyDown(window, { key: "l" });
     await waitFor(() => {
       expect(screen.getByTestId("location-echo")).toHaveTextContent("/srs/lessons/lsess_auto");
@@ -243,7 +252,7 @@ describe("SRSHomeDashboard", () => {
     expect(lessonBody).toEqual({});
   });
 
-  it("renders Configure popover with Writing first, disables last facet, keeps Un-enroll enabled on revoked decks, and sends suspendUniqueCards", async () => {
+  it("renders Configure popover with Writing first, disables last facet & controls on revoked decks, keeps Un-enroll enabled, and sends suspendUnique", async () => {
     let patchBody: unknown = null;
     let deletedUrl = "";
     const revoked = makeEnrollment({
@@ -284,8 +293,12 @@ describe("SRSHomeDashboard", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Configure Revoked shared deck" });
     const checkboxes = within(dialog).getAllByRole("checkbox");
+    expect(checkboxes[0]).toBe(within(dialog).getByLabelText("Writing"));
     expect(checkboxes[0]).toBeChecked();
     expect(within(dialog).getByLabelText("Writing")).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: "Active" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Increase priority" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Increase daily cap" })).toBeDisabled();
     expect(patchBody).toBeNull();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Un-enroll deck" }));

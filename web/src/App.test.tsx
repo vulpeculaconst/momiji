@@ -785,4 +785,62 @@ describe("Momiji React App", () => {
       expect(screen.getByTestId("app-location")).toHaveTextContent("/login");
     });
   });
+
+  it("redirects unauthenticated SRS routes to /login and keeps /srs/lessons/picker inside AppShell", async () => {
+    const authOnlyFetch = (authenticated: boolean) =>
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/auth/status")) {
+          return jsonResponse({
+            setupRequired: false,
+            registrationMode: "invite",
+            publicLexiconRead: true,
+          });
+        }
+        if (url.endsWith("/api/v1/me")) {
+          return authenticated
+            ? jsonResponse({
+                id: "usr_1",
+                username: "hana",
+                displayName: "Hana",
+                globalRole: "user",
+                mustChangePassword: false,
+                capabilities: ["lexicon.read"],
+                createdAt: "2026-12-13T00:00:00Z",
+                updatedAt: "2026-12-13T00:00:00Z",
+              })
+            : jsonResponse({ code: "auth.unauthorized", message: "Unauthorized" }, 401);
+        }
+        if (url.includes("/api/v1/srs/lessons/candidates")) {
+          return jsonResponse({
+            recommendedBatch: [],
+            recommendedFacetCount: 0,
+            eligibleEntryCount: 0,
+            eligibleFacetCount: 0,
+            lockedEntryCount: 0,
+            lockedEntries: [],
+            facetBudget: 10,
+            dailyNewFacetsRemaining: null,
+            asOf: "2026-12-29T12:00:00Z",
+          });
+        }
+        return jsonResponse({}, 404);
+      });
+
+    for (const path of ["/srs/lessons/picker", "/srs/lessons/lsess_1", "/srs/reviews"]) {
+      vi.stubGlobal("fetch", authOnlyFetch(false));
+      await renderApp([path], true);
+      await waitFor(() => {
+        expect(screen.getByTestId("app-location")).toHaveTextContent("/login");
+      });
+      cleanup();
+    }
+
+    vi.stubGlobal("fetch", authOnlyFetch(true));
+    await renderApp(["/srs/lessons/picker"], true);
+    expect(
+      await screen.findByRole("navigation", { name: "Primary navigation" }),
+    ).toBeInTheDocument();
+  });
 });

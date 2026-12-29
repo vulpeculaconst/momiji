@@ -19,12 +19,12 @@ export function SRSSettingsSection() {
   const [defaultBatchSize, setDefaultBatchSize] = useState("10");
   const [desiredRetention, setDesiredRetention] = useState("0.9");
   const [maxIntervalDays, setMaxIntervalDays] = useState("36500");
-  const [learningStepMinutes, setLearningStepMinutes] = useState("10");
-  const [prereqThresholdDays, setPrereqThresholdDays] = useState("3");
+  const [learningStepMinutes, setLearningStepMinutes] = useState("15");
+  const [prereqThresholdDays, setPrereqThresholdDays] = useState("0");
   const [rolloverHour, setRolloverHour] = useState("4");
   const [timezone, setTimezone] = useState("UTC");
   const [enableFuzz, setEnableFuzz] = useState(true);
-  const [burySiblings, setBurySiblings] = useState(true);
+  const [burySiblings, setBurySiblings] = useState(false);
   const [showGradeTuning, setShowGradeTuning] = useState(false);
   const [flipFourButtons, setFlipFourButtons] = useState(false);
 
@@ -89,6 +89,7 @@ export function SRSSettingsSection() {
               <FormField.Label>{t("settings.default_batch_size")}</FormField.Label>
               <FormField.Input
                 type="number"
+                required
                 min={4}
                 max={30}
                 value={defaultBatchSize}
@@ -103,6 +104,7 @@ export function SRSSettingsSection() {
               <FormField.Label>{t("settings.desired_retention")}</FormField.Label>
               <FormField.Input
                 type="number"
+                required
                 min={0.7}
                 max={0.97}
                 step={0.01}
@@ -118,6 +120,7 @@ export function SRSSettingsSection() {
               <FormField.Label>{t("settings.max_interval_days")}</FormField.Label>
               <FormField.Input
                 type="number"
+                required
                 min={1}
                 max={36500}
                 value={maxIntervalDays}
@@ -132,6 +135,7 @@ export function SRSSettingsSection() {
               <FormField.Label>{t("settings.learning_step_minutes")}</FormField.Label>
               <FormField.Input
                 type="number"
+                required
                 min={0}
                 max={30}
                 value={learningStepMinutes}
@@ -146,6 +150,7 @@ export function SRSSettingsSection() {
               <FormField.Label>{t("settings.prereq_threshold_days")}</FormField.Label>
               <FormField.Input
                 type="number"
+                required
                 min={0}
                 max={3650}
                 step={0.5}
@@ -161,6 +166,7 @@ export function SRSSettingsSection() {
               <FormField.Label>{t("settings.rollover_hour")}</FormField.Label>
               <FormField.Input
                 type="number"
+                required
                 min={0}
                 max={23}
                 value={rolloverHour}
@@ -175,6 +181,7 @@ export function SRSSettingsSection() {
               <FormField.Label>{t("settings.timezone")}</FormField.Label>
               <FormField.Input
                 type="text"
+                required
                 maxLength={64}
                 value={timezone}
                 onChange={(e) => {

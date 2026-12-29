@@ -69,6 +69,7 @@ export function UnenrollDeckDialog({
           </Button>
           <Button
             variant="danger"
+            leadingIcon="trash"
             disabled={deleteMutation.isPending}
             aria-busy={deleteMutation.isPending || undefined}
             onClick={() => void handleConfirm()}

@@ -335,7 +335,18 @@ export function useGradeSRSReviewCardMutation() {
 
   return useMutation<GradeSRSReviewResponseDTO, Error, GradeSRSReviewCardVariables>({
     mutationFn: ({ cardId, body }) => apiClient.srs.gradeReviewCard(cardId, body),
-    onSuccess: () => {
+    onSuccess: (_data, { cardId }) => {
+      queryClient.setQueriesData<SRSReviewQueueResponseDTO>(
+        { queryKey: srsKeys.reviewQueues() },
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                items: prev.items.filter((item) => item.cardId !== cardId),
+                total: Math.max(0, prev.total - 1),
+              }
+            : prev,
+      );
       void queryClient.invalidateQueries({ queryKey: srsKeys.summary() });
       void queryClient.invalidateQueries({ queryKey: srsKeys.deckSummaries() });
       void queryClient.invalidateQueries({ queryKey: srsKeys.cardsRoot() });

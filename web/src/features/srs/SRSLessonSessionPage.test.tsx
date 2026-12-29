@@ -283,4 +283,86 @@ describe("SRSLessonSessionPage", () => {
     );
     expect(screen.getByRole("button", { name: "Start quiz" })).toBeInTheDocument();
   });
+
+  it("persists introIndex via PATCH across multiple entries, ignores IME arrow keys, and renders 404/abandoned states", async () => {
+    const patchedIndices: number[] = [];
+    const secondIntro: SRSLessonSessionDetailDTO["introEntries"][number] = {
+      position: 1,
+      entryId: "rad_sun",
+      entryKind: "radical",
+      originCollectionId: "col_n5",
+      originLocale: "en",
+      targetFacets: [{ cardType: "radical_naming", facetKey: "name" }],
+      payload: {
+        entryKind: "radical",
+        character: "",
+        slug: "no-char-rad",
+        japaneseName: "",
+        strokeCount: 2,
+        kangxiNumber: null,
+        positions: ["hen"],
+        originKanji: undefined,
+        activeLocale: "en",
+        resolvedMeaningLocale: "en",
+        meanings: [{ text: "Test radical", isPrimary: true, source: "base" }],
+        userSynonyms: [],
+        meaningMnemonic: null,
+        meaningMnemonicLocale: "en",
+        meaningMnemonicSource: "base",
+        userMeaningMnemonic: null,
+        deckNote: null,
+      },
+    };
+    const writingOnlyFirst: SRSLessonSessionDetailDTO["introEntries"][number] = {
+      ...baseKanjiIntro,
+      targetFacets: [{ cardType: "kanji_writing", facetKey: "writing" }],
+    };
+
+    server.use(
+      http.get("*/api/v1/srs/lessons/sessions/lsess_1", () =>
+        HttpResponse.json(
+          makeSession({
+            entryCount: 2,
+            introEntries: [writingOnlyFirst, secondIntro],
+          }),
+        ),
+      ),
+      http.patch("*/api/v1/srs/lessons/sessions/lsess_1", async ({ request }) => {
+        const body = (await request.json()) as { introIndex?: number };
+        if (typeof body.introIndex === "number") {
+          patchedIndices.push(body.introIndex);
+        }
+        return HttpResponse.json(
+          makeSession({
+            entryCount: 2,
+            introIndex: body.introIndex ?? 0,
+            introEntries: [writingOnlyFirst, secondIntro],
+          }),
+        );
+      }),
+    );
+
+    await renderLessonPage();
+    expect(await screen.findByText("1 / 2")).toBeInTheDocument();
+
+    // IME ArrowRight must not advance.
+    fireEvent.keyDown(window, { key: "ArrowRight", isComposing: true });
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+
+    // Advance from entry 0 (Strokes tab) to entry 1 (characterless radical).
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("2 / 2")).toBeInTheDocument();
+    expect(screen.getByText("no-char-rad")).toBeInTheDocument();
+    expect(patchedIndices).toContain(1);
+
+    cleanup();
+
+    server.use(
+      http.get("*/api/v1/srs/lessons/sessions/lsess_1", () =>
+        HttpResponse.json({ code: "srs.lesson_not_found", message: "missing" }, { status: 404 }),
+      ),
+    );
+    await renderLessonPage();
+    expect(await screen.findByText("No lessons available")).toBeInTheDocument();
+  });
 });
