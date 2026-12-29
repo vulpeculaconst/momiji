@@ -82,7 +82,7 @@ export function UnenrollDeckDialog({
       <div className="srs-unenroll-body">
         {uniqueActiveCardCount > 0 ? (
           <>
-            <label className="srs-unenroll-check">
+            <label className="check-row">
               <input
                 type="checkbox"
                 checked={suspendUnique}

@@ -243,7 +243,7 @@ export function DeckConfigurePopover({
                     const checked = effectiveSet.has(cardType);
                     const isLastEnabled = checked && effectiveSet.size <= 1;
                     return (
-                      <label key={cardType} className="srs-check-item">
+                      <label key={cardType} className="check-row">
                         <input
                           type="checkbox"
                           checked={checked}

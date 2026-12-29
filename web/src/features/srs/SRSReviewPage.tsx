@@ -1,6 +1,7 @@
 import "../study/study.css";
 import "./srs.css";
 import type { SRSReviewCardDTO, StudyCardOutcome, StudyModality } from "@momiji/core/api";
+import { formatReadingDisplay } from "@momiji/core/lexicon";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import type { EntryInfoTabId } from "@momiji/core/srs";
 import { isWritingEasyCapped, resolveReviewBackTab } from "@momiji/core/srs";
@@ -106,7 +107,31 @@ function getPromptCue(card: SRSReviewCardDTO, t: (key: string) => string): strin
   }
 }
 
-function renderCapHero(card: SRSReviewCardDTO, revealed: boolean) {
+function renderCapHero(card: SRSReviewCardDTO, revealed: boolean, t: (key: string) => string) {
+  if (card.cardType === "kanji_writing" && !revealed) {
+    return (
+      <div className="study-write-flip-cue">
+        <h1 className="study-write-cue-meaning">{card.payload.meanings.join(", ")}</h1>
+        {card.payload.readings.length > 0 && (
+          <ul className="study-write-readings" aria-label={t("study:cards.active_readings")}>
+            {card.payload.readings.map((item, idx) => (
+              <li
+                key={`${item.readingType}-${item.reading}-${item.okurigana}-${String(idx)}`}
+                className="study-write-reading-item"
+              >
+                <span className="study-write-reading-type">
+                  {t(`study:cards.reading_type.${item.readingType}`)}
+                </span>
+                <span className="study-write-reading-text" lang="ja">
+                  {formatReadingDisplay(item)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
   if (card.cardType === "vocab_meaning" || card.cardType === "vocab_reading") {
     return (
       <StudyFuriganaText
@@ -168,6 +193,7 @@ export function SRSReviewPage() {
   const [initialTotal, setInitialTotal] = useState<number | null>(null);
   const [stagedRating, setStagedRating] = useState<SRSRating | null>(null);
   const [writingMissCount, setWritingMissCount] = useState(0);
+  const [writingAssisted, setWritingAssisted] = useState(false);
   const [delayRemainingMs, setDelayRemainingMs] = useState(0);
   const [tuneOpen, setTuneOpen] = useState(false);
   const [activeTabId, setActiveTabId] = useState<EntryInfoTabId>("meaning");
@@ -214,6 +240,7 @@ export function SRSReviewPage() {
     delayTriggeredForRef.current = null;
     setStagedRating(null);
     setWritingMissCount(0);
+    setWritingAssisted(false);
     setDelayRemainingMs(0);
     setTuneOpen(false);
     setReviewPracticeStrokes(false);
@@ -270,17 +297,19 @@ export function SRSReviewPage() {
     controller.settledOutcome === "correct" ? "correct" : "incorrect";
   const autoRating: SRSRating = autoOutcome === "correct" ? "good" : "again";
   const easyCapped = activeCard
-    ? isWritingEasyCapped(activeCard.cardType, writingMissCount)
+    ? isWritingEasyCapped(
+        activeCard.cardType,
+        writingMissCount,
+        writingAssisted ||
+          controller.settledOutcome === "dont_know" ||
+          controller.settledOutcome === "incorrect",
+      )
     : false;
 
   const effectiveRating: SRSRating =
     stagedRating && !(stagedRating === "easy" && easyCapped) ? stagedRating : autoRating;
   const effectiveOutcome: "correct" | "incorrect" =
-    effectiveRating === "again"
-      ? "incorrect"
-      : autoOutcome === "incorrect" && controller.overridden
-        ? "correct"
-        : autoOutcome;
+    effectiveRating === "again" ? "incorrect" : "correct";
 
   const commitGrade = useCallback(
     async (rating: SRSRating, overridden: boolean) => {
@@ -420,6 +449,9 @@ export function SRSReviewPage() {
     ) => {
       if (summary) {
         setWritingMissCount(summary.totalMisses);
+        setWritingAssisted(summary.hintsUsed > 0 || outcome !== "correct");
+      } else {
+        setWritingAssisted(outcome !== "correct");
       }
       controller.completeWriting(outcome, evaluation);
     },
@@ -508,7 +540,12 @@ export function SRSReviewPage() {
           handleCommitFlipRating(chosen);
         } else {
           setStagedRating(chosen);
-          setTuneOpen(false);
+          if (tuneOpen) {
+            setTuneOpen(false);
+            window.requestAnimationFrame(() => {
+              document.querySelector<HTMLButtonElement>(".srs-split-tune")?.focus();
+            });
+          }
         }
       }
     };
@@ -581,7 +618,12 @@ export function SRSReviewPage() {
     : 100;
   const isFlip = modality === "flip";
   const isRevealed = controller.phase === "revealed";
-  const showWrongRecovery = isRevealed && !isFlip && effectiveOutcome === "incorrect";
+  const showWrongUndo = isRevealed && !isFlip && effectiveOutcome === "incorrect";
+  const showWrongRecovery =
+    isRevealed &&
+    !isFlip &&
+    (effectiveOutcome === "incorrect" ||
+      (autoOutcome === "incorrect" && Boolean(synonymCandidate)));
   const diffItems = controller.evaluation?.diff ?? [];
   const hasDiffMismatch = diffItems.some((d) => d.status === "wrong" || d.status === "missing");
   const showDiffChips =
@@ -655,7 +697,7 @@ export function SRSReviewPage() {
                   </div>
 
                   <div className="srs-facet-list">
-                    <label className="srs-check-item">
+                    <label className="check-row">
                       <input
                         type="checkbox"
                         checked={showGradeTuning}
@@ -664,7 +706,7 @@ export function SRSReviewPage() {
                       />
                       <span>{t("srs:review.always_show_ratings")}</span>
                     </label>
-                    <label className="srs-check-item">
+                    <label className="check-row">
                       <input
                         type="checkbox"
                         checked={flipFourButtons}
@@ -673,7 +715,7 @@ export function SRSReviewPage() {
                       />
                       <span>{t("srs:review.flip_four_buttons")}</span>
                     </label>
-                    <label className="srs-check-item">
+                    <label className="check-row">
                       <input
                         type="checkbox"
                         checked={burySiblings}
@@ -682,7 +724,7 @@ export function SRSReviewPage() {
                       />
                       <span>{t("srs:review.bury_siblings")}</span>
                     </label>
-                    <label className="srs-check-item">
+                    <label className="check-row">
                       <input
                         type="checkbox"
                         checked={writingPreferences.snapAcceptedStrokes}
@@ -770,13 +812,16 @@ export function SRSReviewPage() {
                   className="study-cap-hanko"
                 />
                 <span className="study-cap-cue">{getPromptCue(activeCard, t)}</span>
-                <div className="study-cap-hero">{renderCapHero(activeCard, isRevealed)}</div>
+                <div className="study-cap-hero">{renderCapHero(activeCard, isRevealed, t)}</div>
                 <div className="study-cap-meta" />
               </header>
 
               {!isRevealed ? (
                 isFlip ? (
                   <div className="srs-flip-front-bar">
+                    {activeCard.cardType === "kanji_writing" && (
+                      <p className="study-write-flip-hint">{t("study:writing.flip_cue_hint")}</p>
+                    )}
                     <Button variant="primary" onClick={controller.revealFlip}>
                       {t("srs:review.reveal_answer")}
                     </Button>
@@ -855,15 +900,17 @@ export function SRSReviewPage() {
                           )}
 
                           <div className="srs-recovery-row">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              leadingIcon="undo"
-                              disabled={gradeMutation.isPending}
-                              onClick={handleMarkCorrectUndo}
-                            >
-                              {t("srs:review.mark_correct_undo")}
-                            </Button>
+                            {showWrongUndo && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                leadingIcon="undo"
+                                disabled={gradeMutation.isPending}
+                                onClick={handleMarkCorrectUndo}
+                              >
+                                {t("srs:review.mark_correct_undo")}
+                              </Button>
+                            )}
 
                             {synonymCandidate && (
                               <button

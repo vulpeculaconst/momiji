@@ -18,6 +18,26 @@ import { SRSReviewPage } from "./SRSReviewPage";
 
 const server = setupMswServer();
 
+class MockPointerEvent extends MouseEvent {
+  readonly pointerId: number;
+  readonly pointerType: string;
+  readonly pressure: number;
+
+  constructor(
+    type: string,
+    init: MouseEventInit & {
+      pointerId?: number;
+      pointerType?: string;
+      pressure?: number;
+    } = {},
+  ) {
+    super(type, init);
+    this.pointerId = init.pointerId ?? 1;
+    this.pointerType = init.pointerType ?? "pen";
+    this.pressure = init.pressure ?? 0.5;
+  }
+}
+
 const defaultSettings: SRSSettingsDTO = {
   fsrsVersion: 6,
   fsrsWeights: Array.from({ length: 21 }, () => 0.1),
@@ -459,5 +479,287 @@ describe("SRSReviewPage", () => {
 
     await renderReviewPage();
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("caps Easy on kanji_writing after misses or I don't know, hides target kanji on Flip Front, and commits modality writing", async () => {
+    const writingCard: SRSReviewCardDTO = {
+      cardId: "scard_write",
+      entryId: "kan_mizu",
+      entryKind: "kanji",
+      facetKey: "writing",
+      fsrsState: "review",
+      stability: 4,
+      difficulty: 5,
+      reps: 2,
+      lapses: 0,
+      step: 0,
+      dueAt: "2026-12-29T12:00:00Z",
+      lastReviewAt: "2026-12-25T12:00:00Z",
+      buriedUntil: null,
+      version: 3,
+      originCollectionId: "col_n5",
+      originLocale: "en",
+      intervalPreviews: baseIntervals,
+      cardType: "kanji_writing",
+      payload: {
+        character: "水",
+        strokeCount: 4,
+        strokePaths: [
+          "M52.77,15.08c0.98,0.92,1.67,2.49,1.76,5.52",
+          "M14.75,46.75c1.5,0.5,3.25,0.5,4.75,0",
+          "M81.5,28.75c0.08,0.45-0.15,1.7-0.65,2.28",
+          "M56.5,46.5c6.5,11.25,18.25,25.5,27.5,32.75",
+        ],
+        components: [],
+        activeLocale: "en",
+        resolvedMeaningLocale: "en",
+        meanings: ["water"],
+        readings: [{ readingType: "on", reading: "スイ", okurigana: "" }],
+        meaningMnemonic: null,
+        meaningMnemonicLocale: "en",
+        meaningMnemonicSource: "base",
+        userMeaningMnemonic: null,
+        deckNote: null,
+      },
+    };
+
+    let gradeBody: Record<string, unknown> | null = null;
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () => HttpResponse.json(defaultSettings)),
+      http.get("*/api/v1/srs/reviews/queue", () => HttpResponse.json(makeQueue([writingCard]))),
+      http.post("*/api/v1/srs/reviews/scard_write/grade", async ({ request }) => {
+        gradeBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          cardId: "scard_write",
+          reviewLogId: "rlog_write",
+          fsrsState: "review",
+          stability: 5,
+          difficulty: 5,
+          elapsedDays: 4,
+          scheduledDays: 2,
+          reps: 3,
+          lapses: 0,
+          step: 0,
+          dueAt: "2026-12-31T13:00:00Z",
+          lastReviewAt: "2026-12-29T13:00:00Z",
+          version: 4,
+          buriedSiblingCount: 0,
+          nextDueAt: null,
+          replayed: false,
+        });
+      }),
+    );
+
+    const { container } = await renderReviewPage();
+    await screen.findByText("water");
+
+    // Flip Front must NOT leak the target kanji character.
+    fireEvent.click(screen.getByRole("button", { name: /Answer mode: Typed/ }));
+    expect(container.querySelector(".study-cap-hero")).not.toHaveTextContent("水");
+    expect(screen.getByText("water")).toBeInTheDocument();
+
+    // Switch back to Typed/Writing canvas and trigger I don't know.
+    fireEvent.click(screen.getByRole("button", { name: /Answer mode: Flip/ }));
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "I don't know" }));
+
+    // Verdict bar shows Incorrect and disables Next card during Mistake Delay.
+    expect(container.querySelector(".srs-verdict-bar")).toHaveAttribute(
+      "data-outcome",
+      "incorrect",
+    );
+    expect(screen.getByRole("button", { name: /Next card/ })).toBeDisabled();
+
+    // Easy must be disabled/capped in Tune menu and key 4 must NOT select Easy.
+    fireEvent.click(screen.getByRole("button", { name: "Tune grade" }));
+    const tuneMenu = screen.getByRole("dialog", { name: "Tune grade" });
+    const easyBtn = within(tuneMenu).getByRole("menuitemradio", { name: /Easy/ });
+    expect(easyBtn).toBeDisabled();
+    expect(easyBtn).toHaveTextContent("capped");
+    fireEvent.keyDown(window, { key: "4" });
+    expect(screen.queryByText("Correct → Easy")).not.toBeInTheDocument();
+
+    // Tuning wrong answer up to Hard flips bar tone cleanly to Correct without bypassing Mistake Delay.
+    fireEvent.keyDown(window, { key: "2" });
+    expect(container.querySelector(".srs-verdict-bar")).toHaveAttribute("data-outcome", "correct");
+    expect(screen.getByText("Correct → Hard")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Next card/ })).toBeDisabled();
+
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    expect(screen.getByRole("button", { name: /Next card/ })).toBeEnabled();
+    vi.useRealTimers();
+
+    fireEvent.click(screen.getByRole("button", { name: /Next card/ }));
+    await waitFor(() => {
+      expect(gradeBody).toMatchObject({
+        rating: "hard",
+        modality: "writing",
+        overridden: true,
+        expectedVersion: 3,
+      });
+    });
+  });
+
+  it("shows miss-count badge and disables Easy when StudyWritingCard completes with misses", async () => {
+    const writingCard: SRSReviewCardDTO = {
+      cardId: "scard_write_miss",
+      entryId: "kan_ichi",
+      entryKind: "kanji",
+      facetKey: "writing",
+      fsrsState: "review",
+      stability: 4,
+      difficulty: 5,
+      reps: 1,
+      lapses: 0,
+      step: 0,
+      dueAt: "2026-12-29T12:00:00Z",
+      lastReviewAt: "2026-12-25T12:00:00Z",
+      buriedUntil: null,
+      version: 1,
+      originCollectionId: "col_n5",
+      originLocale: "en",
+      intervalPreviews: baseIntervals,
+      cardType: "kanji_writing",
+      payload: {
+        character: "一",
+        strokeCount: 1,
+        strokePaths: ["M10,50L95,50"],
+        components: [],
+        activeLocale: "en",
+        resolvedMeaningLocale: "en",
+        meanings: ["one"],
+        readings: [{ readingType: "on", reading: "イチ", okurigana: "" }],
+        meaningMnemonic: null,
+        meaningMnemonicLocale: "en",
+        meaningMnemonicSource: "base",
+        userMeaningMnemonic: null,
+        deckNote: null,
+      },
+    };
+
+    let gradeBody: Record<string, unknown> | null = null;
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () => HttpResponse.json(defaultSettings)),
+      http.get("*/api/v1/srs/reviews/queue", () => HttpResponse.json(makeQueue([writingCard]))),
+      http.post("*/api/v1/srs/reviews/scard_write_miss/grade", async ({ request }) => {
+        gradeBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          cardId: "scard_write_miss",
+          reviewLogId: "rlog_write_miss",
+          fsrsState: "review",
+          stability: 5,
+          difficulty: 5,
+          elapsedDays: 4,
+          scheduledDays: 4,
+          reps: 2,
+          lapses: 0,
+          step: 0,
+          dueAt: "2027-01-02T13:00:00Z",
+          lastReviewAt: "2026-12-29T13:00:00Z",
+          version: 2,
+          buriedSiblingCount: 0,
+          nextDueAt: null,
+          replayed: false,
+        });
+      }),
+    );
+
+    const prevPointerEvent = globalThis.PointerEvent;
+    Object.defineProperty(globalThis, "PointerEvent", {
+      configurable: true,
+      writable: true,
+      value: MockPointerEvent,
+    });
+    try {
+      const { container } = await renderReviewPage();
+      await screen.findByText("one");
+      const svg = container.querySelector(".stroke-canvas-svg") as SVGSVGElement;
+      expect(svg).not.toBeNull();
+      vi.spyOn(svg, "getBoundingClientRect").mockReturnValue({
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        width: 109,
+        height: 109,
+        right: 109,
+        bottom: 109,
+        toJSON: () => ({}),
+      } as DOMRect);
+
+      // Miss once by drawing vertical stroke instead of horizontal.
+      fireEvent.pointerDown(svg, {
+        pointerId: 1,
+        pointerType: "pen",
+        button: 0,
+        clientX: 50,
+        clientY: 10,
+        pressure: 0.7,
+      });
+      fireEvent.pointerMove(svg, {
+        pointerId: 1,
+        pointerType: "pen",
+        button: 0,
+        clientX: 50,
+        clientY: 95,
+        pressure: 0.7,
+      });
+      fireEvent.pointerUp(svg, {
+        pointerId: 1,
+        pointerType: "pen",
+        button: 0,
+        clientX: 50,
+        clientY: 95,
+        pressure: 0.7,
+      });
+
+      // Then draw valid horizontal stroke matching M10,50L95,50 to complete with 1 miss.
+      fireEvent.pointerDown(svg, {
+        pointerId: 1,
+        pointerType: "pen",
+        button: 0,
+        clientX: 10,
+        clientY: 50,
+        pressure: 0.7,
+      });
+      fireEvent.pointerMove(svg, {
+        pointerId: 1,
+        pointerType: "pen",
+        button: 0,
+        clientX: 95,
+        clientY: 50,
+        pressure: 0.7,
+      });
+      fireEvent.pointerUp(svg, {
+        pointerId: 1,
+        pointerType: "pen",
+        button: 0,
+        clientX: 95,
+        clientY: 50,
+        pressure: 0.7,
+      });
+
+      expect(await screen.findByText("1 miss")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Tune grade" }));
+      const tuneMenu = screen.getByRole("dialog", { name: "Tune grade" });
+      expect(within(tuneMenu).getByRole("menuitemradio", { name: /Easy/ })).toBeDisabled();
+      fireEvent.keyDown(window, { key: "4" });
+      expect(screen.queryByText("Correct → Easy")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Tune grade" }));
+
+      fireEvent.click(screen.getByRole("button", { name: /Next card/ }));
+      await waitFor(() => {
+        expect(gradeBody).toMatchObject({ rating: "good", modality: "writing", overridden: false });
+      });
+    } finally {
+      Object.defineProperty(globalThis, "PointerEvent", {
+        configurable: true,
+        writable: true,
+        value: prevPointerEvent,
+      });
+    }
   });
 });

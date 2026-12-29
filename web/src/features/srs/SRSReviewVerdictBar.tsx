@@ -127,7 +127,7 @@ export function SRSReviewVerdictBar({
       })
     : verdictBase;
   const showMissBadge = cardType === "kanji_writing" && writingMissCount > 0;
-  const isDelayActive = !isPass && delayRemainingMs > 0;
+  const isDelayActive = delayRemainingMs > 0;
 
   return (
     <>

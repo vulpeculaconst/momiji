@@ -88,6 +88,8 @@ describe("introTabs", () => {
 
     expect(isWritingEasyCapped("kanji_writing", 0)).toBe(false);
     expect(isWritingEasyCapped("kanji_writing", 2)).toBe(true);
+    expect(isWritingEasyCapped("kanji_writing", 0, true)).toBe(true);
     expect(isWritingEasyCapped("kanji_meaning", 2)).toBe(false);
+    expect(isWritingEasyCapped("kanji_meaning", 0, true)).toBe(false);
   });
 });

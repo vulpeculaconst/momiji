@@ -89,7 +89,11 @@ export function resolveInitialIntroTab(entry: SRSLessonEntryIntroDTO): EntryInfo
   return tabs[0]?.id ?? "meaning";
 }
 
-/** Returns true when a Kanji writing pass had misses and FSRS `Easy` must remain disabled/capped. */
-export function isWritingEasyCapped(cardType: StudyCardType, missCount: number): boolean {
-  return cardType === "kanji_writing" && missCount > 0;
+/** Returns true when a Kanji writing pass had misses or assistance and FSRS `Easy` must remain disabled/capped. */
+export function isWritingEasyCapped(
+  cardType: StudyCardType,
+  missCount: number,
+  assisted = false,
+): boolean {
+  return cardType === "kanji_writing" && (missCount > 0 || assisted);
 }

@@ -365,4 +365,29 @@ describe("SRSLessonSessionPage", () => {
     await renderLessonPage();
     expect(await screen.findByText("No lessons available")).toBeInTheDocument();
   });
+
+  it("renders translated labels inside the Study options popover (no raw i18n keys)", async () => {
+    server.use(
+      http.get("*/api/v1/srs/lessons/sessions/lsess_1", () =>
+        HttpResponse.json(makeSession({ introEntries: [baseKanjiIntro] })),
+      ),
+    );
+
+    await renderLessonPage();
+    await screen.findByRole("button", { name: "Study options" });
+    fireEvent.click(screen.getByRole("button", { name: "Study options" }));
+    const dialog = await screen.findByRole("dialog", { name: "Study options" });
+
+    expect(dialog).toHaveTextContent("Meaning grading");
+    expect(dialog).toHaveTextContent("Any 1");
+    expect(dialog).toHaveTextContent("All shown");
+    expect(dialog).toHaveTextContent("All hidden (Hard)");
+    expect(dialog).toHaveTextContent("Reading count");
+    expect(dialog).toHaveTextContent("Count shown");
+    expect(dialog).toHaveTextContent("Count hidden (Hard)");
+    expect(dialog).toHaveTextContent("Kun'yomi okurigana");
+    expect(dialog).toHaveTextContent("Guided");
+    expect(dialog).toHaveTextContent("Strict");
+    expect(dialog.textContent).not.toMatch(/settings\./);
+  });
 });

@@ -723,24 +723,26 @@ export function SRSLessonSessionPage() {
                     </div>
 
                     <div className="srs-pop-section">
-                      <span className="srs-pop-label">{t("study:settings.meaning_label")}</span>
+                      <span className="srs-pop-label">
+                        {t("study:settings.meaning_strictness_label")}
+                      </span>
                       <SegmentedControl
                         size="sm"
-                        ariaLabel={t("study:settings.meaning_label")}
+                        ariaLabel={t("study:settings.meaning_strictness_label")}
                         value={settings.meaningStrictness}
                         disabled={updateSessionMutation.isPending}
                         options={[
                           {
                             value: "any_one" as StudyMeaningStrictness,
-                            label: t("study:settings.meaning.any_one"),
+                            label: t("study:settings.meaning_strictness.any"),
                           },
                           {
                             value: "all_shown" as StudyMeaningStrictness,
-                            label: t("study:settings.meaning.all_shown"),
+                            label: t("study:settings.meaning_strictness.all_shown"),
                           },
                           {
                             value: "all_hidden" as StudyMeaningStrictness,
-                            label: t("study:settings.meaning.all_hidden"),
+                            label: t("study:settings.meaning_strictness.all_hidden"),
                           },
                         ]}
                         onChange={(meaningStrictness) =>
@@ -750,20 +752,22 @@ export function SRSLessonSessionPage() {
                     </div>
 
                     <div className="srs-pop-section">
-                      <span className="srs-pop-label">{t("study:settings.reading_label")}</span>
+                      <span className="srs-pop-label">
+                        {t("study:settings.reading_strictness_label")}
+                      </span>
                       <SegmentedControl
                         size="sm"
-                        ariaLabel={t("study:settings.reading_label")}
+                        ariaLabel={t("study:settings.reading_strictness_label")}
                         value={settings.readingStrictness}
                         disabled={updateSessionMutation.isPending}
                         options={[
                           {
                             value: "count_shown" as StudyReadingStrictness,
-                            label: t("study:settings.reading.count_shown"),
+                            label: t("study:settings.reading_strictness.count_shown"),
                           },
                           {
                             value: "count_hidden" as StudyReadingStrictness,
-                            label: t("study:settings.reading.count_hidden"),
+                            label: t("study:settings.reading_strictness.count_hidden"),
                           },
                         ]}
                         onChange={(readingStrictness) =>
@@ -773,20 +777,22 @@ export function SRSLessonSessionPage() {
                     </div>
 
                     <div className="srs-pop-section">
-                      <span className="srs-pop-label">{t("study:settings.okurigana_label")}</span>
+                      <span className="srs-pop-label">
+                        {t("study:settings.okurigana_mode_label")}
+                      </span>
                       <SegmentedControl
                         size="sm"
-                        ariaLabel={t("study:settings.okurigana_label")}
+                        ariaLabel={t("study:settings.okurigana_mode_label")}
                         value={settings.okuriganaMode}
                         disabled={updateSessionMutation.isPending}
                         options={[
                           {
                             value: "guided" as StudyOkuriganaMode,
-                            label: t("study:settings.okurigana.guided"),
+                            label: t("study:settings.okurigana_mode.guided"),
                           },
                           {
                             value: "strict" as StudyOkuriganaMode,
-                            label: t("study:settings.okurigana.strict"),
+                            label: t("study:settings.okurigana_mode.strict"),
                           },
                         ]}
                         onChange={(okuriganaMode) => handleUpdateSettings({ okuriganaMode })}
@@ -794,7 +800,7 @@ export function SRSLessonSessionPage() {
                     </div>
 
                     {hasWritingCards && (
-                      <label className="srs-check-item">
+                      <label className="check-row">
                         <input
                           type="checkbox"
                           checked={writingPreferences.snapAcceptedStrokes}

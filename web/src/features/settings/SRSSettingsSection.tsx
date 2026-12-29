@@ -193,7 +193,7 @@ export function SRSSettingsSection() {
           </div>
 
           <div className="srs-settings-toggles">
-            <label className="srs-check-item">
+            <label className="check-row">
               <input
                 type="checkbox"
                 checked={enableFuzz}
@@ -204,7 +204,7 @@ export function SRSSettingsSection() {
               />
               <span>{t("settings.enable_fuzz")}</span>
             </label>
-            <label className="srs-check-item">
+            <label className="check-row">
               <input
                 type="checkbox"
                 checked={burySiblings}
@@ -215,7 +215,7 @@ export function SRSSettingsSection() {
               />
               <span>{t("settings.bury_siblings")}</span>
             </label>
-            <label className="srs-check-item">
+            <label className="check-row">
               <input
                 type="checkbox"
                 checked={showGradeTuning}
@@ -226,7 +226,7 @@ export function SRSSettingsSection() {
               />
               <span>{t("settings.show_grade_tuning")}</span>
             </label>
-            <label className="srs-check-item">
+            <label className="check-row">
               <input
                 type="checkbox"
                 checked={flipFourButtons}

@@ -449,7 +449,7 @@ export function LessonPickerPage() {
             onChange={setKindFilter}
           />
 
-          <label className="srs-check-item">
+          <label className="check-row">
             <input
               type="checkbox"
               checked={showLocked}
