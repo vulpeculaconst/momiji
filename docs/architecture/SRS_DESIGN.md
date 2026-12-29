@@ -150,22 +150,26 @@ Copying WaniKani's "5 items per batch" fails when a single kanji has 3–4 facet
 - Default budget: **`10` active facets** (typically 2–3 kanji with Writing ON, or ~5 vocab words).
 - **Whole-entry integrity:** All active facets of a selected entry stay together in the same batch (never split a kanji's Meaning and Reading across different Intro batches). If the very first eligible entry exceeds a tiny custom budget, include that whole entry so the queue always makes forward progress.
 
-### 4.3 Pre-Lesson Sheet & 3-Way Lesson Triage
+### 4.3 Optional Lesson Picker & 3-Way Lesson Triage
 
-Before starting a lesson batch, a lightweight Pre-Lesson sheet displays the auto-selected batch (entry and facet counts), lets the learner adjust the batch size for this session (with a *"Save as default"* action writing straight to `srs_user_settings`), and offers an optional Lesson Picker / triage view with JPDB-inspired semantics:
-1. **Learn:** Proceed into the stepped Intro → interleaved Learn-Check flow.
-2. **Already know:** Creates canonical `srs_cards` rows with `status = 'known'` across the entry's (or selected) active facets—counting positively toward deck Known % and satisfying prerequisites globally across all decks.
-3. **Skip / Suspend:** Creates `srs_cards` rows with `status = 'suspended'` for that entry or individual facet without mutating shared decks or claiming mastery.
+Daily **`Learn`** launches the auto-batched Lesson Intro directly in **1 click** (no mandatory Pre-Lesson gate). A secondary WaniKani-style **`Lesson picker`** link (on Home, Deck pages, and the Intro Settings popover before the quiz starts) opens the optional triage & picker surface:
+- **Grouped visual tile grid:** `--entity-tint` squircle tiles grouped by `Radicals → Kanji → Vocab` (with group `Select all`), showing glyph/headword, quiet 1-line truncated gloss, and facet count badge (`Nf` when `> 1`). Prerequisite-locked entries hide behind a `Show locked (N)` toggle; clicking a locked tile opens a prerequisite inspection `<dialog>` with stability progress and explicit bypass confirmation.
+- **Batch size & Undoable 3-way actions:** Header `Batch size` stepper (`Save as default` writes straight to `srs_user_settings`), plus a sticky bottom action bar (proportional entity-color facet meter) offering:
+  1. **Start lesson (`N facets`):** Proceeds straight into the stepped Intro → interleaved Learn-Check flow.
+  2. **Already know:** Creates canonical `srs_cards` rows with `status = 'known'` across active facets (with an Undo toast restoring both items and selection)—counting positively toward deck Known % and satisfying prerequisites globally across all decks.
+  3. **Skip / Suspend:** Creates `srs_cards` rows with `status = 'suspended'` for selected entries or facets without mutating shared decks or claiming mastery.
 
 ### 4.4 Untimed Stepped Intro ("Learn") Sheet
 
-Intro sheets reuse existing **RichDoc v1** fields (`meaning_mnemonic`, `reading_mnemonic`, `deck_note`)—introducing **zero** extra author fields—and render in **adaptive stepped tabs** that automatically skip inactive facets:
+Intro sheets reuse existing **RichDoc v1** fields (`meaning_mnemonic`, `reading_mnemonic`, `deck_note`)—introducing **zero** extra author fields—and render in a calm `44rem` **Variant A** folio with a distraction-free topbar (`Home | 1 / N + 2px hairline | Settings`), **zero bottom glyph queue rail**, and **zero `"Ready for the quiz?"` interstitial slide** (the final item's last tab primary CTA reads **`Start quiz →`** and launches the Learn-Check quiz directly).
+
+Tabs are **facet-aware** via `SRSLessonEntryIntroDTO.targetFacets` (auto-opening the first newly taught facet on incremental cross-deck lessons while keeping context tabs 1 click away), and `deck_note` renders **once** in a quiet tonal well beneath the active tab panel when non-empty:
 
 | Entity | Stepped Tabs | Contents |
 | --- | --- | --- |
-| **Radical** | Single calm sheet | Glyph, active names, stroke count, positions, origin kanji, `meaning_mnemonic`, `deck_note` |
-| **Kanji** | `Components & Meaning` → `Reading` *(if ≥ 1 isolated reading)* → `Strokes & Vocab` *(if Writing active or attached vocab exist)* | Radical/sub-kanji chips + active meanings + `meaning_mnemonic`; active readings + `reading_mnemonic`; **Strokes** includes an interactive **progressive-fade guided trace** (1× guided outline/direction → 1× faint ghost); **Attached Vocab** shows read-only reading badges powered by `vocab_kanji_readings` |
-| **Vocab** | `Kanji & Meaning` → `Reading` *(if non-kana / not `usually_kana`)* | Constituent kanji chips, active senses (learner-friendly POS), `meaning_mnemonic`; `<ruby>` furigana headword, read-only hints from `vocab_kanji_readings` flagging reused vs. new/irregular kanji readings, `reading_mnemonic`, `deck_note` |
+| **Radical** | Single calm sheet | Glyph, neutral `.study-position-chip` badges (`position-*.svg` + label), Japanese name, origin kanji, active names, `meaning_mnemonic`, `deck_note` |
+| **Kanji** | `Meaning` → `Reading` *(if active)* → `Strokes` *(if strokes exist)* · optional `Vocab` *(if attached vocab exist)* | Radical/sub-kanji chips (`position-*.svg`) + active meanings + `meaning_mnemonic`; active readings + `reading_mnemonic`; **Strokes** includes an interactive progressive-fade guided trace with a compact **`Guided ▾`** `[popover="auto"]` selector (`Guided` / `Ghost` / `Free`) and dots-only progress for `<= 14` strokes (`1 / N` for `> 14`); optional **Vocab** tab shows read-only `vocab_kanji_readings` badges and is skipped by `Next →` as 1-click reference |
+| **Vocab** | `Meaning` → `Reading` *(if non-kana / not `usually_kana`)* | Constituent kanji chips, active senses (learner-friendly POS), `meaning_mnemonic`; `<ruby>` furigana headword, read-only hints from `vocab_kanji_readings` flagging reused vs. new/irregular kanji readings, `reading_mnemonic`, `deck_note` |
 
 **Kanji ↔ Vocab reading principle:** A kanji's deck-selected readings remain explicit author truth (default 1 anchor, `0` for *"via vocab only"*, or multiple for exam syllabi). The existing `vocab_kanji_readings` table provides strictly **read-only informational badges** on Intro sheets—never automatically hiding, restricting, or mutating author-selected readings.
 
@@ -203,9 +207,12 @@ Consistent with [cards/kanji-writing.md](cards/kanji-writing.md), Kanji Writing 
 - **Default (`bury_siblings = false`):** **In-session sibling separation**—due facets of the same entry are spaced apart inside the review queue so they never spoil each other back-to-back.
 - **Optional (`bury_siblings = true`):** Anki-style **next-day sibling burying**—after reviewing one facet of an entry, remaining due sibling facets for that same entry defer until the next rollover day (`rollover_hour` in `timezone`).
 
-### 5.4 Visual UI Deferral
+### 5.4 Locked Visual Direction (Slice 1B)
 
-Exact visual layouts for Lesson Intro sheets, Pre-Lesson batch/triage controls, the Home SRS Dashboard, Deck enrollment/coverage UI, and Review verdict/rating controls (flush verdict bar vs. WaniKani-style ribbon button group) are intentionally deferred to the dedicated **`design-loop` (Slice 1B)** before frontend implementation.
+Visual design is locked in [`docs/design/mocks/04-srs-lessons-reviews/locked.html`](../design/mocks/04-srs-lessons-reviews/locked.html) (synthesized from Variants A–D and signed off via Senior Web Designer audit):
+- **Home SRS Dashboard:** Variant A unboxed `1.55fr / 0.9fr` editorial folio (gap + hover-wash deck rows, `Today’s Ledger` aside, `Resume` strip, single `.btn-primary` `Review N due` + `.btn-secondary` `Learn M ready` + quiet `Lesson picker` link, top-layer anchored `[popover="auto"]` deck `Configure` menu with `Writing` at top and `Un-enroll` `<dialog>`). `All caught up` uses `momiji-fallen-leaves`; zero-deck empty state reserves `tatsutagawa-example.png`.
+- **Optional Lesson Picker:** WaniKani-style grouped `--entity-tint` tile grid with sticky bottom batch bar, proportional facet meter, locked prerequisite inspection/bypass `<dialog>`, and Undo toast restoring both items and selection.
+- **Review Back & Rating Controls:** Locked 3-zone stack (`Stationary Option A Cap → Flush Tonal Verdict Bar → Desk`) reusing shared facet-aware `EntryInfoTabs` (auto-opening the tab matching `cardType` / `facetKey`, no duplicate `<ruby>` lead when hero shows furigana, and an in-place **`Practice strokes` ↔ `Stroke order`** toggle on Kanji `Strokes`). Verdict Bar hosts a carved split button with primary Vermilion **`Next card ↵`** (dashed neutral during Mistake Delay) + neutral **`Tune ▾`** anchored `[popover="auto"]` menu (`1–4` hotkeys while open; `Easy` capped on `writing-misses`; `Tune` never bypasses Mistake Delay), plus symmetric calm ghost `undo`-icon escape hatches (`Mark incorrect` inline on Correct; `Mark correct / Undo` atop Desk on Wrong beside dashed `+ Add personal synonym`). Flip Back uses 2 equal neutral buttons (or 4 when `flip_four_buttons = true`). Opt-in `show_grade_tuning = true` expands the inline 4-button strip below the Verdict Bar.
 
 ---
 
