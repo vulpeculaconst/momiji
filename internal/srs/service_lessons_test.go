@@ -3,6 +3,7 @@ package srs
 import (
 	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -374,6 +375,23 @@ func TestLessonIntroEnrichmentAndUserOverlays(t *testing.T) {
 	}
 	if len(sess.IntroEntries) != 2 {
 		t.Fatalf("expected 2 intro entries, got %d", len(sess.IntroEntries))
+	}
+
+	// Verify TargetFacets are deterministically ordered and reflect only active unlearned facets.
+	wantKanjiFacets := []LessonTargetFacet{
+		{CardType: studycard.CardKanjiMeaning, FacetKey: "meaning"},
+		{CardType: studycard.CardKanjiReading, FacetKey: "reading:kun"},
+		{CardType: studycard.CardKanjiReading, FacetKey: "reading:on"},
+	}
+	if !slices.Equal(sess.IntroEntries[0].TargetFacets, wantKanjiFacets) {
+		t.Fatalf("kanji TargetFacets = %+v, want %+v", sess.IntroEntries[0].TargetFacets, wantKanjiFacets)
+	}
+	wantVocabFacets := []LessonTargetFacet{
+		{CardType: studycard.CardVocabMeaning, FacetKey: "meaning"},
+		{CardType: studycard.CardVocabReading, FacetKey: "reading:vocab"},
+	}
+	if !slices.Equal(sess.IntroEntries[1].TargetFacets, wantVocabFacets) {
+		t.Fatalf("vocab TargetFacets = %+v, want %+v", sess.IntroEntries[1].TargetFacets, wantVocabFacets)
 	}
 
 	kp, ok := sess.IntroEntries[0].Payload.(KanjiIntroPayload)

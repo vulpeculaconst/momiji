@@ -1,6 +1,7 @@
 package srs
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -2111,6 +2112,59 @@ func mapLessonSessionSummary(
 	}
 }
 
+func lessonTargetFacetRank(ct studycard.CardType) int {
+	switch ct {
+	case studycard.CardRadicalNaming:
+		return 0
+	case studycard.CardKanjiMeaning:
+		return 1
+	case studycard.CardKanjiReading:
+		return 2
+	case studycard.CardKanjiWriting:
+		return 3
+	case studycard.CardVocabMeaning:
+		return 4
+	case studycard.CardVocabReading:
+		return 5
+	default:
+		return 99
+	}
+}
+
+func buildLessonTargetFacets(
+	cardRows []sqlcgen.ListOwnSRSLessonSessionCardsRow,
+	entryCount int,
+) map[int64][]LessonTargetFacet {
+	out := make(map[int64][]LessonTargetFacet, entryCount)
+	seen := make(map[int64]map[LessonTargetFacet]struct{}, entryCount)
+	for _, cr := range cardRows {
+		tf := LessonTargetFacet{
+			CardType: studycard.CardType(cr.CardType),
+			FacetKey: cr.FacetKey,
+		}
+		es := seen[cr.LessonEntryID]
+		if es == nil {
+			es = make(map[LessonTargetFacet]struct{})
+			seen[cr.LessonEntryID] = es
+		}
+		if _, dup := es[tf]; dup {
+			continue
+		}
+		es[tf] = struct{}{}
+		out[cr.LessonEntryID] = append(out[cr.LessonEntryID], tf)
+	}
+	for id, facets := range out {
+		slices.SortFunc(facets, func(a, b LessonTargetFacet) int {
+			if c := cmp.Compare(lessonTargetFacetRank(a.CardType), lessonTargetFacetRank(b.CardType)); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.FacetKey, b.FacetKey)
+		})
+		out[id] = facets
+	}
+	return out
+}
+
 func loadLessonSessionDetail(
 	ctx context.Context,
 	q *sqlcgen.Queries,
@@ -2141,6 +2195,8 @@ func loadLessonSessionDetail(
 
 	summary := mapLessonSessionSummary(row, srcColPub, len(entryRows), deriveLessonProgress(cardRows))
 
+	targetFacetsByEntryID := buildLessonTargetFacets(cardRows, len(entryRows))
+
 	intros := make([]LessonEntryIntro, 0, len(entryRows))
 	introEntryIDs := make([]int64, 0, len(entryRows))
 	for _, er := range entryRows {
@@ -2153,12 +2209,17 @@ func loadLessonSessionDetail(
 		if err != nil {
 			return LessonSessionDetail{}, err
 		}
+		facets := targetFacetsByEntryID[er.ID]
+		if facets == nil {
+			facets = make([]LessonTargetFacet, 0)
+		}
 		intros = append(intros, LessonEntryIntro{
 			Position:           int(er.Position),
 			EntryID:            er.EntryPublicID,
 			EntryKind:          kind,
 			OriginCollectionID: originPub,
 			OriginLocale:       er.OriginLocale,
+			TargetFacets:       facets,
 			PayloadVersion:     int(er.PayloadVersion),
 			Payload:            payload,
 		})

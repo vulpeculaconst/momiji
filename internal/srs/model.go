@@ -541,12 +541,18 @@ type VocabIntroPayload struct {
 	SourceCollectionTitle string
 }
 
+type LessonTargetFacet struct {
+	CardType studycard.CardType
+	FacetKey string
+}
+
 type LessonEntryIntro struct {
 	Position           int
 	EntryID            string
 	EntryKind          entryoverlay.EntryKind
 	OriginCollectionID *string
 	OriginLocale       string
+	TargetFacets       []LessonTargetFacet
 	PayloadVersion     int
 	Payload            any
 }

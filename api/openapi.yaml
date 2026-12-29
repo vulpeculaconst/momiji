@@ -7142,11 +7142,17 @@ components:
           description: Zero-based position in the lesson intro sequence.
           format: int64
           type: integer
+        targetFacets:
+          description: Active unlearned facets being taught for this entry in the current lesson session.
+          items:
+            $ref: "#/components/schemas/SRSLessonTargetFacetDTO"
+          type: array
       required:
         - position
         - entryId
         - entryKind
         - originLocale
+        - targetFacets
         - payload
       type: object
     SRSLessonGraduationResultDTO:
@@ -7734,6 +7740,26 @@ components:
         - meaningStrictness
         - readingStrictness
         - okuriganaMode
+      type: object
+    SRSLessonTargetFacetDTO:
+      additionalProperties: false
+      properties:
+        cardType:
+          description: Card type taught for this entry in the lesson session.
+          enum:
+            - radical_naming
+            - kanji_meaning
+            - kanji_reading
+            - kanji_writing
+            - vocab_meaning
+            - vocab_reading
+          type: string
+        facetKey:
+          description: Canonical facet identifier (e.g. name, meaning, reading:on, writing, reading:vocab).
+          type: string
+      required:
+        - cardType
+        - facetKey
       type: object
     SRSLessonVocabMeaningCardDTO:
       additionalProperties: false

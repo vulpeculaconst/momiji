@@ -473,6 +473,16 @@ func TestHandlerSRSFullLifecycle(t *testing.T) {
 		if kind == "" || kind != entry["entryKind"] {
 			t.Fatalf("flat entryKind mismatch: entry=%v payload=%v", entry["entryKind"], payload["entryKind"])
 		}
+		rawFacets, ok := entry["targetFacets"].([]any)
+		if !ok || len(rawFacets) == 0 {
+			t.Fatalf("expected non-empty targetFacets array on intro entry %v, got %#v", entry["entryId"], entry["targetFacets"])
+		}
+		for _, rf := range rawFacets {
+			fm, ok := rf.(map[string]any)
+			if !ok || fm["cardType"] == "" || fm["facetKey"] == "" {
+				t.Fatalf("invalid targetFacet item: %#v", rf)
+			}
+		}
 	}
 	for _, wantKind := range []string{"radical", "kanji", "vocab"} {
 		if !seenKinds[wantKind] {

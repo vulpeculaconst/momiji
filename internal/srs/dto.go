@@ -444,14 +444,21 @@ func (p *SRSIntroPayloadDTO) UnmarshalJSON(data []byte) error {
 	}
 }
 
+// SRSLessonTargetFacetDTO identifies an active unlearned facet taught for an intro entry.
+type SRSLessonTargetFacetDTO struct {
+	CardType string `json:"cardType" enum:"radical_naming,kanji_meaning,kanji_reading,kanji_writing,vocab_meaning,vocab_reading" doc:"Card type taught for this entry in the lesson session."`
+	FacetKey string `json:"facetKey" doc:"Canonical facet identifier (e.g. name, meaning, reading:on, writing, reading:vocab)."`
+}
+
 // SRSLessonEntryIntroDTO pairs an entry's lesson intro metadata with its discriminated payload.
 type SRSLessonEntryIntroDTO struct {
-	Position           int                `json:"position" doc:"Zero-based position in the lesson intro sequence."`
-	EntryID            string             `json:"entryId" doc:"Opaque canonical lexicon entry public ID."`
-	EntryKind          string             `json:"entryKind" enum:"kanji,radical,vocab" doc:"Canonical entry kind."`
-	OriginCollectionID *string            `json:"originCollectionId,omitempty" nullable:"true" doc:"Opaque origin root deck public ID, if any."`
-	OriginLocale       string             `json:"originLocale" doc:"Resolved content locale snapshot."`
-	Payload            SRSIntroPayloadDTO `json:"payload" doc:"Resolved intro sheet payload."`
+	Position           int                       `json:"position" doc:"Zero-based position in the lesson intro sequence."`
+	EntryID            string                    `json:"entryId" doc:"Opaque canonical lexicon entry public ID."`
+	EntryKind          string                    `json:"entryKind" enum:"kanji,radical,vocab" doc:"Canonical entry kind."`
+	OriginCollectionID *string                   `json:"originCollectionId,omitempty" nullable:"true" doc:"Opaque origin root deck public ID, if any."`
+	OriginLocale       string                    `json:"originLocale" doc:"Resolved content locale snapshot."`
+	TargetFacets       []SRSLessonTargetFacetDTO `json:"targetFacets" nullable:"false" doc:"Active unlearned facets being taught for this entry in the current lesson session."`
+	Payload            SRSIntroPayloadDTO        `json:"payload" doc:"Resolved intro sheet payload."`
 }
 
 // =============================================================================
@@ -1874,12 +1881,20 @@ func toLessonEntryIntroDTO(in LessonEntryIntro) (SRSLessonEntryIntroDTO, error) 
 	default:
 		return SRSLessonEntryIntroDTO{}, fmt.Errorf("%w: unsupported intro entry kind %q", ErrIncompatiblePayload, in.EntryKind)
 	}
+	targetFacets := make([]SRSLessonTargetFacetDTO, 0, len(in.TargetFacets))
+	for _, tf := range in.TargetFacets {
+		targetFacets = append(targetFacets, SRSLessonTargetFacetDTO{
+			CardType: string(tf.CardType),
+			FacetKey: tf.FacetKey,
+		})
+	}
 	return SRSLessonEntryIntroDTO{
 		Position:           in.Position,
 		EntryID:            in.EntryID,
 		EntryKind:          string(in.EntryKind),
 		OriginCollectionID: in.OriginCollectionID,
 		OriginLocale:       in.OriginLocale,
+		TargetFacets:       targetFacets,
 		Payload:            payload,
 	}, nil
 }

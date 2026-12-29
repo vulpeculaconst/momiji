@@ -5659,6 +5659,8 @@ export interface components {
              * @description Zero-based position in the lesson intro sequence.
              */
             position: number;
+            /** @description Active unlearned facets being taught for this entry in the current lesson session. */
+            targetFacets: components["schemas"]["SRSLessonTargetFacetDTO"][];
         };
         SRSLessonGraduationResultDTO: {
             /** @description Per-facet graduation outcomes. */
@@ -6035,6 +6037,15 @@ export interface components {
              * @enum {string}
              */
             readingStrictness: "count_shown" | "count_hidden";
+        };
+        SRSLessonTargetFacetDTO: {
+            /**
+             * @description Card type taught for this entry in the lesson session.
+             * @enum {string}
+             */
+            cardType: "radical_naming" | "kanji_meaning" | "kanji_reading" | "kanji_writing" | "vocab_meaning" | "vocab_reading";
+            /** @description Canonical facet identifier (e.g. name, meaning, reading:on, writing, reading:vocab). */
+            facetKey: string;
         };
         SRSLessonVocabMeaningCardDTO: {
             /**

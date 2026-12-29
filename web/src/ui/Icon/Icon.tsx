@@ -59,7 +59,9 @@ import MinimizeIcon from "@momiji/icons/minimize.svg?react";
 import MinusIcon from "@momiji/icons/minus.svg?react";
 import MomijiMarkIcon from "@momiji/icons/momiji-mark.svg?react";
 import MoonIcon from "@momiji/icons/moon.svg?react";
+import PauseIcon from "@momiji/icons/pause.svg?react";
 import PencilIcon from "@momiji/icons/pencil.svg?react";
+import PlayIcon from "@momiji/icons/play.svg?react";
 import PlusIcon from "@momiji/icons/plus.svg?react";
 import PositionAshiIcon from "@momiji/icons/position-ashi.svg?react";
 import PositionHenIcon from "@momiji/icons/position-hen.svg?react";
@@ -81,6 +83,7 @@ import RikushoPictographIcon from "@momiji/icons/rikusho-pictograph.svg?react";
 import SearchIcon from "@momiji/icons/search.svg?react";
 import SettingsIcon from "@momiji/icons/settings.svg?react";
 import ShieldIcon from "@momiji/icons/shield.svg?react";
+import SkipForwardIcon from "@momiji/icons/skip-forward.svg?react";
 import SlidersIcon from "@momiji/icons/sliders.svg?react";
 import SquircleFrameIcon from "@momiji/icons/squircle-frame.svg?react";
 import StrikethroughIcon from "@momiji/icons/strikethrough.svg?react";
@@ -90,6 +93,7 @@ import TableIcon from "@momiji/icons/table.svg?react";
 import TrashIcon from "@momiji/icons/trash.svg?react";
 import UndoIcon from "@momiji/icons/undo.svg?react";
 import UnlinkIcon from "@momiji/icons/unlink.svg?react";
+import UnlockIcon from "@momiji/icons/unlock.svg?react";
 import UserIcon from "@momiji/icons/user.svg?react";
 import UsersIcon from "@momiji/icons/users.svg?react";
 import XCircleIcon from "@momiji/icons/x-circle.svg?react";
@@ -155,7 +159,9 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   minus: MinusIcon,
   "momiji-mark": MomijiMarkIcon,
   moon: MoonIcon,
+  pause: PauseIcon,
   pencil: PencilIcon,
+  play: PlayIcon,
   plus: PlusIcon,
   "position-ashi": PositionAshiIcon,
   "position-hen": PositionHenIcon,
@@ -177,6 +183,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   search: SearchIcon,
   settings: SettingsIcon,
   shield: ShieldIcon,
+  "skip-forward": SkipForwardIcon,
   sliders: SlidersIcon,
   "sort-asc": ArrowUpNarrowWideIcon,
   "sort-desc": ArrowDownWideShortIcon,
@@ -188,6 +195,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   trash: TrashIcon,
   undo: UndoIcon,
   unlink: UnlinkIcon,
+  unlock: UnlockIcon,
   user: UserIcon,
   users: UsersIcon,
   "x-circle": XCircleIcon,
