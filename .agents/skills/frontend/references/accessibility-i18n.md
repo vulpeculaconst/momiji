@@ -18,6 +18,9 @@
 | Use `<Trans>` components in React TSX for inline styled terms, links, or `<code>` tags | Put raw HTML (`<strong>`, `<br>`, `<a href>`, etc.) inside translation JSON |
 | Resolve backend `APIError` codes and `422` field issues via `packages/core/src/i18n/errors.ts` (`resolveApiErrorTranslation` → `"common:err.generic"`; `resolveValidationIssueTranslation` → `"common:err.validation.invalid"`) | Display raw backend error codes/messages directly or create ad-hoc error maps in views |
 | Allow horizontal room and wrapping for long German string expansion in tight controls, buttons, tabs, and badges | Size controls tightly to English copy length or assume single-line labels never expand |
+| Keep button labels as short as needed—prefer 1–2 word verbs (`Save` / `Speichern`, `Review`, `Learn`, `Guide`, `Add synonym`) when surrounding context is clear | Repeat section or page titles inside buttons (`Save SRS settings`, `Review this deck`, `Add to selection (bypass lock)`) |
+| Write UI labels, hints, and MDX guides in plain language for everyday learners (demote internal terms like `FSRS-6`, `facet`, `IANA`, `rollover`, `jitter`), and write idiomatic German rather than literal EN→DE calques (`hinzufügen` / `Lernbereich` / `Aufdeckkarten`, not `einschreiben` / `Lernregal` / `Flip-Modus`) | Leak algorithm/database jargon into primary copy or ship robotic word-for-word translations |
+| Format visible decimals, timers, and compact intervals via `Intl.NumberFormat(locale)` (never raw `.toFixed()`). For decimal inputs, prefer integer percentages (`70–97%`) or `type="text" inputMode="decimal"` formatted with `Intl.NumberFormat` and accepting both `.` and `,` | Rely on `<input type="number">` for user-facing decimals (Chromium formats it using the OS locale, ignoring `<html lang>`) or hardcode `.` decimal separators |
 
 Focus restoration when a mode toggle unmounts its trigger:
 
@@ -61,5 +64,7 @@ Inline markup via `<Trans>` instead of raw HTML in locale JSON:
 - [ ] `en`/`de` catalogs pass `packages/core/src/i18n/locales.test.ts` (key, `{{placeholder}}`, rich-tag, and `_one`/`_other` plural parity).
 - [ ] Backend `APIError` codes and `422` field issues resolve through `resolveApiErrorTranslation` / `resolveValidationIssueTranslation` with safe fallbacks.
 - [ ] `vitest-axe` automated accessibility pass runs cleanly on all new or changed UI.
+- [ ] Button labels stay concise (1–2 words where context is clear); UI/guide copy avoids dev/algorithm jargon and literal EN→DE calques.
+- [ ] Visible decimals/intervals use `Intl.NumberFormat(locale)`; decimal inputs avoid `<input type="number">` (use integer `%` or `inputMode="decimal"` accepting `.` and `,`).
 
 **See also:** [`./gotchas.md`](./gotchas.md) · [`./testing.md`](./testing.md) · [`./platform-first.md`](./platform-first.md) · [`FRONTEND.md`](../../../../docs/architecture/FRONTEND.md)
