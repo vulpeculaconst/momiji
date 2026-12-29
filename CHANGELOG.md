@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.10](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.9...v0.1.0-alpha.10) (2026-12-29)
+
+
+### Bug Fixes
+
+* **ci:** split Go lint/test jobs and guard release PR freshness ([f77004e](https://github.com/vulpeculaconst/momiji/commit/f77004eb0a00bca7ff29cceb3b012bb763a12543))
+
 ## [0.1.0-alpha.9](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.8...v0.1.0-alpha.9) (2026-12-28)
 
 
