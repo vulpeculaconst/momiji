@@ -185,9 +185,9 @@ describe("LessonPickerPage", () => {
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
 
-    // Bump batch size and Save as default
+    // Bump batch size and Set default
     fireEvent.click(screen.getByRole("button", { name: "Increase batch size" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Save as default" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set default" }));
     await waitFor(() => {
       expect(settingsPatchBody).toEqual({ defaultLessonFacetBudget: 11 });
     });
@@ -200,9 +200,7 @@ describe("LessonPickerPage", () => {
     const prereqDialog = await screen.findByRole("dialog", { name: "Locked prerequisites" });
     expect(within(prereqDialog).getByText("Stability 1.5d / 3.0d")).toBeInTheDocument();
     expect(prereqDialog.querySelectorAll("[style]")).toHaveLength(0);
-    fireEvent.click(
-      within(prereqDialog).getByRole("button", { name: "Add to selection (bypass lock)" }),
-    );
+    fireEvent.click(within(prereqDialog).getByRole("button", { name: "Add anyway" }));
 
     // Start lesson sends entryIds and strictly omits facetBudget
     fireEvent.click(screen.getByRole("button", { name: /Start lesson \(5 facets\)/ }));

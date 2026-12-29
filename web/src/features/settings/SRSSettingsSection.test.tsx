@@ -83,13 +83,14 @@ describe("SRSSettingsSection", () => {
     expect(
       await screen.findByRole("heading", { name: "Spaced repetition & scheduling" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "How spaced repetition & these settings work" }),
-    ).toHaveAttribute("href", "/guides/srs-and-scheduling");
+    expect(screen.getByRole("link", { name: "Guide" })).toHaveAttribute(
+      "href",
+      "/guides/srs-and-scheduling",
+    );
     const retentionInput = screen.getByLabelText("Target recall (%)");
     expect(retentionInput).toHaveValue(90);
 
-    const saveBtn = screen.getByRole("button", { name: "Save SRS settings" });
+    const saveBtn = screen.getByRole("button", { name: "Save" });
     expect(saveBtn).toBeDisabled();
     expect(await axe(container)).toHaveNoViolations();
 
@@ -132,7 +133,7 @@ describe("SRSSettingsSection", () => {
     expect(prereqInput).toHaveValue("2,5");
 
     fireEvent.change(prereqInput, { target: { value: "abc" } });
-    fireEvent.click(screen.getByRole("button", { name: "Einstellungen speichern" }));
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
 
     expect(
       await screen.findByText("Gib eine gültige Zahl zwischen 0 und 3650 ein."),
@@ -170,7 +171,7 @@ describe("SRSSettingsSection", () => {
     expect(tzInput).toHaveValue("UTC");
 
     // One-click device timezone sync button appears when device differs from saved value.
-    fireEvent.click(screen.getByRole("button", { name: "Use device timezone (Europe/Berlin)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use Europe/Berlin" }));
     expect(tzInput).toHaveValue("Europe/Berlin");
 
     // Search & pick Asia/Tokyo from Combobox.
@@ -179,7 +180,7 @@ describe("SRSSettingsSection", () => {
     fireEvent.click(await screen.findByRole("option", { name: "Asia/Tokyo" }));
     expect(tzInput).toHaveValue("Asia/Tokyo");
 
-    fireEvent.click(screen.getByRole("button", { name: "Save SRS settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(patchedBody).toMatchObject({ timezone: "Asia/Tokyo" });
     });
@@ -187,7 +188,7 @@ describe("SRSSettingsSection", () => {
     // Reject invalid manual input inline without PATCHing.
     patchedBody = null;
     fireEvent.change(tzInput, { target: { value: "Mars/Olympus" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save SRS settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(
       await screen.findByText("Choose a valid timezone (e.g. Europe/Berlin or UTC)."),
     ).toBeInTheDocument();

@@ -19,7 +19,7 @@
     "empty_title": "Starte deinen Lernbereich",
     "empty_body": "Füge ein Kanji-, Radikal- oder Vokabeldeck hinzu, damit Karten automatisch kurz vor dem Vergessen wieder auftauchen.",
     "browse_decks": "Decks durchsuchen",
-    "srs_guide": "Wie Wiederholungen funktionieren",
+    "srs_guide": "So funktioniert’s",
     "enrolled_decks": "Aktive Decks",
     "revoked_deck": "Nicht mehr freigegebenes Deck",
     "paused": "Pausiert",
@@ -38,11 +38,11 @@
     "load_error": "Deine Lernübersicht konnte nicht geladen werden."
   },
   "deck": {
-    "review": "Dieses Deck wiederholen",
-    "learn": "Dieses Deck lernen",
+    "review": "Wiederholen",
+    "learn": "Lernen",
     "lesson_picker": "Lektionsauswahl",
-    "practice": "Deck üben",
-    "enroll": "Zum Lernen hinzufügen",
+    "practice": "Üben",
+    "enroll": "Hinzufügen",
     "enrolled_toast": "{{title}} zum Lernen hinzugefügt",
     "unenrolled_toast": "{{title}} entfernt",
     "unenrolled_suspended_toast": "{{title}} entfernt · eigene Karten dieses Decks pausiert",
@@ -97,7 +97,7 @@
     "batch_size": "Karten pro Lektion",
     "decrease_batch": "Karten pro Lektion verringern",
     "increase_batch": "Karten pro Lektion erhöhen",
-    "save_default": "Als Standard speichern",
+    "save_default": "Als Standard",
     "saved_default_toast": "{{count}} Karten pro Lektion als Standard gespeichert",
     "select_all": "Alle auswählen",
     "clear_group": "Auswahl aufheben",
@@ -191,8 +191,8 @@
     "reveal_answer": "Antwort zeigen",
     "mark_incorrect": "Als falsch markieren",
     "mark_correct_undo": "Als richtig / Rückgängig",
-    "add_personal_synonym": "Eigenes Synonym hinzufügen",
-    "added_personal_synonym": "Eigenes Synonym hinzugefügt",
+    "add_personal_synonym": "Synonym hinzufügen",
+    "added_personal_synonym": "Synonym hinzugefügt",
     "synonym_added_toast": "„{{text}}“ als eigenes Synonym hinzugefügt",
     "reviewing_delay": "Kurz prüfen… {{seconds}}s",
     "misses_one": "{{count}} Fehler",
@@ -206,7 +206,7 @@
   },
   "settings": {
     "title": "Wiederholungen & Planung",
-    "guide_link": "Wie Wiederholungen & diese Einstellungen funktionieren",
+    "guide_link": "Leitfaden",
     "invalid_decimal": "Gib eine gültige Zahl zwischen {{min}} und {{max}} ein.",
     "default_batch_size": "Neue Karten pro Lektion",
     "desired_retention": "Ziel-Erinnerungsquote (%)",
@@ -218,7 +218,7 @@
     "timezone_placeholder": "Stadt oder Zeitzone suchen…",
     "timezone_no_matches": "Keine passende Zeitzone gefunden.",
     "invalid_timezone": "Wähle eine gültige Zeitzone (z. B. Europe/Berlin oder UTC).",
-    "use_device_timezone": "Geräte-Zeitzone übernehmen ({{timezone}})",
+    "use_device_timezone": "{{timezone}} verwenden",
     "hints": {
       "default_batch_size": "4–30 Karten pro Lektion (Standard 10 — etwa 3–4 neue Kanji).",
       "desired_retention": "70–97 % (Standard 90 %). Höhere Werte bringen mehr tägliche Wiederholungen.",
@@ -232,7 +232,7 @@
     "bury_siblings": "Weitere Karten desselben Eintrags auf morgen verschieben",
     "show_grade_tuning": "Alle 4 Bewertungstasten nach dem Antworten immer zeigen",
     "flip_four_buttons": "4 Bewertungstasten bei Aufdeckkarten anzeigen",
-    "save": "Einstellungen speichern",
+    "save": "Speichern",
     "saved": "Einstellungen gespeichert."
   }
 }

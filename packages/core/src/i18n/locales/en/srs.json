@@ -19,7 +19,7 @@
     "empty_title": "Begin your study shelf",
     "empty_body": "Add a kanji, radical, or vocabulary deck to build a calm daily review routine that brings cards back right before you forget them.",
     "browse_decks": "Browse decks",
-    "srs_guide": "How SRS works",
+    "srs_guide": "How it works",
     "enrolled_decks": "Enrolled decks",
     "revoked_deck": "Revoked shared deck",
     "paused": "Paused",
@@ -38,11 +38,11 @@
     "load_error": "Could not load your study overview."
   },
   "deck": {
-    "review": "Review this deck",
-    "learn": "Learn this deck",
+    "review": "Review",
+    "learn": "Learn",
     "lesson_picker": "Lesson picker",
-    "practice": "Practice deck",
-    "enroll": "Enroll in SRS",
+    "practice": "Practice",
+    "enroll": "Enroll",
     "enrolled_toast": "Enrolled {{title}} in SRS",
     "unenrolled_toast": "Un-enrolled {{title}}",
     "unenrolled_suspended_toast": "Un-enrolled {{title}} · suspended unique cards",
@@ -97,7 +97,7 @@
     "batch_size": "Batch size",
     "decrease_batch": "Decrease batch size",
     "increase_batch": "Increase batch size",
-    "save_default": "Save as default",
+    "save_default": "Set default",
     "saved_default_toast": "Saved {{count}} facets as default batch size",
     "select_all": "Select all",
     "clear_group": "Clear group",
@@ -120,7 +120,7 @@
     "locked_intro": "{{display}} ({{meaning}}) recommends completing these items first:",
     "prereq_unlearned": "Not learned yet",
     "prereq_stability": "Stability {{current}}d / {{required}}d",
-    "bypass_lock": "Add to selection (bypass lock)"
+    "bypass_lock": "Add anyway"
   },
   "intro": {
     "back_home": "Back to Study",
@@ -191,8 +191,8 @@
     "reveal_answer": "Reveal Answer",
     "mark_incorrect": "Mark incorrect",
     "mark_correct_undo": "Mark correct / Undo",
-    "add_personal_synonym": "Add personal synonym",
-    "added_personal_synonym": "Added personal synonym",
+    "add_personal_synonym": "Add synonym",
+    "added_personal_synonym": "Synonym added",
     "synonym_added_toast": "Added “{{text}}” as personal synonym",
     "reviewing_delay": "Reviewing… {{seconds}}s",
     "misses_one": "{{count}} miss",
@@ -206,7 +206,7 @@
   },
   "settings": {
     "title": "Spaced repetition & scheduling",
-    "guide_link": "How spaced repetition & these settings work",
+    "guide_link": "Guide",
     "invalid_decimal": "Enter a valid number between {{min}} and {{max}}.",
     "default_batch_size": "New cards per lesson",
     "desired_retention": "Target recall (%)",
@@ -218,7 +218,7 @@
     "timezone_placeholder": "Search city or timezone…",
     "timezone_no_matches": "No matching timezones.",
     "invalid_timezone": "Choose a valid timezone (e.g. Europe/Berlin or UTC).",
-    "use_device_timezone": "Use device timezone ({{timezone}})",
+    "use_device_timezone": "Use {{timezone}}",
     "hints": {
       "default_batch_size": "4–30 cards per lesson (default 10 — about 3–4 new kanji).",
       "desired_retention": "70–97% (default 90%). Higher targets mean more daily reviews.",
@@ -232,7 +232,7 @@
     "bury_siblings": "Move other cards for the same kanji or word to tomorrow",
     "show_grade_tuning": "Always show all 4 rating buttons after answering",
     "flip_four_buttons": "Show 4 rating buttons on self-grade flashcards",
-    "save": "Save SRS settings",
+    "save": "Save",
     "saved": "SRS settings saved."
   }
 }

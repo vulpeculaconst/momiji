@@ -119,7 +119,7 @@ describe("DeckSRSPanel", () => {
     );
 
     const { container } = await renderPanel(baseSummary);
-    const enrollBtn = screen.getByRole("button", { name: "Enroll in SRS" });
+    const enrollBtn = screen.getByRole("button", { name: "Enroll" });
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
 
@@ -144,7 +144,7 @@ describe("DeckSRSPanel", () => {
       baseEnrollment,
     );
 
-    expect(screen.getByRole("link", { name: "Review this deck" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
       "href",
       "/srs/reviews?collectionId=col_ch1",
     );
@@ -156,7 +156,7 @@ describe("DeckSRSPanel", () => {
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
 
-    fireEvent.click(screen.getByRole("button", { name: "Learn this deck" }));
+    fireEvent.click(screen.getByRole("button", { name: "Learn" }));
     await waitFor(() => {
       expect(screen.getByTestId("location-echo")).toHaveTextContent("/srs/lessons/lsess_deck");
     });

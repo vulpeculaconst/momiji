@@ -346,7 +346,7 @@ describe("SRSReviewPage", () => {
     vi.useRealTimers();
 
     // Personal synonym button is visible on wrong answer flow.
-    const addSynBtn = await screen.findByRole("button", { name: "Add personal synonym" });
+    const addSynBtn = await screen.findByRole("button", { name: "Add synonym" });
     fireEvent.click(addSynBtn);
     await waitFor(() => {
       expect(overlayPatch).toEqual({ synonyms: ["blaze"] });
