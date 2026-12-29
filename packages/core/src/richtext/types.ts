@@ -10,6 +10,7 @@ export const RICHTEXT_STRUCTURAL_LIMITS = {
   maxCodeLanguageLen: 32,
   maxRubyBaseRunes: 64,
   maxRubyTextRunes: 128,
+  maxCalloutTitleRunes: 120,
 } as const;
 
 export interface RichTextFieldLimits {
@@ -27,6 +28,7 @@ export interface RichTextLimits extends RichTextFieldLimits {
   readonly maxCodeLanguageLen: number;
   readonly maxRubyBaseRunes: number;
   readonly maxRubyTextRunes: number;
+  readonly maxCalloutTitleRunes: number;
 }
 
 export const RICHTEXT_LIMITS = {
@@ -45,7 +47,8 @@ export type RichDocBlockNodeType =
   | "blockquote"
   | "codeBlock"
   | "horizontalRule"
-  | "table";
+  | "table"
+  | "callout";
 
 export type RichDocTableStructuralNodeType = "tableRow" | "tableHeader" | "tableCell";
 
@@ -53,6 +56,9 @@ export type RichDocInlineNodeType = "text" | "hardBreak" | "ruby";
 
 export type RichDocNodeType =
   RichDocBlockNodeType | RichDocTableStructuralNodeType | RichDocInlineNodeType;
+
+export const RICHTEXT_CALLOUT_TONES = ["note", "tip", "warning"] as const;
+export type RichDocCalloutTone = (typeof RICHTEXT_CALLOUT_TONES)[number];
 
 export const RICHTEXT_TERM_HIGHLIGHT_KINDS = ["radical", "kanji", "vocab", "reading"] as const;
 export type RichDocTermHighlightKind = (typeof RICHTEXT_TERM_HIGHLIGHT_KINDS)[number];
@@ -130,6 +136,15 @@ const BLOCK_CHILDREN: readonly RichDocNodeType[] = [
   "codeBlock",
   "horizontalRule",
   "table",
+  "callout",
+];
+const CALLOUT_BLOCK_CHILDREN: readonly RichDocNodeType[] = [
+  "paragraph",
+  "heading",
+  "bulletList",
+  "orderedList",
+  "codeBlock",
+  "horizontalRule",
 ];
 const CELL_BLOCK_CHILDREN: readonly RichDocNodeType[] = [
   "paragraph",
@@ -252,6 +267,14 @@ export const RICHTEXT_NODE_SPECS: Readonly<Record<RichDocNodeType, RichDocNodeSp
     allowMarks: true,
     disallowedMarks: ["code"],
     allowedAttrs: ["base", "rt"],
+  },
+  callout: {
+    type: "callout",
+    category: "block",
+    contentKind: "block",
+    allowedChildren: CALLOUT_BLOCK_CHILDREN,
+    minChildren: 1,
+    allowedAttrs: ["tone", "title"],
   },
 };
 

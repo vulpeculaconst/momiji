@@ -1,12 +1,14 @@
 import { isEmptyRichDoc } from "./plaintext.js";
 import {
   CODE_LANGUAGE_PATTERN,
+  RICHTEXT_CALLOUT_TONES,
   RICHTEXT_LIMITS,
   RICHTEXT_MARK_SPECS,
   RICHTEXT_NODE_SPECS,
   RICHTEXT_TERM_HIGHLIGHT_KINDS,
   RICHTEXT_VERSION,
   type RichDoc,
+  type RichDocCalloutTone,
   type RichDocMark,
   type RichDocMarkType,
   type RichDocNode,
@@ -154,6 +156,10 @@ function isKnownNodeType(type: unknown): type is RichDocNodeType {
 
 function isKnownMarkType(type: unknown): type is RichDocMarkType {
   return typeof type === "string" && Object.hasOwn(RICHTEXT_MARK_SPECS, type);
+}
+
+export function isRichDocCalloutTone(value: unknown): value is RichDocCalloutTone {
+  return typeof value === "string" && (RICHTEXT_CALLOUT_TONES as readonly string[]).includes(value);
 }
 
 export function isRichDocTermHighlightKind(value: unknown): value is RichDocTermHighlightKind {
@@ -318,6 +324,32 @@ const NODE_ATTR_NORMALIZERS: Partial<Record<RichDocNodeType, AttrNormalizer>> = 
     }
     return { base, rt };
   },
+  callout: (attrs) => {
+    if (!isRichDocCalloutTone(attrs.tone)) {
+      return undefined;
+    }
+    if (attrs.title === undefined || attrs.title === null) {
+      return { tone: attrs.tone };
+    }
+    if (typeof attrs.title !== "string") {
+      return undefined;
+    }
+    if (hasDisallowedControlOrBidiChar(attrs.title)) {
+      return undefined;
+    }
+    const trimmed = attrs.title.normalize("NFC").trim();
+    if (trimmed.length === 0) {
+      return { tone: attrs.tone };
+    }
+    let count = 0;
+    for (const _ of trimmed) {
+      count += 1;
+      if (count > RICHTEXT_LIMITS.maxCalloutTitleRunes) {
+        return undefined;
+      }
+    }
+    return { tone: attrs.tone, title: trimmed };
+  },
   tableHeader: normalizeTableCellAttrs,
   tableCell: normalizeTableCellAttrs,
 };
@@ -373,7 +405,7 @@ function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | n
 
   const childInCodeBlock = inCodeBlock || spec.allowMarksOnText === false;
   const attrs = normalizeNodeAttrs(node.type, node.attrs);
-  if (node.type === "heading" && attrs === undefined) {
+  if ((node.type === "heading" || node.type === "callout") && attrs === undefined) {
     return null;
   }
   const allowedChildren = spec.allowedChildren ? new Set(spec.allowedChildren) : undefined;
@@ -390,6 +422,10 @@ function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | n
       }
       content.push(normalizedChild);
     }
+  }
+
+  if (node.type === "callout" && content.length === 0) {
+    return null;
   }
 
   return {

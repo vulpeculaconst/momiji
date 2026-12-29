@@ -582,6 +582,84 @@ describe("normalizeRichDoc and areRichDocsEqual", () => {
     expect(countRichDocRunes(normalized)).toBe(5);
     expect(isEmptyRichDoc(normalized)).toBe(false);
   });
+
+  it("normalizes callout tones, strips blank/invalid titles, filters disallowed children, and keeps title-only callouts non-empty", () => {
+    const raw: RichDoc = {
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "callout",
+          attrs: { tone: "tip", title: "  Note\u0020title  " },
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "Body" }] },
+            {
+              type: "callout",
+              attrs: { tone: "warning" },
+              content: [{ type: "paragraph", content: [{ type: "text", text: "Nested" }] }],
+            },
+            {
+              type: "blockquote",
+              content: [{ type: "paragraph", content: [{ type: "text", text: "Quote" }] }],
+            },
+          ],
+        },
+        {
+          type: "callout",
+          attrs: { tone: "note", title: "Header only" },
+          content: [{ type: "paragraph" }],
+        },
+        {
+          type: "callout",
+          attrs: { tone: "warning", title: "   " },
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Watch" }] }],
+        },
+        {
+          type: "callout",
+          attrs: { tone: "bogus" },
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Dropped" }] }],
+        },
+      ],
+    };
+
+    const normalized = normalizeRichDoc(raw);
+    expect(normalized).toEqual({
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "callout",
+          attrs: { tone: "tip", title: "Note title" },
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }],
+        },
+        {
+          type: "callout",
+          attrs: { tone: "note", title: "Header only" },
+          content: [{ type: "paragraph" }],
+        },
+        {
+          type: "callout",
+          attrs: { tone: "warning" },
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Watch" }] }],
+        },
+      ],
+    });
+    expect(richDocToPlainText(normalized)).toBe("Note title\n\nBody\n\nHeader only\n\nWatch");
+    expect(isEmptyRichDoc(normalized)).toBe(false);
+    expect(
+      isEmptyRichDoc({
+        version: RICHTEXT_VERSION,
+        type: "doc",
+        content: [
+          {
+            type: "callout",
+            attrs: { tone: "note", title: "Only Title" },
+            content: [{ type: "paragraph" }],
+          },
+        ],
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("richtext i18n keys", () => {

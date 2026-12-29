@@ -1,8 +1,10 @@
 import {
+  isRichDocCalloutTone,
   isRichDocTermHighlightKind,
   isSafeRichTextUrl,
   RICHTEXT_LIMITS,
 } from "@momiji/core/richtext";
+import { normalizeCalloutTitle } from "./callout";
 import { normalizeRubyText } from "./ruby";
 
 const FORBIDDEN_PASTE_TAGS = new Set([
@@ -129,6 +131,15 @@ export function transformPastedHTML(html: string): string {
           if (base && rt) {
             keptAttrs.set("data-ruby-base", base);
             keptAttrs.set("data-ruby-rt", rt);
+          }
+        } else if (tag === "aside" || tag === "div") {
+          const rawTone = el.getAttribute("data-callout-tone") ?? el.getAttribute("data-tone");
+          if (isRichDocCalloutTone(rawTone)) {
+            keptAttrs.set("data-callout-tone", rawTone);
+            const title = normalizeCalloutTitle(el.getAttribute("data-callout-title"));
+            if (title) {
+              keptAttrs.set("data-callout-title", title);
+            }
           }
         }
 

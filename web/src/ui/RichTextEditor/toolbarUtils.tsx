@@ -1,4 +1,4 @@
-import type { RichDocTermHighlightKind } from "@momiji/core/richtext";
+import type { RichDocCalloutTone, RichDocTermHighlightKind } from "@momiji/core/richtext";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { Icon, type IconName } from "../Icon/Icon";
 
@@ -100,6 +100,37 @@ export const TERM_HIGHLIGHT_OPTIONS: readonly TermHighlightOption[] = [
     labelKey: "richtext_editor.highlight_reading",
     defaultLabel: "Reading",
     dataTermKind: "reading",
+  },
+];
+
+export interface CalloutOption {
+  readonly tone: RichDocCalloutTone;
+  readonly icon: IconName;
+  readonly labelKey:
+    | "richtext_editor.callout_note"
+    | "richtext_editor.callout_tip"
+    | "richtext_editor.callout_warning";
+  readonly defaultLabel: string;
+}
+
+export const CALLOUT_OPTIONS: readonly CalloutOption[] = [
+  {
+    tone: "note",
+    icon: "info",
+    labelKey: "richtext_editor.callout_note",
+    defaultLabel: "Note",
+  },
+  {
+    tone: "tip",
+    icon: "check",
+    labelKey: "richtext_editor.callout_tip",
+    defaultLabel: "Tip",
+  },
+  {
+    tone: "warning",
+    icon: "alert",
+    labelKey: "richtext_editor.callout_warning",
+    defaultLabel: "Warning",
   },
 ];
 

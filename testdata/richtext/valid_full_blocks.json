@@ -199,6 +199,48 @@
       "plainText": "",
       "visibleRunes": 0,
       "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"horizontalRule\"}]}"
+    },
+    {
+      "name": "callout_tones_title_and_nested_ruby",
+      "limits": "note",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "callout",
+            "attrs": { "tone": "tip", "title": "  Remember  " },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  { "type": "ruby", "attrs": { "base": "海", "rt": "うみ" } },
+                  { "type": "text", "text": " uses water." }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "callout",
+            "attrs": { "tone": "warning", "title": "   " },
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [{ "type": "text", "text": "Watch out" }]
+              }
+            ]
+          },
+          {
+            "type": "callout",
+            "attrs": { "tone": "note", "title": "Title Only" },
+            "content": [{ "type": "paragraph" }]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "Remember\n\n海(うみ) uses water.\n\nWatch out\n\nTitle Only",
+      "visibleRunes": 50,
+      "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"callout\",\"attrs\":{\"title\":\"Remember\",\"tone\":\"tip\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"ruby\",\"attrs\":{\"base\":\"海\",\"rt\":\"うみ\"}},{\"type\":\"text\",\"text\":\" uses water.\"}]}]},{\"type\":\"callout\",\"attrs\":{\"tone\":\"warning\"},\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Watch out\"}]}]},{\"type\":\"callout\",\"attrs\":{\"title\":\"Title Only\",\"tone\":\"note\"},\"content\":[{\"type\":\"paragraph\"}]}]}"
     }
   ]
 }

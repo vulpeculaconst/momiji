@@ -214,6 +214,67 @@
       }
     }
 
+    & .rich-text-callout {
+      display: grid;
+      gap: var(--space-2);
+      padding-block: var(--space-3);
+      padding-inline: var(--space-4);
+      border-radius: var(--radius-squircle-sm);
+      border: var(--border-hairline) solid var(--color-border);
+      background-color: var(--color-surface);
+      color: var(--color-text);
+
+      &[data-tone="tip"] {
+        background-color: var(--color-success-bg);
+        border-color: color-mix(in srgb, var(--color-success) 55%, var(--color-border));
+      }
+
+      &[data-tone="warning"] {
+        background-color: var(--color-danger-bg);
+        border-color: color-mix(in srgb, var(--color-danger) 55%, var(--color-border));
+      }
+    }
+
+    & .rich-text-callout-head {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    & .rich-text-callout[data-tone="note"] .rich-text-callout-icon {
+      color: var(--color-text-secondary);
+    }
+
+    & .rich-text-callout[data-tone="tip"] .rich-text-callout-icon {
+      color: var(--color-success);
+    }
+
+    & .rich-text-callout[data-tone="warning"] .rich-text-callout-icon {
+      color: var(--color-danger);
+    }
+
+    & .rich-text-callout-title {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    & .rich-text-callout-body {
+      display: grid;
+      gap: var(--space-2);
+      font-size: var(--text-sm);
+      line-height: 1.55;
+      min-inline-size: 0;
+
+      & > :first-child {
+        margin-block-start: 0;
+      }
+
+      & > :last-child {
+        margin-block-end: 0;
+      }
+    }
+
     & .rich-text-table-wrap {
       overflow-x: auto;
       max-inline-size: 100%;
@@ -270,7 +331,9 @@
   }
 
   /* Light-mode quotes and code share the paper-well tone; lift them onto the elevated surface. */
-  .study-notes-well .rich-text :is(blockquote, :not(pre) > code, .rich-text-code-block) {
+  .study-notes-well
+    .rich-text
+    :is(blockquote, .rich-text-callout[data-tone="note"], :not(pre) > code, .rich-text-code-block) {
     background-color: var(--color-surface-elevated);
   }
 
@@ -296,6 +359,11 @@
       padding-inline: var(--space-3);
     }
 
+    & .rich-text-callout {
+      padding-block: var(--space-2);
+      padding-inline: var(--space-3);
+    }
+
     & .rich-text-code-block {
       padding: var(--space-3);
       font-size: var(--text-xs);
@@ -304,7 +372,8 @@
 
   @media (forced-colors: active) {
     .rich-text {
-      & blockquote {
+      & blockquote,
+      & .rich-text-callout {
         border: 1px solid CanvasText;
       }
 

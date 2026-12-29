@@ -15,6 +15,7 @@ import Strike from "@tiptap/extension-strike";
 import { TableRow } from "@tiptap/extension-table";
 import Text from "@tiptap/extension-text";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
+import { MomijiCallout } from "./callout";
 import {
   MomijiLink,
   MomijiOrderedList,
@@ -82,6 +83,7 @@ export function createRichTextExtensions(
     }),
     MomijiTermHighlight,
     MomijiRuby,
+    MomijiCallout,
     MomijiTable.configure({
       resizable: false,
       View: null,

@@ -2,10 +2,12 @@ import "./RichTextRenderer.css";
 import {
   CODE_LANGUAGE_PATTERN,
   isEmptyRichDoc,
+  isRichDocCalloutTone,
   isRichDocTermHighlightKind,
   isSafeRichTextUrl,
   RICHTEXT_LIMITS,
   type RichDoc,
+  type RichDocCalloutTone,
   type RichDocMark,
   type RichDocMarkType,
   type RichDocNode,
@@ -14,7 +16,13 @@ import {
 import { createElement, Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { Icon } from "../Icon/Icon";
+import { Icon, type IconName } from "../Icon/Icon";
+
+const CALLOUT_ICON: Readonly<Record<RichDocCalloutTone, IconName>> = {
+  note: "info",
+  tip: "check",
+  warning: "alert",
+};
 
 export interface RichTextRendererProps {
   doc: RichDoc | null | undefined;
@@ -28,6 +36,7 @@ interface RenderContext {
   headingLevelOffset: number;
   newTabLabel: string;
   tableRegionLabel: string;
+  calloutLabels: Readonly<Record<RichDocCalloutTone, string>>;
 }
 
 type NodeRenderer = (node: RichDocNode, key: string, ctx: RenderContext) => ReactNode;
@@ -339,6 +348,20 @@ const NODE_RENDERERS: Readonly<Record<RichDocNodeType, NodeRenderer>> = {
     );
     return <Fragment key={key}>{applyMarks(content, node.marks, key, ctx)}</Fragment>;
   },
+  callout: (node, key, ctx) => {
+    const rawTone = node.attrs?.tone;
+    const tone: RichDocCalloutTone = isRichDocCalloutTone(rawTone) ? rawTone : "note";
+    const title = typeof node.attrs?.title === "string" ? node.attrs.title.trim() : "";
+    return (
+      <aside key={key} className="rich-text-callout" data-tone={tone} role="note">
+        <div className="rich-text-callout-head">
+          <Icon name={CALLOUT_ICON[tone]} className="icon-sm rich-text-callout-icon" />
+          <strong className="rich-text-callout-title">{title || ctx.calloutLabels[tone]}</strong>
+        </div>
+        <div className="rich-text-callout-body">{renderChildren(node.content, key, ctx)}</div>
+      </aside>
+    );
+  },
 };
 
 function renderNode(node: RichDocNode, key: string, ctx: RenderContext): ReactNode {
@@ -369,6 +392,11 @@ export function RichTextRenderer({
     headingLevelOffset,
     newTabLabel: t("opens_in_new_tab", "(opens in new tab)"),
     tableRegionLabel: t("richtext_editor.table", "Table"),
+    calloutLabels: {
+      note: t("richtext_editor.callout_note", "Note"),
+      tip: t("richtext_editor.callout_tip", "Tip"),
+      warning: t("richtext_editor.callout_warning", "Warning"),
+    },
   };
 
   const classes = ["rich-text", compact ? "rich-text--compact" : undefined, className]

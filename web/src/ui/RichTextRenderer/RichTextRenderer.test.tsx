@@ -466,4 +466,49 @@ describe("RichTextRenderer", () => {
 
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("renders note, tip, and warning callout blocks with fallback and custom titles and passes axe", async () => {
+    const doc: RichDoc = {
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "callout",
+          attrs: { tone: "note" },
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Neutral note body." }] }],
+        },
+        {
+          type: "callout",
+          attrs: { tone: "tip", title: "Mnemonic tip" },
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Picture the river." }] }],
+        },
+        {
+          type: "callout",
+          attrs: { tone: "warning", title: "Lookalike kanji" },
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "ruby", attrs: { base: "海", rt: "うみ" } }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = await renderWithProviders(<RichTextRenderer doc={doc} lang="en" />);
+
+    const callouts = container.querySelectorAll("aside.rich-text-callout");
+    expect(callouts).toHaveLength(3);
+    expect(callouts[0]).toHaveAttribute("data-tone", "note");
+    expect(callouts[0]?.querySelector(".rich-text-callout-title")?.textContent).toBe("Note");
+    expect(callouts[1]).toHaveAttribute("data-tone", "tip");
+    expect(callouts[1]?.querySelector(".rich-text-callout-title")?.textContent).toBe(
+      "Mnemonic tip",
+    );
+    expect(callouts[2]).toHaveAttribute("data-tone", "warning");
+    expect(callouts[2]?.querySelector("ruby rt")?.textContent).toBe("うみ");
+    expect(container.querySelector("[style]")).toBeNull();
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
 });

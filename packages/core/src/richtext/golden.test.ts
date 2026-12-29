@@ -175,7 +175,11 @@ describe("richtext cross-language golden parity", () => {
           // Client normalizer drops invalid headings/ruby/callouts and strips disallowed/invalid attrs; Go strictly rejects them.
           const normalized = normalizeRichDoc(doc);
           const inputBlock = doc.content[0];
-          if (inputBlock?.type === "heading" || inputBlock?.content?.[0]?.type === "ruby") {
+          if (
+            inputBlock?.type === "heading" ||
+            inputBlock?.type === "callout" ||
+            inputBlock?.content?.[0]?.type === "ruby"
+          ) {
             expect(normalized).toBeNull();
           } else {
             const firstBlock = normalized?.content[0];

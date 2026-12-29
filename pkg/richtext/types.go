@@ -14,15 +14,16 @@ const Version = 1
 
 // Structural anti-DoS ceilings shared across all content tiers.
 const (
-	MaxDepth            = 16
-	MaxNodes            = 2000
-	MaxURLLen           = 2048
-	MaxColSpan          = 10
-	MaxRowSpan          = 10
-	MaxOrderedListStart = 9999
-	MaxCodeLanguageLen  = 32
-	MaxRubyBaseRunes    = 64
-	MaxRubyTextRunes    = 128
+	MaxDepth             = 16
+	MaxNodes             = 2000
+	MaxURLLen            = 2048
+	MaxColSpan           = 10
+	MaxRowSpan           = 10
+	MaxOrderedListStart  = 9999
+	MaxCodeLanguageLen   = 32
+	MaxRubyBaseRunes     = 64
+	MaxRubyTextRunes     = 128
+	MaxCalloutTitleRunes = 120
 )
 
 // Machine-readable validation issue codes emitted by pkg/richtext.
@@ -61,6 +62,17 @@ const (
 	NodeText           NodeType = "text"
 	NodeHardBreak      NodeType = "hardBreak"
 	NodeRuby           NodeType = "ruby"
+	NodeCallout        NodeType = "callout"
+)
+
+// CalloutTone identifies the semantic tone of a callout block node.
+type CalloutTone string
+
+// Closed allowlist of callout tones matching Momiji's GuideCallout.
+const (
+	CalloutToneNote    CalloutTone = "note"
+	CalloutToneTip     CalloutTone = "tip"
+	CalloutToneWarning CalloutTone = "warning"
 )
 
 // MarkType identifies an inline formatting mark on a text node.
@@ -111,73 +123,78 @@ type Mark struct {
 
 // Limits configures per-field size ceilings and structural bounds for validation.
 type Limits struct {
-	MaxVisibleRunes     int
-	MaxBytes            int
-	MaxDepth            int
-	MaxNodes            int
-	MaxURLLen           int
-	MaxColSpan          int
-	MaxRowSpan          int
-	MaxOrderedListStart int
-	MaxCodeLanguageLen  int
-	MaxRubyBaseRunes    int
-	MaxRubyTextRunes    int
+	MaxVisibleRunes      int
+	MaxBytes             int
+	MaxDepth             int
+	MaxNodes             int
+	MaxURLLen            int
+	MaxColSpan           int
+	MaxRowSpan           int
+	MaxOrderedListStart  int
+	MaxCodeLanguageLen   int
+	MaxRubyBaseRunes     int
+	MaxRubyTextRunes     int
+	MaxCalloutTitleRunes int
 }
 
 // Tiered RichDoc validation limits.
 var (
 	LimitsDescription = Limits{
-		MaxVisibleRunes:     2000,
-		MaxBytes:            32 * 1024,
-		MaxDepth:            MaxDepth,
-		MaxNodes:            MaxNodes,
-		MaxURLLen:           MaxURLLen,
-		MaxColSpan:          MaxColSpan,
-		MaxRowSpan:          MaxRowSpan,
-		MaxOrderedListStart: MaxOrderedListStart,
-		MaxCodeLanguageLen:  MaxCodeLanguageLen,
-		MaxRubyBaseRunes:    MaxRubyBaseRunes,
-		MaxRubyTextRunes:    MaxRubyTextRunes,
+		MaxVisibleRunes:      2000,
+		MaxBytes:             32 * 1024,
+		MaxDepth:             MaxDepth,
+		MaxNodes:             MaxNodes,
+		MaxURLLen:            MaxURLLen,
+		MaxColSpan:           MaxColSpan,
+		MaxRowSpan:           MaxRowSpan,
+		MaxOrderedListStart:  MaxOrderedListStart,
+		MaxCodeLanguageLen:   MaxCodeLanguageLen,
+		MaxRubyBaseRunes:     MaxRubyBaseRunes,
+		MaxRubyTextRunes:     MaxRubyTextRunes,
+		MaxCalloutTitleRunes: MaxCalloutTitleRunes,
 	}
 	LimitsMnemonic = Limits{
-		MaxVisibleRunes:     4000,
-		MaxBytes:            64 * 1024,
-		MaxDepth:            MaxDepth,
-		MaxNodes:            MaxNodes,
-		MaxURLLen:           MaxURLLen,
-		MaxColSpan:          MaxColSpan,
-		MaxRowSpan:          MaxRowSpan,
-		MaxOrderedListStart: MaxOrderedListStart,
-		MaxCodeLanguageLen:  MaxCodeLanguageLen,
-		MaxRubyBaseRunes:    MaxRubyBaseRunes,
-		MaxRubyTextRunes:    MaxRubyTextRunes,
+		MaxVisibleRunes:      4000,
+		MaxBytes:             64 * 1024,
+		MaxDepth:             MaxDepth,
+		MaxNodes:             MaxNodes,
+		MaxURLLen:            MaxURLLen,
+		MaxColSpan:           MaxColSpan,
+		MaxRowSpan:           MaxRowSpan,
+		MaxOrderedListStart:  MaxOrderedListStart,
+		MaxCodeLanguageLen:   MaxCodeLanguageLen,
+		MaxRubyBaseRunes:     MaxRubyBaseRunes,
+		MaxRubyTextRunes:     MaxRubyTextRunes,
+		MaxCalloutTitleRunes: MaxCalloutTitleRunes,
 	}
 	LimitsNote = Limits{
-		MaxVisibleRunes:     8000,
-		MaxBytes:            128 * 1024,
-		MaxDepth:            MaxDepth,
-		MaxNodes:            MaxNodes,
-		MaxURLLen:           MaxURLLen,
-		MaxColSpan:          MaxColSpan,
-		MaxRowSpan:          MaxRowSpan,
-		MaxOrderedListStart: MaxOrderedListStart,
-		MaxCodeLanguageLen:  MaxCodeLanguageLen,
-		MaxRubyBaseRunes:    MaxRubyBaseRunes,
-		MaxRubyTextRunes:    MaxRubyTextRunes,
+		MaxVisibleRunes:      8000,
+		MaxBytes:             128 * 1024,
+		MaxDepth:             MaxDepth,
+		MaxNodes:             MaxNodes,
+		MaxURLLen:            MaxURLLen,
+		MaxColSpan:           MaxColSpan,
+		MaxRowSpan:           MaxRowSpan,
+		MaxOrderedListStart:  MaxOrderedListStart,
+		MaxCodeLanguageLen:   MaxCodeLanguageLen,
+		MaxRubyBaseRunes:     MaxRubyBaseRunes,
+		MaxRubyTextRunes:     MaxRubyTextRunes,
+		MaxCalloutTitleRunes: MaxCalloutTitleRunes,
 	}
 
 	limitsStored = Limits{
-		MaxVisibleRunes:     100_000,
-		MaxBytes:            1 << 20, // 1 MiB
-		MaxDepth:            MaxDepth,
-		MaxNodes:            MaxNodes,
-		MaxURLLen:           MaxURLLen,
-		MaxColSpan:          MaxColSpan,
-		MaxRowSpan:          MaxRowSpan,
-		MaxOrderedListStart: MaxOrderedListStart,
-		MaxCodeLanguageLen:  MaxCodeLanguageLen,
-		MaxRubyBaseRunes:    MaxRubyBaseRunes,
-		MaxRubyTextRunes:    MaxRubyTextRunes,
+		MaxVisibleRunes:      100_000,
+		MaxBytes:             1 << 20, // 1 MiB
+		MaxDepth:             MaxDepth,
+		MaxNodes:             MaxNodes,
+		MaxURLLen:            MaxURLLen,
+		MaxColSpan:           MaxColSpan,
+		MaxRowSpan:           MaxRowSpan,
+		MaxOrderedListStart:  MaxOrderedListStart,
+		MaxCodeLanguageLen:   MaxCodeLanguageLen,
+		MaxRubyBaseRunes:     MaxRubyBaseRunes,
+		MaxRubyTextRunes:     MaxRubyTextRunes,
+		MaxCalloutTitleRunes: MaxCalloutTitleRunes,
 	}
 )
 
@@ -241,6 +258,9 @@ func effectiveLimits(l Limits) Limits {
 	if l.MaxRubyTextRunes <= 0 {
 		l.MaxRubyTextRunes = MaxRubyTextRunes
 	}
+	if l.MaxCalloutTitleRunes <= 0 {
+		l.MaxCalloutTitleRunes = MaxCalloutTitleRunes
+	}
 	return l
 }
 
@@ -292,6 +312,15 @@ var (
 		NodeCodeBlock,
 		NodeHorizontalRule,
 		NodeTable,
+		NodeCallout,
+	)
+	calloutBlockChildren = nodeTypeSet(
+		NodeParagraph,
+		NodeHeading,
+		NodeBulletList,
+		NodeOrderedList,
+		NodeCodeBlock,
+		NodeHorizontalRule,
 	)
 	cellBlockChildren = nodeTypeSet(
 		NodeParagraph,
@@ -326,6 +355,7 @@ func AllowedNodeTypes() []NodeType {
 		NodeText,
 		NodeHardBreak,
 		NodeRuby,
+		NodeCallout,
 	}
 }
 
@@ -442,6 +472,13 @@ var nodeSpecs = map[NodeType]nodeSpec{
 		allowMarks:      true,
 		disallowedMarks: markTypeSet(MarkCode),
 		validateAttrs:   validateRubyAttrs,
+	},
+	NodeCallout: {
+		content:         contentBlock,
+		allowedChildren: calloutBlockChildren,
+		minChildren:     1,
+		isBlock:         true,
+		validateAttrs:   validateCalloutAttrs,
 	},
 }
 

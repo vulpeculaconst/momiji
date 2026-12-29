@@ -668,6 +668,58 @@ func validateRubyAttrs(attrs map[string]any, limits Limits) (map[string]any, *Is
 	return map[string]any{"base": base, "rt": rt}, nil
 }
 
+func validateCalloutAttrs(attrs map[string]any, limits Limits) (map[string]any, *Issue) {
+	if len(attrs) < 1 || len(attrs) > 2 {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	rawTone, ok := attrs["tone"]
+	if !ok {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	tone, ok := rawTone.(string)
+	if !ok {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	switch CalloutTone(tone) {
+	case CalloutToneNote, CalloutToneTip, CalloutToneWarning:
+	default:
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+
+	out := map[string]any{"tone": tone}
+	rawTitle, hasTitle := attrs["title"]
+	if !hasTitle {
+		if len(attrs) != 1 {
+			return nil, &Issue{Code: CodeInvalidAttrs}
+		}
+		return out, nil
+	}
+	if len(attrs) != 2 {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	title, ok := rawTitle.(string)
+	if !ok {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	if !utf8.ValidString(title) {
+		return nil, &Issue{Code: CodeControlCharDisallowed}
+	}
+	for _, r := range title {
+		if isDisallowedControlOrBidi(r, false) {
+			return nil, &Issue{Code: CodeControlCharDisallowed}
+		}
+	}
+	normalized := strings.TrimSpace(norm.NFC.String(title))
+	if normalized == "" {
+		return out, nil
+	}
+	if limits.MaxCalloutTitleRunes > 0 && utf8.RuneCountInString(normalized) > limits.MaxCalloutTitleRunes {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	out["title"] = normalized
+	return out, nil
+}
+
 func parseExactInt(v any) (int, bool) {
 	switch n := v.(type) {
 	case json.Number:

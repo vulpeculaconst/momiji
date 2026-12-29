@@ -1,4 +1,4 @@
-import type { RichDocTermHighlightKind } from "@momiji/core/richtext";
+import type { RichDocCalloutTone, RichDocTermHighlightKind } from "@momiji/core/richtext";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import type { Editor } from "@tiptap/react";
 import {
@@ -13,6 +13,7 @@ import { Icon } from "../Icon/Icon";
 import { Menu } from "../Menu/Menu";
 import type { RichTextEditorVariant } from "./RichTextEditor";
 import {
+  CALLOUT_OPTIONS,
   getToolbarControls,
   keepEditorFocus,
   syncToolbarTabIndex,
@@ -36,6 +37,7 @@ export interface RichTextToolbarState {
   canUndo: boolean;
   canRedo: boolean;
   termHighlightKind: RichDocTermHighlightKind | null;
+  calloutTone: RichDocCalloutTone | null;
 }
 
 export interface RichTextToolbarProps {
@@ -47,8 +49,10 @@ export interface RichTextToolbarProps {
   state: RichTextToolbarState;
   linkBarOpen: boolean;
   rubyBarOpen: boolean;
+  calloutTitleBarOpen: boolean;
   onToggleLinkBar: () => void;
   onToggleRubyBar: () => void;
+  onOpenCalloutTitleBar: () => void;
 }
 
 const SUPPORTS_FOCUSGROUP =
@@ -63,8 +67,10 @@ export function RichTextToolbar({
   state,
   linkBarOpen,
   rubyBarOpen,
+  calloutTitleBarOpen,
   onToggleLinkBar,
   onToggleRubyBar,
+  onOpenCalloutTitleBar,
 }: RichTextToolbarProps) {
   const { t } = useTranslation("common");
 
@@ -231,6 +237,48 @@ export function RichTextToolbar({
   const highlightTriggerLabel = activeHighlightOption
     ? `${t("richtext_editor.highlight", "Highlight term")}: ${t(activeHighlightOption.labelKey, activeHighlightOption.defaultLabel)}`
     : t("richtext_editor.highlight", "Highlight term");
+
+  const activeCalloutTone = state.calloutTone;
+  const activeCalloutOption = activeCalloutTone
+    ? CALLOUT_OPTIONS.find((opt) => opt.tone === activeCalloutTone)
+    : undefined;
+  const calloutTriggerLabel = activeCalloutOption
+    ? `${t("richtext_editor.callout", "Callout")}: ${t(activeCalloutOption.labelKey, activeCalloutOption.defaultLabel)}`
+    : t("richtext_editor.callout", "Callout");
+
+  const renderCalloutMenuItems = () => (
+    <>
+      {CALLOUT_OPTIONS.map((opt) => (
+        <Menu.Item
+          key={opt.tone}
+          role="menuitemradio"
+          aria-checked={activeCalloutTone === opt.tone}
+          onMouseDown={keepEditorFocus}
+          onClick={() => editor?.chain().focus().toggleCallout(opt.tone).run()}
+        >
+          <span className="rte-callout-icon" data-callout-tone={opt.tone}>
+            <Icon name={opt.icon} className="icon-sm" />
+          </span>
+          {t(opt.labelKey, opt.defaultLabel)}
+        </Menu.Item>
+      ))}
+      <Menu.Divider />
+      <Menu.Item
+        disabled={!activeCalloutTone}
+        onMouseDown={keepEditorFocus}
+        onClick={onOpenCalloutTitleBar}
+      >
+        {t("richtext_editor.callout_edit_title", "Edit title…")}
+      </Menu.Item>
+      <Menu.Item
+        disabled={!activeCalloutTone}
+        onMouseDown={keepEditorFocus}
+        onClick={() => editor?.chain().focus().unsetCallout().run()}
+      >
+        {t("richtext_editor.callout_remove", "Remove callout")}
+      </Menu.Item>
+    </>
+  );
 
   const inlineGroup = (
     <fieldset
@@ -419,6 +467,32 @@ export function RichTextToolbar({
               disabled={disabled}
               onClick={() => editor?.chain().focus().toggleBlockquote().run()}
             />
+            <Menu align="start" placement="bottom">
+              <Menu.Trigger
+                className="rte-tool-btn"
+                aria-label={calloutTriggerLabel}
+                title={calloutTriggerLabel}
+                aria-pressed={Boolean(activeCalloutTone) || calloutTitleBarOpen}
+                aria-disabled={disabled ? "true" : undefined}
+                onMouseDown={keepEditorFocus}
+                onClick={(event) => {
+                  if (disabled) {
+                    event.preventDefault();
+                  }
+                }}
+              >
+                {activeCalloutOption ? (
+                  <span className="rte-callout-icon" data-callout-tone={activeCalloutOption.tone}>
+                    <Icon name={activeCalloutOption.icon} className="icon-sm" />
+                  </span>
+                ) : (
+                  <Icon name="callout" className="icon-sm" />
+                )}
+              </Menu.Trigger>
+              <Menu.Content ariaLabel={t("richtext_editor.callout", "Callout")}>
+                {renderCalloutMenuItems()}
+              </Menu.Content>
+            </Menu>
             <ToolbarButton
               icon="code-block"
               label={t("richtext_editor.code_block", "Code block")}
@@ -535,6 +609,8 @@ export function RichTextToolbar({
               >
                 {t("richtext_editor.horizontal_rule", "Horizontal rule")}
               </Menu.Item>
+              <Menu.Divider />
+              {renderCalloutMenuItems()}
               <Menu.Divider />
               {renderTableMenuItems()}
               <Menu.Divider />

@@ -18,6 +18,7 @@ type NodeVisibilityCheck = (node: RichDocNode) => boolean;
 
 const NODE_VISIBILITY_CHECKS: Partial<Record<RichDocNodeType, NodeVisibilityCheck>> = {
   text: (node) => typeof node.text === "string" && /\S/.test(node.text),
+  callout: (node) => typeof node.attrs?.title === "string" && /\S/.test(node.attrs.title),
 };
 
 function hasVisibleContent(nodes: readonly RichDocNode[] | undefined): boolean {
@@ -127,6 +128,14 @@ const NODE_PLAIN_TEXT_EXTRACTORS: Readonly<Record<RichDocNodeType, NodeTextExtra
       return "";
     }
     return rt ? `${base}(${rt})` : base;
+  },
+  callout: (node) => {
+    const title = typeof node.attrs?.title === "string" ? node.attrs.title : "";
+    const body = renderBlockNodes(node.content, "\n\n");
+    if (title && body) {
+      return `${title}\n\n${body}`;
+    }
+    return title || body;
   },
 };
 

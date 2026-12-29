@@ -440,6 +440,63 @@
       },
       "valid": false,
       "errorCode": "richtext.control_char_disallowed"
+    },
+    {
+      "name": "callout_invalid_tone_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "callout",
+            "attrs": { "tone": "danger" },
+            "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "x" }] }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_attrs"
+    },
+    {
+      "name": "callout_nested_callout_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "callout",
+            "attrs": { "tone": "note" },
+            "content": [
+              {
+                "type": "callout",
+                "attrs": { "tone": "tip" },
+                "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "x" }] }]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_structure"
+    },
+    {
+      "name": "callout_control_char_in_title_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "callout",
+            "attrs": { "tone": "note", "title": "Bad\u202eTitle" },
+            "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": "x" }] }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.control_char_disallowed"
     }
   ]
 }

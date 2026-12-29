@@ -876,3 +876,41 @@ func TestOverlayListQueryMatchesRubyBaseAndReadingWithoutLeakingKeys(t *testing.
 		}
 	}
 }
+
+func TestOverlayListQueryMatchesCalloutTitleAndBodyWithoutMatchingTone(t *testing.T) {
+	ctx := t.Context()
+	database := openOverlayTestDB(t)
+	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
+	alice := seedUser(t, database, "alice_callout", "user")
+	k1 := seedKanji(t, database, "火", "fire", "Feuer", []sqlcgen.InsertKanjiReadingParams{
+		{ReadingType: "on", Reading: "カ", Okurigana: "", IsPrimary: 1, SortOrder: 0},
+	})
+
+	calloutDoc, err := richtext.ParseAndValidate(
+		[]byte(`{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"warning","title":"Watch stroke order"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Inner flames first."}]}]}]}`),
+		richtext.LimitsNote,
+	)
+	if err != nil {
+		t.Fatalf("ParseAndValidate callout doc: %v", err)
+	}
+	if _, err := svc.Put(ctx, alice, k1.publicID, overlays.PutInput{
+		Content: entryoverlay.ContentOverlay{
+			Note: calloutDoc,
+		},
+	}); err != nil {
+		t.Fatalf("Put callout overlay: %v", err)
+	}
+
+	for _, hit := range []string{"stroke order", "Inner flames"} {
+		res, err := svc.List(ctx, alice, overlays.ListFilter{Query: hit})
+		if err != nil || res.Total != 1 || res.Items[0].Entry.EntryID != k1.publicID {
+			t.Fatalf("List(q=%q) = (%+v, %v), want k1", hit, res, err)
+		}
+	}
+	for _, miss := range []string{"warning", "callout", "tone"} {
+		res, err := svc.List(ctx, alice, overlays.ListFilter{Query: miss})
+		if err != nil || res.Total != 0 {
+			t.Fatalf("List(q=%q) leaked callout metadata = (%+v, %v), want 0", miss, res, err)
+		}
+	}
+}

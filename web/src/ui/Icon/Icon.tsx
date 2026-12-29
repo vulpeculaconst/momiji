@@ -13,6 +13,7 @@ import BookmarkHankoEmptyIcon from "@momiji/icons/bookmark-hanko-empty.svg?react
 import BookmarkHankoSmIcon from "@momiji/icons/bookmark-hanko-sm.svg?react";
 import BookmarkHankoStampedIcon from "@momiji/icons/bookmark-hanko-stamped.svg?react";
 import BookmarkShioriIcon from "@momiji/icons/bookmark-shiori.svg?react";
+import CalloutIcon from "@momiji/icons/callout.svg?react";
 import CheckIcon from "@momiji/icons/check.svg?react";
 import ChevronDownIcon from "@momiji/icons/chevron-down.svg?react";
 import ChevronUpIcon from "@momiji/icons/chevron-up.svg?react";
@@ -114,6 +115,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "bookmark-hanko-sm": BookmarkHankoSmIcon,
   "bookmark-hanko-stamped": BookmarkHankoStampedIcon,
   "bookmark-shiori": BookmarkShioriIcon,
+  callout: CalloutIcon,
   check: CheckIcon,
   "chevron-down": ChevronDownIcon,
   "chevron-up": ChevronUpIcon,

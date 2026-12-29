@@ -6268,6 +6268,7 @@ components:
             - text
             - hardBreak
             - ruby
+            - callout
           type: string
       required:
         - type

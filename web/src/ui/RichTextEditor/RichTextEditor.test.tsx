@@ -905,4 +905,80 @@ describe("RichTextEditor component", () => {
     });
     expect(container.querySelector("[style]")).toBeNull();
   });
+
+  it("wraps, switches tone, edits/clears title, and removes callout blocks via toolbar menu and passes axe", async () => {
+    const onChange = vi.fn();
+    const { container } = await renderWithI18n(
+      <RichTextEditor
+        value={sampleDoc}
+        onChange={onChange}
+        variant="full"
+        maxRunes={2000}
+        ariaLabel="Callout editor"
+      />,
+    );
+
+    const textbox = await screen.findByRole("textbox", { name: "Callout editor" });
+    const getCalloutTrigger = () => screen.getByRole("button", { name: /^Callout/ });
+
+    // Wrap paragraph in a Note callout.
+    fireEvent.click(getCalloutTrigger());
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Note" }));
+    await waitFor(() => {
+      expect(
+        textbox.querySelector('aside.rich-text-callout[data-tone="note"]'),
+      ).toBeInTheDocument();
+    });
+    expect(getCalloutTrigger()).toHaveAttribute("aria-pressed", "true");
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Switch tone to Tip.
+    fireEvent.click(getCalloutTrigger());
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Tip" }));
+    await waitFor(() => {
+      expect(textbox.querySelector('aside.rich-text-callout[data-tone="tip"]')).toBeInTheDocument();
+    });
+
+    // Edit title with IME-safe Enter guard.
+    fireEvent.click(getCalloutTrigger());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit title…" }));
+    const titleInput = screen.getByLabelText("Callout title");
+    fireEvent.change(titleInput, { target: { value: "Study tip" } });
+    fireEvent.keyDown(titleInput, { key: "Enter", isComposing: true });
+    expect(screen.getByLabelText("Callout title")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => {
+      expect(textbox.querySelector(".rich-text-callout-title")?.textContent).toBe("Study tip");
+    });
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "callout",
+          attrs: { tone: "tip", title: "Study tip" },
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Hello kanji" }] }],
+        },
+      ],
+    });
+
+    // Remove callout.
+    fireEvent.click(getCalloutTrigger());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove callout" }));
+    await waitFor(() => {
+      expect(textbox.querySelector("aside.rich-text-callout")).toBeNull();
+    });
+    expect(container.querySelector("[style]")).toBeNull();
+  });
+
+  it("preserves safe callout attrs in transformPastedHTML while stripping invalid tones and styles", () => {
+    const clean = transformPastedHTML(
+      '<aside data-callout-tone="warning" data-callout-title="Watch out" style="color:red"><p>Text</p></aside><div data-callout-tone="evil" data-callout-title="Bad"><p>X</p></div>',
+    );
+    expect(clean).toContain('data-callout-tone="warning"');
+    expect(clean).toContain('data-callout-title="Watch out"');
+    expect(clean).not.toContain("style=");
+    expect(clean).not.toContain("evil");
+  });
 });

@@ -10,6 +10,7 @@ export {
   CODE_LANGUAGE_PATTERN,
   HEADING_LEVELS,
   type HeadingLevel,
+  RICHTEXT_CALLOUT_TONES,
   RICHTEXT_LIMITS,
   RICHTEXT_MARK_ORDER,
   RICHTEXT_MARK_SPECS,
@@ -19,6 +20,7 @@ export {
   RICHTEXT_VERSION,
   type RichDoc,
   type RichDocBlockNodeType,
+  type RichDocCalloutTone,
   type RichDocContentKind,
   type RichDocInlineNodeType,
   type RichDocMark,
@@ -35,6 +37,7 @@ export {
 } from "./types.js";
 export {
   areRichDocsEqual,
+  isRichDocCalloutTone,
   isRichDocTermHighlightKind,
   isSafeRichTextUrl,
   normalizeRichDoc,

@@ -3,9 +3,11 @@ import "./RichTextEditor.css";
 import {
   areRichDocsEqual,
   countRichDocRunes,
+  isRichDocCalloutTone,
   isRichDocTermHighlightKind,
   normalizeRichDoc,
   type RichDoc,
+  type RichDocCalloutTone,
   type RichDocTermHighlightKind,
 } from "@momiji/core/richtext";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
@@ -20,6 +22,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { CalloutTitleBar } from "./CalloutTitleBar";
 import {
   createRichTextExtensions,
   isImeComposingProseMirror,
@@ -38,7 +41,7 @@ export interface RichTextEditorCoreProps extends RichTextEditorProps {
   ariaLabelledBy?: string;
 }
 
-type ActiveEditorBar = null | "link" | "ruby";
+type ActiveEditorBar = null | "link" | "ruby" | "calloutTitle";
 
 const EMPTY_TOOLBAR_STATE: RichTextToolbarState = {
   bold: false,
@@ -56,6 +59,7 @@ const EMPTY_TOOLBAR_STATE: RichTextToolbarState = {
   canUndo: false,
   canRedo: false,
   termHighlightKind: null,
+  calloutTone: null,
 };
 
 /**
@@ -240,6 +244,7 @@ export function RichTextEditorCore({
           ...EMPTY_TOOLBAR_STATE,
           runeCount: countRichDocRunes(value),
           activeLinkHref: "",
+          activeCalloutTitle: "",
         };
       }
       // Reuse cached rune count when only selection changed (ProseMirror doc is immutable).
@@ -266,6 +271,11 @@ export function RichTextEditorCore({
         e.isActive("termHighlight") && isRichDocTermHighlightKind(termHighlightAttrs.kind)
           ? termHighlightAttrs.kind
           : null;
+      const calloutAttrs = e.getAttributes("callout") as { tone?: unknown; title?: unknown };
+      const calloutTone: RichDocCalloutTone | null =
+        e.isActive("callout") && isRichDocCalloutTone(calloutAttrs.tone) ? calloutAttrs.tone : null;
+      const activeCalloutTitle =
+        calloutTone && typeof calloutAttrs.title === "string" ? calloutAttrs.title : "";
       return {
         bold: e.isActive("bold"),
         italic: e.isActive("italic"),
@@ -284,6 +294,8 @@ export function RichTextEditorCore({
         runeCount,
         activeLinkHref: typeof linkAttrs.href === "string" ? linkAttrs.href : "",
         termHighlightKind,
+        calloutTone,
+        activeCalloutTitle,
       };
     },
   });
@@ -320,6 +332,13 @@ export function RichTextEditorCore({
       }
       return "ruby";
     });
+  }, [disabled, editor]);
+
+  const openCalloutTitleBar = useCallback(() => {
+    if (!editor || disabled || !editor.isActive("callout")) {
+      return;
+    }
+    setActiveBar("calloutTitle");
   }, [disabled, editor]);
 
   const closeActiveBar = useCallback(() => {
@@ -379,8 +398,10 @@ export function RichTextEditorCore({
         state={editorState ?? EMPTY_TOOLBAR_STATE}
         linkBarOpen={activeBar === "link"}
         rubyBarOpen={activeBar === "ruby"}
+        calloutTitleBarOpen={activeBar === "calloutTitle"}
         onToggleLinkBar={toggleLinkBar}
         onToggleRubyBar={toggleRubyBar}
+        onOpenCalloutTitleBar={openCalloutTitleBar}
       />
 
       {activeBar === "link" && (
@@ -400,6 +421,15 @@ export function RichTextEditorCore({
           initialBase={rubyDraft.base}
           initialRt={rubyDraft.rt}
           isEditingExisting={rubyDraft.isEditingExisting}
+          onClose={closeActiveBar}
+        />
+      )}
+
+      {activeBar === "calloutTitle" && (
+        <CalloutTitleBar
+          editor={editor}
+          disabled={disabled}
+          initialTitle={editorState?.activeCalloutTitle ?? ""}
           onClose={closeActiveBar}
         />
       )}

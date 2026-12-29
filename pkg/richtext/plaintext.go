@@ -61,6 +61,16 @@ func extractNodeText(n *Node) string {
 			return base
 		}
 		return base + "(" + rt + ")"
+	case NodeCallout:
+		title, _ := n.Attrs["title"].(string)
+		body := joinBlocks(n.Content)
+		if title != "" && body != "" {
+			return title + "\n\n" + body
+		}
+		if title != "" {
+			return title
+		}
+		return body
 	case NodeHorizontalRule:
 		return ""
 	case NodeParagraph, NodeHeading, NodeCodeBlock:

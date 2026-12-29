@@ -493,3 +493,66 @@ func TestVocabFTSIndexesRubyBaseAndReadingOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestVocabFTSIndexesCalloutTitleAndBodyWithoutTone(t *testing.T) {
+	ctx := t.Context()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_fts_callout.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	if err := database.Migrate(ctx); err != nil {
+		t.Fatalf("db.Migrate: %v", err)
+	}
+
+	richMeaning := `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"warning","title":"Irregular Reading"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Remember exceptions."}]}]}]}`
+
+	var vocabID int64
+	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		e, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: "vocCallout000001", Kind: "vocab"})
+		if err != nil {
+			return err
+		}
+		vocabID = e.ID
+		if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: e.ID, DisplayForm: "今日", PrimaryReading: "きょう", IsCommon: 1, FrequencySortKey: 100, PosMask: 1,
+		}); err != nil {
+			return err
+		}
+		if err := q.UpsertVocabTranslation(ctx, sqlcgen.UpsertVocabTranslationParams{
+			VocabID: e.ID, Locale: "en", MeaningMnemonic: richMeaning,
+		}); err != nil {
+			return err
+		}
+		return search.SyncVocabFTS(ctx, q, e.ID)
+	}); err != nil {
+		t.Fatalf("seed callout vocab: %v", err)
+	}
+
+	matchCol := func(q string) []int64 {
+		t.Helper()
+		rows, err := database.ReadQueries().SearchVocabRelevance(ctx, sqlcgen.SearchVocabRelevanceParams{
+			FtsQuery: `mnemonics : "` + q + `"`,
+			Limit:    10,
+		})
+		if err != nil {
+			t.Fatalf("SearchVocabRelevance(mnemonics:%q): %v", q, err)
+		}
+		ids := make([]int64, len(rows))
+		for i, r := range rows {
+			ids[i] = r.ID
+		}
+		return ids
+	}
+
+	for _, hit := range []string{"Irregular", "exceptions"} {
+		if got := matchCol(hit); len(got) != 1 || got[0] != vocabID {
+			t.Errorf("vocab_fts callout MATCH %q = %v, want [%d]", hit, got, vocabID)
+		}
+	}
+	for _, miss := range []string{"warning", "callout", "tone"} {
+		if got := matchCol(miss); len(got) != 0 {
+			t.Errorf("vocab_fts callout leaked metadata token %q: %v", miss, got)
+		}
+	}
+}

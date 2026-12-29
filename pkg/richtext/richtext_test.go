@@ -516,3 +516,46 @@ func TestRubyValidationAndPlainText(t *testing.T) {
 		})
 	}
 }
+
+func TestCalloutValidationAndPlainText(t *testing.T) {
+	maxTitle := strings.Repeat("注", richtext.MaxCalloutTitleRunes)
+	validRaw := `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"warning","title":" ` + maxTitle + ` "},"content":[{"type":"paragraph","content":[{"type":"text","text":"Be careful."}]}]}]}`
+	doc, err := richtext.ParseAndValidate([]byte(validRaw), richtext.LimitsNote)
+	if err != nil {
+		t.Fatalf("expected max-title callout valid, got %v", err)
+	}
+	if got := richtext.PlainText(doc); got != maxTitle+"\n\nBe careful." {
+		t.Fatalf("unexpected callout plaintext: %q", got)
+	}
+
+	invalidCases := []struct {
+		name string
+		raw  string
+		code string
+	}{
+		{"missing_attrs", `{"version":1,"type":"doc","content":[{"type":"callout","content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}]}`, richtext.CodeInvalidAttrs},
+		{"unknown_tone", `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"info"},"content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}]}`, richtext.CodeInvalidAttrs},
+		{"extra_attr", `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"note","style":"color:red"},"content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}]}`, richtext.CodeInvalidAttrs},
+		{"non_string_title", `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"note","title":123},"content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}]}`, richtext.CodeInvalidAttrs},
+		{"title_too_long", `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"note","title":"` + maxTitle + `x"},"content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}]}`, richtext.CodeInvalidAttrs},
+		{"newline_in_title", `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"note","title":"a\nb"},"content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}]}`, richtext.CodeControlCharDisallowed},
+		{"empty_callout", `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"note"}}]}`, richtext.CodeInvalidStructure},
+		{"nested_callout", `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"note"},"content":[{"type":"callout","attrs":{"tone":"tip"},"content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}]}]}`, richtext.CodeInvalidStructure},
+		{"blockquote_in_callout", `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"note"},"content":[{"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}]}]}`, richtext.CodeInvalidStructure},
+		{"table_in_callout", `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"note"},"content":[{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}]}]}]}]}`, richtext.CodeInvalidStructure},
+		{"callout_in_table_cell", `{"version":1,"type":"doc","content":[{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableCell","content":[{"type":"callout","attrs":{"tone":"note"},"content":[{"type":"paragraph","content":[{"type":"text","text":"x"}]}]}]}]}]}]}`, richtext.CodeInvalidStructure},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := richtext.ParseAndValidate([]byte(tc.raw), richtext.LimitsNote)
+			var ve *richtext.ValidationError
+			if !errors.As(err, &ve) || len(ve.Issues) == 0 {
+				t.Fatalf("expected *ValidationError with %s, got %v", tc.code, err)
+			}
+			if ve.Issues[0].Code != tc.code {
+				t.Fatalf("expected %s, got %s", tc.code, ve.Issues[0].Code)
+			}
+		})
+	}
+}

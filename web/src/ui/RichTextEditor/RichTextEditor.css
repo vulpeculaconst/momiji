@@ -200,6 +200,22 @@
     --icon-accent: currentColor;
   }
 
+  .rte-callout-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: var(--color-text-secondary);
+  }
+
+  .rte-callout-icon[data-callout-tone="tip"] {
+    color: var(--color-success);
+  }
+
+  .rte-callout-icon[data-callout-tone="warning"] {
+    color: var(--color-danger);
+  }
+
   .rte-overflow-menu,
   .momiji-popover-panel[popover].rte-overflow-menu {
     min-inline-size: 14rem;
