@@ -1,0 +1,1187 @@
+@layer components {
+  /* =========================================================================
+   * Shared SRS Lessons & Reviews Mock Styles — Built on locked tokens.css
+   * (Warm Washi Light / Neutral Charcoal Dark + P2 · Autumn Nature entities)
+   * ========================================================================= */
+
+  :root {
+    --srs-cov-known: var(--color-success);
+    --srs-cov-learning: var(--entity-kanji-border);
+    --srs-cov-new: var(--color-surface);
+    --srs-cov-suspended: var(--color-border-strong);
+    --srs-verdict-pass-bg: var(--color-success-bg);
+    --srs-verdict-pass-ink: var(--color-success);
+    --srs-verdict-pass-border: var(--color-success);
+    --srs-verdict-fail-bg: var(--color-danger-bg);
+    --srs-verdict-fail-ink: var(--color-danger);
+    --srs-verdict-fail-border: var(--color-danger);
+  }
+
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    min-block-size: 100dvb;
+  }
+
+  /* =========================================================================
+   * SVG Icon Hosts (preserve production viewBox + currentColor / duotone)
+   * ========================================================================= */
+  .svg-host {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    line-height: 0;
+  }
+
+  .svg-host > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .ui-icon {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+  }
+
+  .icon-sm {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+
+  .icon-md {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+
+  .entity-hanko-flat {
+    inline-size: 1.875rem;
+    block-size: 1.875rem;
+    transform: none;
+    filter: none;
+  }
+
+  .entity-seal-sm {
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+
+  .btn-primary,
+  .chip-phonetic {
+    --icon-accent: currentColor;
+  }
+
+  /* =========================================================================
+   * Mock Preview Toolbar (hidden cleanly when html[data-chrome="0"])
+   * ========================================================================= */
+  .mock-toolbar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 60;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    background-color: var(--color-surface);
+    border-block-end: 1px solid var(--color-border);
+    font-size: var(--text-xs);
+  }
+
+  html[data-chrome="0"] .mock-toolbar {
+    display: none;
+  }
+
+  .mock-toolbar-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .mock-toolbar-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--color-text-secondary);
+    margin-inline-end: 0.15rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .mock-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  .mock-pill:hover {
+    background-color: var(--color-wash-hover);
+  }
+
+  .mock-pill[aria-pressed="true"],
+  .mock-pill[data-active="true"] {
+    background-color: var(--color-accent-subtle);
+    border-color: var(--color-accent-fill);
+    color: var(--color-accent);
+  }
+
+  /* =========================================================================
+   * Shared Shell Chrome (App Header for Surfaces 1–3, Distraction-Free for 4)
+   * ========================================================================= */
+  .srs-app-header {
+    border-block-end: 1px solid var(--color-border);
+    background-color: var(--color-bg);
+  }
+
+  .srs-app-header-inner {
+    inline-size: min(100%, var(--measure-container));
+    margin-inline: auto;
+    padding-inline: var(--space-4);
+    padding-block: var(--space-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-block-size: 3.5rem;
+  }
+
+  .srs-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.05rem;
+    color: var(--color-text);
+    text-decoration: none;
+    min-block-size: 2.75rem;
+  }
+
+  .srs-brand-icon {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    flex: none;
+  }
+
+  .brand-kanji {
+    font-family: var(--font-ja-display);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    font-size: 0.95em;
+  }
+
+  .srs-main {
+    inline-size: min(100%, var(--measure-container));
+    margin-inline: auto;
+    padding-inline: var(--space-4);
+    padding-block: var(--space-5) var(--space-10);
+  }
+
+  .srs-page-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .srs-section-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-lg);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .srs-sub-title {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .srs-muted {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+  }
+
+  .srs-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .srs-divider {
+    inline-size: 100%;
+    block-size: 1.5px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--divider-fade);
+    margin-block: var(--space-5);
+  }
+
+  .srs-divider-inset {
+    margin-block: var(--space-3);
+    margin-inline: var(--space-1);
+    inline-size: auto;
+  }
+
+  /* =========================================================================
+   * Shared Tactile Controls & Option B2 Flat-Carved Form Fields
+   * ========================================================================= */
+  .btn-sm {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  .btn-danger {
+    background-color: var(--color-surface-elevated);
+    color: var(--color-danger);
+    border: var(--border-danger) dashed var(--color-danger);
+    box-shadow: none;
+  }
+
+  .btn-danger:hover {
+    background-color: var(--color-danger-bg);
+    border-style: solid;
+  }
+
+  .btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+  }
+
+  .btn-icon:not(.btn) {
+    border-radius: var(--radius-squircle-sm);
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--color-text);
+    cursor: pointer;
+  }
+
+  .btn-icon:not(.btn):hover {
+    background-color: var(--color-wash-hover);
+  }
+
+  .btn-strip {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 3px;
+  }
+
+  .btn-strip-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    border-radius: var(--radius-strip-inner);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: 0 2px 0 var(--detent-neutral);
+  }
+
+  .btn-strip-item:first-child {
+    border-start-start-radius: var(--radius-strip-outer);
+    border-end-start-radius: var(--radius-strip-outer);
+  }
+
+  .btn-strip-item:last-child {
+    border-start-end-radius: var(--radius-strip-outer);
+    border-end-end-radius: var(--radius-strip-outer);
+  }
+
+  .btn-strip-item[aria-pressed="true"] {
+    background-color: var(--color-accent-subtle);
+    border-color: var(--color-accent-fill);
+    color: var(--color-accent);
+  }
+
+  .btn-strip-item:active {
+    transform: scale(0.98) translateY(1px);
+    box-shadow: none;
+  }
+
+  .token-suggest-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: 1.5px dashed var(--color-border-strong);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .token-suggest-btn:hover {
+    background-color: var(--color-wash-hover);
+    border-color: var(--color-text-secondary);
+  }
+
+  .srs-input {
+    inline-size: 100%;
+    min-block-size: 2.75rem;
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    box-shadow: none;
+    font-size: var(--text-base);
+  }
+
+  /* Disabled opacity floor (DESIGN.md: opacity: 1 + dashed border on control classes) */
+  :is(.btn, .btn-strip-item, .fsrs-btn, .srs-input, .token-suggest-btn):disabled {
+    opacity: 1;
+    background-color: var(--color-surface);
+    color: var(--color-text-muted);
+    border: var(--border-disabled) dashed var(--color-border-strong);
+    box-shadow: none;
+    transform: none;
+    cursor: not-allowed;
+  }
+
+  /* =========================================================================
+   * Coverage Bars & Static Flat Chips (0px Elevation)
+   * ========================================================================= */
+  .srs-cov-bar {
+    display: flex;
+    block-size: 0.5625rem;
+    inline-size: 100%;
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    background-color: var(--srs-cov-new);
+    border: 1px solid var(--color-border);
+    gap: 1px;
+  }
+
+  .srs-cov-seg {
+    block-size: 100%;
+    flex: none;
+  }
+
+  .srs-cov-seg[data-kind="known"] {
+    background-color: var(--srs-cov-known);
+  }
+
+  .srs-cov-seg[data-kind="learning"] {
+    background-color: var(--srs-cov-learning);
+  }
+
+  .srs-cov-seg[data-kind="suspended"] {
+    background-color: var(--srs-cov-suspended);
+  }
+
+  .srs-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding-block: 0.2rem;
+    padding-inline: 0.55rem;
+    border-radius: var(--radius-squircle-sm);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1.3;
+    box-shadow: none;
+    cursor: default;
+  }
+
+  .srs-chip-entity {
+    background-color: var(--entity-tint);
+    border-color: var(--entity-border);
+    color: var(--entity-ink);
+  }
+
+  .srs-chip-phonetic {
+    background-color: var(--color-indigo-soft);
+    border-color: var(--color-indigo-border);
+    color: var(--color-indigo-text);
+    --icon-accent: currentColor;
+  }
+
+  .srs-chip-success {
+    background-color: var(--color-success-bg);
+    border-color: var(--srs-verdict-pass-border);
+    color: var(--color-success);
+  }
+
+  .srs-chip-warn {
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+
+  /* Entity specimen square well (DESIGN.md: 3.25rem sm) */
+  .srs-specimen-sm {
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: 3.25rem;
+    block-size: 3.25rem;
+    padding-inline: var(--space-2);
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--entity-tint);
+    color: var(--entity-ink);
+    font-family: var(--font-ja-display);
+    font-size: 1.625rem;
+    font-weight: 500;
+    line-height: 1;
+    flex: none;
+  }
+
+  .srs-specimen-sm[data-entity="vocab"] {
+    inline-size: fit-content;
+    font-size: 1.15rem;
+    white-space: nowrap;
+  }
+
+  .srs-specimen-xs {
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: 2rem;
+    block-size: 2rem;
+    padding-inline: 0.35rem;
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--entity-tint);
+    color: var(--entity-ink);
+    font-family: var(--font-ja);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1;
+    flex: none;
+  }
+
+  /* =========================================================================
+   * RichDoc v1 Mnemonics & termHighlight inline marks
+   * ========================================================================= */
+  .richdoc {
+    max-inline-size: 62ch;
+    display: grid;
+    gap: var(--space-3);
+    font-size: var(--text-base);
+    line-height: 1.65;
+    color: var(--color-text);
+  }
+
+  .richdoc-p {
+    margin: 0;
+  }
+
+  .richdoc-list {
+    margin: 0;
+    padding-inline-start: 1.25rem;
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .richdoc-quote {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface);
+    color: var(--color-text-secondary);
+  }
+
+  .term-highlight {
+    padding-block: 0.05em;
+    padding-inline: 0.3em;
+    border-radius: 6px;
+    font-weight: 600;
+  }
+
+  .term-highlight[data-kind="radical"] {
+    background-color: var(--entity-radical-tint);
+    color: var(--entity-radical-ink);
+  }
+
+  .term-highlight[data-kind="kanji"] {
+    background-color: var(--entity-kanji-tint);
+    color: var(--entity-kanji-ink);
+  }
+
+  .term-highlight[data-kind="vocab"] {
+    background-color: var(--entity-vocab-tint);
+    color: var(--entity-vocab-ink);
+  }
+
+  .term-highlight[data-kind="reading"] {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    font-family: var(--font-ja);
+  }
+
+  /* =========================================================================
+   * Progressive-Fade Guided Kanji Stroke Trace Widget
+   * ========================================================================= */
+  .intro-trace-widget {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .intro-pass-strip {
+    flex-wrap: wrap;
+    justify-content: center;
+    max-inline-size: 100%;
+  }
+
+  .intro-pass-btn {
+    padding-inline: var(--space-2);
+    font-size: var(--text-xs);
+  }
+
+  .intro-trace-frame {
+    inline-size: min(100%, 15.5rem);
+    aspect-ratio: 1 / 1;
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-recessed);
+    box-shadow: inset 0 1px 3px light-dark(rgb(26 25 24 / 0.08), rgb(8 8 7 / 0.4));
+    touch-action: none;
+    -webkit-touch-callout: none;
+    user-select: none;
+    cursor: crosshair;
+    padding: var(--space-2);
+  }
+
+  .intro-trace-svg {
+    inline-size: 100%;
+    block-size: 100%;
+    display: block;
+    overflow: visible;
+  }
+
+  .trace-inner-box {
+    fill: none;
+    stroke: var(--color-border);
+    stroke-width: 0.9;
+  }
+
+  .trace-crosshair {
+    stroke: light-dark(var(--washi-300), var(--sumi-600));
+    stroke-width: 1.5;
+    stroke-dasharray: 2.2 4.4;
+    stroke-linecap: round;
+  }
+
+  .trace-upcoming-stroke {
+    fill: none;
+    stroke: light-dark(rgb(26 25 24 / 0.14), rgb(242 239 232 / 0.16));
+    stroke-width: 3.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .trace-ghost-stroke {
+    fill: none;
+    stroke: var(--color-text);
+    opacity: 0.24;
+    stroke-width: 3.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .trace-prior-stroke {
+    fill: none;
+    stroke: var(--color-text);
+    stroke-width: 3.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .trace-active-stroke {
+    fill: none;
+    stroke: var(--color-accent-fill);
+    stroke-width: 4.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .trace-start-halo {
+    fill: var(--color-surface-recessed);
+  }
+
+  .trace-start-dot {
+    fill: var(--color-accent-fill);
+  }
+
+  .trace-user-stroke {
+    fill: none;
+    stroke: var(--color-text);
+    stroke-width: 4.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.9;
+  }
+
+  .intro-stroke-dots {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .stroke-dot {
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    border-radius: var(--radius-full);
+    border: 1.5px solid var(--color-border-strong);
+    background-color: transparent;
+  }
+
+  .stroke-dot[data-state="active"] {
+    border-color: var(--color-accent-fill);
+    background-color: var(--color-accent-subtle);
+  }
+
+  .stroke-dot[data-state="done"] {
+    border-color: var(--color-text);
+    background-color: var(--color-text);
+  }
+
+  .intro-trace-status {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .intro-trace-tools {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+
+  /* =========================================================================
+   * Shared Accessible Tabs (modern-web-guidance: border-block-end underline)
+   * ========================================================================= */
+  .srs-tablist {
+    display: flex;
+    overflow-x: auto;
+    gap: var(--space-1);
+    border-block-end: 1px solid var(--color-border);
+    scrollbar-width: none;
+  }
+
+  .srs-tablist::-webkit-scrollbar {
+    display: none;
+  }
+
+  .srs-tab {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border: 0;
+    border-radius: var(--radius-squircle-sm) var(--radius-squircle-sm) 0 0;
+    background-color: transparent;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .srs-tab:hover {
+    background-color: var(--color-wash-hover);
+    color: var(--color-text);
+  }
+
+  .srs-tab[aria-selected="true"] {
+    color: var(--color-text);
+  }
+
+  .srs-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto var(--space-2) 0;
+    border-block-end: 2.5px solid var(--color-accent-fill);
+  }
+
+  /* Never style padded box on [role="tabpanel"] directly (hidden="until-found") */
+  .srs-tabpanel-inner {
+    padding-block-start: var(--space-4);
+    display: grid;
+    gap: var(--space-4);
+    min-inline-size: 0;
+  }
+
+  /* =========================================================================
+   * Native <dialog> (modern-web-guidance: overscroll containment, closedby)
+   * ========================================================================= */
+  dialog.srs-dialog {
+    padding: 0;
+    inline-size: min(calc(100% - 2rem), 28rem);
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    box-shadow: var(--shadow-md);
+    margin: auto;
+  }
+
+  dialog.srs-dialog[open] {
+    display: block;
+  }
+
+  dialog.srs-dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog.srs-dialog::backdrop {
+    background-color: light-dark(rgb(26 25 24 / 0.42), rgb(8 8 7 / 0.68));
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+
+  .srs-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    background-color: var(--color-surface);
+  }
+
+  .srs-dialog-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    font-weight: 600;
+  }
+
+  .srs-dialog-body {
+    padding: var(--space-4) var(--space-5);
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .dialog-muted {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .srs-dialog-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-5) var(--space-4);
+    background-color: var(--color-surface);
+  }
+
+  /* =========================================================================
+   * Top-Layer [popover="auto"] (CSS Anchor Positioning + safe fallback)
+   * ========================================================================= */
+  .srs-popover {
+    min-inline-size: 16rem;
+    max-inline-size: min(calc(100vw - 1.5rem), 22rem);
+    padding: var(--space-3);
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    box-shadow: var(--shadow-md);
+  }
+
+  @supports (position-area: block-end) {
+    [popover].srs-popover {
+      inset: auto;
+      margin: 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+      margin-block-start: var(--space-1);
+    }
+  }
+
+  /* =========================================================================
+   * Surface 4 — Locked Variant D Distraction-Free Study Shell & Card Base
+   * ========================================================================= */
+  .srs-study-shell {
+    min-block-size: 100dvb;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    background-color: var(--color-bg);
+  }
+
+  .srs-topbar {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    padding-inline: var(--space-3);
+    max-inline-size: 56rem;
+    inline-size: 100%;
+    margin-inline: auto;
+  }
+
+  .srs-topbar-progress {
+    text-align: center;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .srs-study-stage {
+    padding-inline: var(--space-4);
+    padding-block: var(--space-3) var(--space-10);
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: var(--space-4);
+  }
+
+  .srs-card {
+    inline-size: min(100%, 48rem);
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    overflow: hidden;
+    display: grid;
+  }
+
+  .srs-cap {
+    position: relative;
+    background-color: var(--entity-tint);
+    padding: var(--space-4) var(--space-5) var(--space-5);
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    justify-items: center;
+    align-items: center;
+    min-block-size: 11.25rem;
+    gap: var(--space-2);
+  }
+
+  .srs-cap-top {
+    inline-size: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .srs-prompt-cue {
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--entity-ink);
+  }
+
+  .srs-hero {
+    font-family: var(--font-ja-display);
+    font-weight: 500;
+    line-height: 1.15;
+    color: var(--color-text);
+    text-align: center;
+  }
+
+  .srs-hero[data-kind="single"] {
+    font-size: clamp(3.75rem, 7vw, 5.25rem);
+  }
+
+  .srs-hero[data-kind="vocab"] {
+    font-size: clamp(2.5rem, 5.2vw, 3.75rem);
+  }
+
+  .srs-cap-meta {
+    min-block-size: 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+
+  .srs-cap-chip {
+    display: inline-flex;
+    align-items: center;
+    padding-block: 0.12rem;
+    padding-inline: 0.5rem;
+    border-radius: var(--radius-code);
+    border: 1px solid color-mix(in srgb, var(--entity-border) 38%, transparent);
+    background-color: color-mix(in srgb, var(--entity-ink) 8%, transparent);
+    color: var(--entity-ink);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+
+  .srs-desk {
+    background-color: var(--color-surface-elevated);
+    padding: var(--space-4) var(--space-5) var(--space-5);
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  .srs-desk-grid {
+    display: grid;
+    gap: var(--space-4);
+  }
+
+  @media (min-width: 44rem) {
+    .srs-desk-grid {
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-5);
+    }
+  }
+
+  .srs-desk-col {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+  }
+
+  .srs-answer-primary {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-xl);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .srs-diff-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .srs-diff-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding-block: 0.2rem;
+    padding-inline: 0.55rem;
+    border-radius: var(--radius-squircle-sm);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    background-color: var(--color-surface-elevated);
+  }
+
+  .srs-diff-chip[data-diff="hit"] {
+    color: var(--color-success);
+    border: 1px solid var(--srs-verdict-pass-border);
+  }
+
+  .srs-diff-chip[data-diff="wrong"] {
+    color: var(--color-danger);
+    border: 1.5px solid var(--color-danger);
+    text-decoration: line-through;
+  }
+
+  .srs-diff-chip[data-diff="missing"] {
+    color: var(--color-text);
+    border: 1px solid var(--color-border-strong);
+  }
+
+  .srs-escape-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .srs-ref-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  /* Scenario selector bar shown above Surface 4 card inside the mock */
+  .srs-scenario-bar {
+    inline-size: min(100%, 48rem);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface);
+  }
+
+  .srs-scenario-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .srs-delay-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding-block: 0.2rem;
+    padding-inline: 0.55rem;
+    border-radius: var(--radius-full);
+    background-color: var(--color-surface-elevated);
+    border: 1px solid var(--color-border-strong);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  /* Focus-visible River Prussian Indigo */
+  :where(button, a, input, summary, [tabindex="0"]):focus-visible {
+    outline: 2.5px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Canonical progressive KanjiVG stroke-order grid (DESIGN.md / StrokeOrderDiagram.css) */
+  .srs-stroke-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(3.75rem, 1fr));
+    gap: var(--space-2);
+    max-inline-size: 100%;
+  }
+
+  .srs-stroke-tile {
+    aspect-ratio: 1 / 1;
+    padding: 4px;
+    border-radius: var(--radius-squircle-sm);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    box-shadow: none;
+    cursor: default;
+  }
+
+  .srs-stroke-svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .srs-stroke-crosshair {
+    stroke: light-dark(var(--washi-300), var(--sumi-600));
+    stroke-width: 1.65;
+    stroke-dasharray: 2.2 4.4;
+    stroke-linecap: round;
+  }
+
+  .srs-stroke-prior {
+    fill: none;
+    stroke: var(--color-text);
+    stroke-width: 3.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .srs-stroke-active {
+    fill: none;
+    stroke: var(--color-accent-fill);
+    stroke-width: 4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .srs-stroke-halo {
+    fill: var(--color-surface);
+  }
+
+  .srs-stroke-dot {
+    fill: var(--color-accent-fill);
+  }
+
+  /* Forced-colors safety */
+  @media (forced-colors: active) {
+    .srs-cap,
+    .srs-specimen-sm,
+    .srs-specimen-xs,
+    .term-highlight,
+    .srs-stroke-tile,
+    .srs-delay-pill {
+      border: 1px solid CanvasText;
+    }
+
+    .btn-danger {
+      border-color: CanvasText;
+      color: CanvasText;
+    }
+
+    .srs-tab[aria-selected="true"]::after {
+      border-block-end-color: Highlight;
+    }
+
+    :where(button, a, input, summary, [tabindex="0"]):focus-visible {
+      outline-color: Highlight;
+    }
+  }
+
+  /* Reduced-motion safety */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

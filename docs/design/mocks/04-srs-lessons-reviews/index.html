@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Momiji Slice 1B — FSRS-6 Lessons &amp; Reviews Workbench</title>
+
+  <style>@layer reset, tokens, base, layout, components, utilities;</style>
+
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource-variable/literata/opsz.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/atkinson-hyperlegible-next/600.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/400.css">
+  <link rel="stylesheet" href="../../../../node_modules/@fontsource/jetbrains-mono/500.css">
+
+  <link rel="stylesheet" href="../../../../web/src/styles/reset.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/tokens.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/base.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/layout.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/components/primitives.css">
+  <link rel="stylesheet" href="../../../../web/src/styles/utilities.css">
+  <link rel="stylesheet" href="shared-srs-base.css">
+
+  <style>
+    @layer components {
+      .wb-shell {
+        min-block-size: 100dvb;
+        display: grid;
+        grid-template-rows: auto 1fr;
+        background-color: var(--color-surface);
+      }
+
+      .wb-toolbar {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 40;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2) var(--space-3);
+        padding-block: var(--space-3);
+        padding-inline: var(--space-4);
+        background-color: var(--color-surface-elevated);
+        border-block-end: 1px solid var(--color-border);
+      }
+
+      .wb-stage {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: center;
+        gap: var(--space-5);
+        padding: var(--space-4);
+        overflow: auto;
+      }
+
+      .wb-stage[data-vp="desktop"] {
+        padding: 0;
+        align-items: stretch;
+      }
+
+      .wb-frame-group {
+        display: grid;
+        justify-items: center;
+        gap: var(--space-2);
+        flex: none;
+      }
+
+      .wb-frame-group[data-full="true"] {
+        inline-size: 100%;
+        min-block-size: calc(100dvb - 4.5rem);
+        grid-template-rows: 1fr;
+      }
+
+      .wb-bezel {
+        border-radius: 26px;
+        border: 3px solid var(--color-border-strong);
+        background-color: light-dark(#e5ddd0, #1d1c1b);
+        padding: 10px;
+        box-shadow: var(--shadow-md);
+      }
+
+      .wb-bezel[data-device="desktop"] {
+        border: 0;
+        border-radius: 0;
+        padding: 0;
+        box-shadow: none;
+        inline-size: 100%;
+        block-size: 100%;
+      }
+
+      .wb-screen {
+        border: 0;
+        display: block;
+        border-radius: 16px;
+        background-color: var(--color-bg);
+      }
+
+      .wb-bezel[data-device="desktop"] .wb-screen {
+        border-radius: 0;
+        inline-size: 100%;
+        block-size: 100%;
+        min-block-size: calc(100dvb - 4.5rem);
+      }
+
+      .wb-caption {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: var(--text-xs);
+        color: var(--color-text-secondary);
+      }
+
+      .wb-caption strong {
+        font-family: var(--font-sans);
+        color: var(--color-text);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wb-shell">
+    <header class="wb-toolbar" aria-label="Mock comparison workbench controls">
+      <div class="mock-toolbar-group" role="group" aria-label="Variant">
+        <span class="mock-toolbar-label">Variant</span>
+        <button type="button" class="mock-pill" data-variant="locked" aria-pressed="true">Locked Candidate</button>
+        <button type="button" class="mock-pill" data-variant="a" aria-pressed="false">A · Editorial Folio</button>
+        <button type="button" class="mock-pill" data-variant="b" aria-pressed="false">B · Study Studio</button>
+        <button type="button" class="mock-pill" data-variant="c" aria-pressed="false">C · Scholar Ledger</button>
+        <button type="button" class="mock-pill" data-variant="d" aria-pressed="false">D · Illustrated Hybrid</button>
+      </div>
+
+      <div class="mock-toolbar-group" role="group" aria-label="Surface">
+        <span class="mock-toolbar-label">Surface</span>
+        <button type="button" class="mock-pill" data-surface="dashboard" aria-pressed="true">1 · Home</button>
+        <button type="button" class="mock-pill" data-surface="prelesson" aria-pressed="false">2 · Lesson Picker</button>
+        <button type="button" class="mock-pill" data-surface="intro" aria-pressed="false">3 · Intro</button>
+        <button type="button" class="mock-pill" data-surface="review" aria-pressed="false">4 · Review</button>
+      </div>
+
+      <div class="mock-toolbar-group" role="group" aria-label="Viewport">
+        <span class="mock-toolbar-label">Viewport</span>
+        <button type="button" class="mock-pill" data-vp="desktop" aria-pressed="true">Desktop</button>
+        <button type="button" class="mock-pill" data-vp="mobile" aria-pressed="false">Mobile 390px</button>
+        <button type="button" class="mock-pill" data-vp="compare" aria-pressed="false">Side-by-Side</button>
+      </div>
+
+      <div class="mock-toolbar-group" role="group" aria-label="Color theme">
+        <span class="mock-toolbar-label">Theme</span>
+        <button type="button" class="mock-pill" data-theme="light" aria-pressed="true">Light</button>
+        <button type="button" class="mock-pill" data-theme="dark" aria-pressed="false">Dark</button>
+      </div>
+
+      <div class="mock-toolbar-group">
+        <a class="mock-pill" href="svg-check.html">SVG Check</a>
+      </div>
+    </header>
+
+    <main id="wb-stage" class="wb-stage" data-vp="desktop"></main>
+  </div>
+
+  <script src="shared-srs-data.js" defer></script>
+  <script src="workbench.js" defer></script>
+</body>
+</html>
