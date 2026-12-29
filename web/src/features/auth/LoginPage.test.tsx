@@ -181,7 +181,9 @@ describe("LoginPage accessibility & security", () => {
     const { container } = await renderAuthApp([`/login?next=${encodeURIComponent(next)}`]);
     await signIn(user);
 
-    expect(await screen.findByRole("heading", { name: "Lexicon Index" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Begin your study shelf" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Page not found" })).not.toBeInTheDocument();
     expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
     expect(container.querySelector('a[href*="evil.com"]')).toBeNull();

@@ -57,6 +57,24 @@ export function apiErrorResponse(status: number, code: string, message: string) 
  * MSW handlers for auth bootstrap (`/auth/status` + `/me`) and the home ledger
  * counts. Pass `me: null` for an anonymous visitor (`401` from `/me`).
  */
+export const EMPTY_SRS_SUMMARY = {
+  availableLessonsCount: 0,
+  dueReviewsCount: 0,
+  buriedDueCount: 0,
+  dueLearningCount: 0,
+  dueRelearningCount: 0,
+  dueReviewCount: 0,
+  totalLearnedCards: 0,
+  knownCards: 0,
+  suspendedCards: 0,
+  reviewsTodayCount: 0,
+  lessonsTodayCount: 0,
+  nextReviewDueAt: null,
+  activeLessonSessionCount: 0,
+  enrolledDecks: [],
+  asOf: "2026-12-29T12:00:00Z",
+};
+
 export function authBootstrapHandlers(options: {
   status?: Partial<AuthStatus>;
   me: MeProfile | null;
@@ -78,6 +96,9 @@ export function authBootstrapHandlers(options: {
     ),
     http.get("*/api/v1/kanji", () => HttpResponse.json({ total: ledgerTotal, items: [] })),
     http.get("*/api/v1/radicals", () => HttpResponse.json({ total: ledgerTotal, items: [] })),
+    http.get("*/api/v1/srs/summary", () => HttpResponse.json(EMPTY_SRS_SUMMARY)),
+    http.get("*/api/v1/srs/enrollments", () => HttpResponse.json({ items: [] })),
+    http.get("*/api/v1/srs/lessons/sessions", () => HttpResponse.json({ items: [] })),
   ];
 }
 

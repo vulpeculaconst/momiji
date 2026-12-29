@@ -8,6 +8,7 @@ import { setupMswServer } from "../../__tests__/mswServer";
 import {
   apiErrorResponse,
   authBootstrapHandlers,
+  EMPTY_SRS_SUMMARY,
   getRequestMethod,
   getRequestUrl,
   jsonResponse,
@@ -71,6 +72,15 @@ describe("SetupPage", () => {
         if (url.includes("/api/v1/kanji") || url.includes("/api/v1/radicals")) {
           return jsonResponse({ total: 0, items: [] });
         }
+        if (url.includes("/api/v1/srs/summary")) {
+          return jsonResponse(EMPTY_SRS_SUMMARY);
+        }
+        if (
+          url.includes("/api/v1/srs/enrollments") ||
+          url.includes("/api/v1/srs/lessons/sessions")
+        ) {
+          return jsonResponse({ items: [] });
+        }
         return jsonResponse({ code: "not_found", message: "Not found" }, 404);
       }),
     );
@@ -88,7 +98,9 @@ describe("SetupPage", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Create initial admin" }));
 
-    expect(await screen.findByRole("heading", { name: "Lexicon Index" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Begin your study shelf" }),
+    ).toBeInTheDocument();
   });
 });
 

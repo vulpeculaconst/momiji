@@ -7,6 +7,7 @@ import {
   apiErrorResponse,
   authBootstrapHandlers,
   dumpWebStorage,
+  EMPTY_SRS_SUMMARY,
   getRequestMethod,
   getRequestUrl,
   installMemoryWebStorage,
@@ -133,6 +134,15 @@ describe("RouteGuards", () => {
         if (url.includes("/api/v1/kanji") || url.includes("/api/v1/radicals")) {
           return jsonResponse({ total: 5, items: [] });
         }
+        if (url.includes("/api/v1/srs/summary")) {
+          return jsonResponse(EMPTY_SRS_SUMMARY);
+        }
+        if (
+          url.includes("/api/v1/srs/enrollments") ||
+          url.includes("/api/v1/srs/lessons/sessions")
+        ) {
+          return jsonResponse({ items: [] });
+        }
         return jsonResponse({ code: "not_found", message: "Not found" }, 404);
       }),
     );
@@ -154,7 +164,9 @@ describe("RouteGuards", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Change password" }));
 
-    expect(await screen.findByRole("heading", { name: "Lexicon Index" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Begin your study shelf" }),
+    ).toBeInTheDocument();
   });
 
   it("enforces admin capabilities and renders AdminUsersPage & AdminInvitesPage", async () => {
