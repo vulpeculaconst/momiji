@@ -1,4 +1,10 @@
-import { RICHTEXT_NODE_SPECS, RICHTEXT_VERSION, type RichDoc, type RichDocNode } from "./types.js";
+import {
+  RICHTEXT_NODE_SPECS,
+  RICHTEXT_VERSION,
+  type RichDoc,
+  type RichDocNode,
+  type RichDocNodeType,
+} from "./types.js";
 
 function countCodePoints(text: string): number {
   let count = 0;
@@ -8,6 +14,12 @@ function countCodePoints(text: string): number {
   return count;
 }
 
+type NodeVisibilityCheck = (node: RichDocNode) => boolean;
+
+const NODE_VISIBILITY_CHECKS: Partial<Record<RichDocNodeType, NodeVisibilityCheck>> = {
+  text: (node) => typeof node.text === "string" && /\S/.test(node.text),
+};
+
 function hasVisibleContent(nodes: readonly RichDocNode[] | undefined): boolean {
   if (!nodes || nodes.length === 0) {
     return false;
@@ -16,16 +28,16 @@ function hasVisibleContent(nodes: readonly RichDocNode[] | undefined): boolean {
     if (!node || typeof node !== "object") {
       continue;
     }
-    if (node.type === "text") {
-      if (typeof node.text === "string" && /\S/.test(node.text)) {
-        return true;
-      }
-      continue;
-    }
     const spec = Object.hasOwn(RICHTEXT_NODE_SPECS, node.type)
       ? RICHTEXT_NODE_SPECS[node.type]
       : undefined;
     if (spec?.isMeaningfulLeaf) {
+      return true;
+    }
+    const check = Object.hasOwn(NODE_VISIBILITY_CHECKS, node.type)
+      ? NODE_VISIBILITY_CHECKS[node.type]
+      : undefined;
+    if (check?.(node)) {
       return true;
     }
     if (hasVisibleContent(node.content)) {
@@ -46,6 +58,8 @@ export function isEmptyRichDoc(doc: RichDoc | null | undefined): boolean {
   return !hasVisibleContent(doc.content);
 }
 
+type NodeTextExtractor = (node: RichDocNode) => string;
+
 function renderInlineNodes(nodes: readonly RichDocNode[] | undefined): string {
   if (!nodes || nodes.length === 0) {
     return "";
@@ -55,12 +69,11 @@ function renderInlineNodes(nodes: readonly RichDocNode[] | undefined): string {
     if (!node || typeof node !== "object") {
       continue;
     }
-    if (node.type === "text") {
-      if (typeof node.text === "string") {
-        out += node.text;
-      }
-    } else if (node.type === "hardBreak") {
-      out += "\n";
+    const extractor = Object.hasOwn(NODE_PLAIN_TEXT_EXTRACTORS, node.type)
+      ? NODE_PLAIN_TEXT_EXTRACTORS[node.type]
+      : undefined;
+    if (extractor) {
+      out += extractor(node);
     } else if (node.content) {
       out += renderBlockNodes(node.content, "\n\n");
     }
@@ -85,35 +98,35 @@ function renderTableRow(node: RichDocNode): string {
   return cells.join(" ");
 }
 
+const renderBlockChildren: NodeTextExtractor = (node) => renderBlockNodes(node.content, "\n\n");
+const renderInlineChildren: NodeTextExtractor = (node) => renderInlineNodes(node.content);
+
+/**
+ * Declarative plain-text extractors keyed by node type. New nodes (e.g. `ruby`,
+ * `callout`) plug in here without rewriting tree walkers.
+ */
+const NODE_PLAIN_TEXT_EXTRACTORS: Readonly<Record<RichDocNodeType, NodeTextExtractor>> = {
+  paragraph: renderInlineChildren,
+  heading: renderInlineChildren,
+  codeBlock: renderInlineChildren,
+  horizontalRule: () => "",
+  bulletList: renderBlockChildren,
+  orderedList: renderBlockChildren,
+  listItem: renderBlockChildren,
+  blockquote: renderBlockChildren,
+  table: renderBlockChildren,
+  tableRow: renderTableRow,
+  tableHeader: renderBlockChildren,
+  tableCell: renderBlockChildren,
+  text: (node) => (typeof node.text === "string" ? node.text : ""),
+  hardBreak: () => "\n",
+};
+
 function renderBlockNode(node: RichDocNode): string {
-  if (!node || typeof node !== "object") {
+  if (!node || typeof node !== "object" || !Object.hasOwn(NODE_PLAIN_TEXT_EXTRACTORS, node.type)) {
     return "";
   }
-  switch (node.type) {
-    case "paragraph":
-    case "heading":
-    case "codeBlock":
-      return renderInlineNodes(node.content);
-    case "horizontalRule":
-      return "";
-    case "bulletList":
-    case "orderedList":
-    case "listItem":
-    case "blockquote":
-    case "tableHeader":
-    case "tableCell":
-      return renderBlockNodes(node.content, "\n\n");
-    case "table":
-      return renderBlockNodes(node.content, "\n\n");
-    case "tableRow":
-      return renderTableRow(node);
-    case "text":
-      return typeof node.text === "string" ? node.text : "";
-    case "hardBreak":
-      return "\n";
-    default:
-      return "";
-  }
+  return NODE_PLAIN_TEXT_EXTRACTORS[node.type](node);
 }
 
 function renderBlockNodes(nodes: readonly RichDocNode[] | undefined, separator: string): string {

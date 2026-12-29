@@ -95,14 +95,18 @@ export type RichDocContentKind =
 
 /**
  * Modular node specification table entry. Future Slice 2 constructs (entryRef,
- * termHighlight, ruby, callout) plug in here without rewriting walkers.
+ * ruby, callout) plug in here without rewriting walkers.
  */
 export interface RichDocNodeSpec {
   readonly type: RichDocNodeType;
   readonly category: RichDocNodeCategory;
   readonly contentKind: RichDocContentKind;
   readonly isMeaningfulLeaf?: boolean;
+  readonly allowMarks?: boolean;
   readonly allowMarksOnText?: boolean;
+  readonly disallowedMarks?: readonly RichDocMarkType[];
+  readonly allowedChildren?: readonly RichDocNodeType[];
+  readonly minChildren?: number;
   readonly allowedAttrs?: readonly string[];
 }
 
@@ -112,17 +116,42 @@ export interface RichDocMarkSpec {
   readonly allowedAttrs?: readonly string[];
 }
 
+const INLINE_CHILDREN: readonly RichDocNodeType[] = ["text", "hardBreak"];
+const BLOCK_CHILDREN: readonly RichDocNodeType[] = [
+  "paragraph",
+  "heading",
+  "bulletList",
+  "orderedList",
+  "blockquote",
+  "codeBlock",
+  "horizontalRule",
+  "table",
+];
+const CELL_BLOCK_CHILDREN: readonly RichDocNodeType[] = [
+  "paragraph",
+  "heading",
+  "bulletList",
+  "orderedList",
+  "blockquote",
+  "codeBlock",
+  "horizontalRule",
+];
+
 export const RICHTEXT_NODE_SPECS: Readonly<Record<RichDocNodeType, RichDocNodeSpec>> = {
   paragraph: {
     type: "paragraph",
     category: "block",
     contentKind: "inline",
+    allowedChildren: INLINE_CHILDREN,
+    minChildren: 0,
     allowMarksOnText: true,
   },
   heading: {
     type: "heading",
     category: "block",
     contentKind: "inline",
+    allowedChildren: INLINE_CHILDREN,
+    minChildren: 0,
     allowMarksOnText: true,
     allowedAttrs: ["level"],
   },
@@ -130,27 +159,37 @@ export const RICHTEXT_NODE_SPECS: Readonly<Record<RichDocNodeType, RichDocNodeSp
     type: "bulletList",
     category: "block",
     contentKind: "listItem",
+    allowedChildren: ["listItem"],
+    minChildren: 1,
   },
   orderedList: {
     type: "orderedList",
     category: "block",
     contentKind: "listItem",
+    allowedChildren: ["listItem"],
+    minChildren: 1,
     allowedAttrs: ["start"],
   },
   listItem: {
     type: "listItem",
     category: "block",
     contentKind: "block",
+    allowedChildren: BLOCK_CHILDREN,
+    minChildren: 1,
   },
   blockquote: {
     type: "blockquote",
     category: "block",
     contentKind: "block",
+    allowedChildren: BLOCK_CHILDREN,
+    minChildren: 1,
   },
   codeBlock: {
     type: "codeBlock",
     category: "block",
     contentKind: "textOnly",
+    allowedChildren: ["text"],
+    minChildren: 0,
     allowMarksOnText: false,
     allowedAttrs: ["language"],
   },
@@ -164,28 +203,37 @@ export const RICHTEXT_NODE_SPECS: Readonly<Record<RichDocNodeType, RichDocNodeSp
     type: "table",
     category: "block",
     contentKind: "tableRow",
+    allowedChildren: ["tableRow"],
+    minChildren: 1,
   },
   tableRow: {
     type: "tableRow",
     category: "tableStructural",
     contentKind: "tableCell",
+    allowedChildren: ["tableHeader", "tableCell"],
+    minChildren: 1,
   },
   tableHeader: {
     type: "tableHeader",
     category: "tableStructural",
     contentKind: "block",
+    allowedChildren: CELL_BLOCK_CHILDREN,
+    minChildren: 1,
     allowedAttrs: ["colspan", "rowspan"],
   },
   tableCell: {
     type: "tableCell",
     category: "tableStructural",
     contentKind: "block",
+    allowedChildren: CELL_BLOCK_CHILDREN,
+    minChildren: 1,
     allowedAttrs: ["colspan", "rowspan"],
   },
   text: {
     type: "text",
     category: "inline",
     contentKind: "none",
+    allowMarks: true,
   },
   hardBreak: {
     type: "hardBreak",

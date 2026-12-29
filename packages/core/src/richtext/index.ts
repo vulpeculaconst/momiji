@@ -1,3 +1,4 @@
+export { type ApiRichDoc, fromApiRichDoc, toApiRichDoc } from "./api.js";
 export {
   countRichDocRunes,
   isEmptyRichDoc,

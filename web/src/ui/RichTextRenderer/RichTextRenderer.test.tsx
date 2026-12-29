@@ -371,4 +371,59 @@ describe("RichTextRenderer", () => {
 
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("emits scope='col' on <th> inside <thead> and omits it on <th> inside <tbody>", async () => {
+    const doc: RichDoc = {
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableHeader",
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "Col A" }] }],
+                },
+                {
+                  type: "tableHeader",
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "Col B" }] }],
+                },
+              ],
+            },
+            {
+              type: "tableRow",
+              content: [
+                {
+                  type: "tableHeader",
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "Row 1" }] }],
+                },
+                {
+                  type: "tableCell",
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "Value 1" }] }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = await renderWithProviders(<RichTextRenderer doc={doc} />);
+
+    const headHeaders = container.querySelectorAll("thead th");
+    expect(headHeaders).toHaveLength(2);
+    for (const th of headHeaders) {
+      expect(th).toHaveAttribute("scope", "col");
+    }
+
+    const bodyHeader = container.querySelector("tbody th");
+    expect(bodyHeader).toBeInTheDocument();
+    expect(bodyHeader?.textContent).toBe("Row 1");
+    expect(bodyHeader).not.toHaveAttribute("scope");
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
 });

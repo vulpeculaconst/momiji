@@ -167,37 +167,65 @@ function isPositiveIntInRange(value: unknown, min: number, max: number): value i
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 }
 
-function normalizeMarks(marks: readonly RichDocMark[] | undefined): RichDocMark[] | undefined {
+type AttrNormalizer = (
+  attrs: Readonly<Record<string, unknown>>,
+) => Record<string, unknown> | undefined;
+
+type MarkAttrNormalizer = (
+  attrs: Readonly<Record<string, unknown>> | undefined,
+) => { readonly keep: true; readonly attrs?: Record<string, unknown> } | { readonly keep: false };
+
+const MARK_ATTR_NORMALIZERS: Partial<Record<RichDocMarkType, MarkAttrNormalizer>> = {
+  link: (attrs) => {
+    const rawHref = attrs?.href;
+    if (typeof rawHref !== "string") {
+      return { keep: false };
+    }
+    const href = rawHref.normalize("NFC");
+    if (!isSafeRichTextUrl(href)) {
+      return { keep: false };
+    }
+    return { keep: true, attrs: { href } };
+  },
+  termHighlight: (attrs) => {
+    const kind = attrs?.kind;
+    if (!isRichDocTermHighlightKind(kind)) {
+      return { keep: false };
+    }
+    return { keep: true, attrs: { kind } };
+  },
+};
+
+function normalizeMarks(
+  marks: readonly RichDocMark[] | undefined,
+  disallowed?: readonly RichDocMarkType[],
+): RichDocMark[] | undefined {
   if (!Array.isArray(marks) || marks.length === 0) {
     return undefined;
   }
 
+  const disallowedSet = disallowed ? new Set(disallowed) : undefined;
   const byType = new Map<RichDocMarkType, RichDocMark>();
   for (const mark of marks) {
     if (!mark || typeof mark !== "object" || !isKnownMarkType(mark.type)) {
       continue;
     }
-    if (byType.has(mark.type)) {
+    const markType: RichDocMarkType = mark.type;
+    if (disallowedSet?.has(markType) || byType.has(markType)) {
       continue;
     }
-    if (mark.type === "link") {
-      const rawHref = mark.attrs?.href;
-      if (typeof rawHref !== "string") {
+    const normalizer = MARK_ATTR_NORMALIZERS[markType];
+    if (normalizer) {
+      const normalized = normalizer(mark.attrs);
+      if (!normalized.keep) {
         continue;
       }
-      const href = rawHref.normalize("NFC");
-      if (!isSafeRichTextUrl(href)) {
-        continue;
-      }
-      byType.set("link", { type: "link", attrs: { href } });
-    } else if (mark.type === "termHighlight") {
-      const kind = mark.attrs?.kind;
-      if (!isRichDocTermHighlightKind(kind)) {
-        continue;
-      }
-      byType.set("termHighlight", { type: "termHighlight", attrs: { kind } });
+      byType.set(
+        markType,
+        normalized.attrs ? { type: markType, attrs: normalized.attrs } : { type: markType },
+      );
     } else {
-      byType.set(mark.type, { type: mark.type });
+      byType.set(markType, { type: markType });
     }
   }
 
@@ -209,6 +237,43 @@ function normalizeMarks(marks: readonly RichDocMark[] | undefined): RichDocMark[
   );
 }
 
+const normalizeTableCellAttrs: AttrNormalizer = (attrs) => {
+  const out: Record<string, unknown> = {};
+  if (isPositiveIntInRange(attrs.colspan, 2, RICHTEXT_LIMITS.maxColSpan)) {
+    out.colspan = attrs.colspan;
+  }
+  if (isPositiveIntInRange(attrs.rowspan, 2, RICHTEXT_LIMITS.maxRowSpan)) {
+    out.rowspan = attrs.rowspan;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+};
+
+const NODE_ATTR_NORMALIZERS: Partial<Record<RichDocNodeType, AttrNormalizer>> = {
+  heading: (attrs) => {
+    const level = attrs.level;
+    if (level === 2 || level === 3 || level === 4) {
+      return { level };
+    }
+    return undefined;
+  },
+  orderedList: (attrs) => {
+    const start = attrs.start;
+    if (isPositiveIntInRange(start, 2, RICHTEXT_LIMITS.maxOrderedListStart)) {
+      return { start };
+    }
+    return undefined;
+  },
+  codeBlock: (attrs) => {
+    const language = attrs.language;
+    if (typeof language === "string" && CODE_LANGUAGE_PATTERN.test(language)) {
+      return { language };
+    }
+    return undefined;
+  },
+  tableHeader: normalizeTableCellAttrs,
+  tableCell: normalizeTableCellAttrs,
+};
+
 function normalizeNodeAttrs(
   type: RichDocNodeType,
   attrs: Readonly<Record<string, unknown>> | undefined,
@@ -216,49 +281,16 @@ function normalizeNodeAttrs(
   if (!attrs || typeof attrs !== "object") {
     return undefined;
   }
-
-  switch (type) {
-    case "heading": {
-      const level = attrs.level;
-      if (level === 2 || level === 3 || level === 4) {
-        return { level };
-      }
-      return undefined;
-    }
-    case "orderedList": {
-      const start = attrs.start;
-      if (isPositiveIntInRange(start, 2, RICHTEXT_LIMITS.maxOrderedListStart)) {
-        return { start };
-      }
-      return undefined;
-    }
-    case "codeBlock": {
-      const language = attrs.language;
-      if (typeof language === "string" && CODE_LANGUAGE_PATTERN.test(language)) {
-        return { language };
-      }
-      return undefined;
-    }
-    case "tableHeader":
-    case "tableCell": {
-      const out: Record<string, unknown> = {};
-      if (isPositiveIntInRange(attrs.colspan, 2, RICHTEXT_LIMITS.maxColSpan)) {
-        out.colspan = attrs.colspan;
-      }
-      if (isPositiveIntInRange(attrs.rowspan, 2, RICHTEXT_LIMITS.maxRowSpan)) {
-        out.rowspan = attrs.rowspan;
-      }
-      return Object.keys(out).length > 0 ? out : undefined;
-    }
-    default:
-      return undefined;
-  }
+  const normalizer = NODE_ATTR_NORMALIZERS[type];
+  return normalizer ? normalizer(attrs) : undefined;
 }
 
 function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | null {
   if (!node || typeof node !== "object" || !isKnownNodeType(node.type)) {
     return null;
   }
+
+  const spec = RICHTEXT_NODE_SPECS[node.type];
 
   if (node.type === "text") {
     if (typeof node.text !== "string" || node.text.length === 0) {
@@ -268,30 +300,47 @@ function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | n
     if (text.length === 0) {
       return null;
     }
-    if (inCodeBlock) {
+    if (inCodeBlock || !spec.allowMarks) {
       return { type: "text", text };
     }
-    const marks = normalizeMarks(node.marks);
+    const marks = normalizeMarks(node.marks, spec.disallowedMarks);
     return marks ? { type: "text", text, marks } : { type: "text", text };
   }
 
-  if (node.type === "hardBreak" || node.type === "horizontalRule") {
-    return { type: node.type };
+  if (spec.contentKind === "none") {
+    const attrs = normalizeNodeAttrs(node.type, node.attrs);
+    if (spec.allowedAttrs && spec.allowedAttrs.length > 0 && attrs === undefined) {
+      return null;
+    }
+    const marks =
+      spec.allowMarks && !inCodeBlock
+        ? normalizeMarks(node.marks, spec.disallowedMarks)
+        : undefined;
+    return {
+      type: node.type,
+      ...(attrs ? { attrs } : {}),
+      ...(marks ? { marks } : {}),
+    };
   }
 
-  const childInCodeBlock = inCodeBlock || node.type === "codeBlock";
+  const childInCodeBlock = inCodeBlock || spec.allowMarksOnText === false;
   const attrs = normalizeNodeAttrs(node.type, node.attrs);
   if (node.type === "heading" && attrs === undefined) {
     return null;
   }
+  const allowedChildren = spec.allowedChildren ? new Set(spec.allowedChildren) : undefined;
   const content: RichDocNode[] = [];
 
   if (Array.isArray(node.content)) {
     for (const child of node.content) {
       const normalizedChild = normalizeNode(child, childInCodeBlock);
-      if (normalizedChild) {
-        content.push(normalizedChild);
+      if (!normalizedChild) {
+        continue;
       }
+      if (allowedChildren && !allowedChildren.has(normalizedChild.type)) {
+        continue;
+      }
+      content.push(normalizedChild);
     }
   }
 
@@ -305,7 +354,7 @@ function normalizeNode(node: RichDocNode, inCodeBlock: boolean): RichDocNode | n
 /**
  * Canonicalizes a RichDoc v1 AST:
  * - NFC-normalizes text and link hrefs
- * - sorts marks deterministically (`bold < italic < strike < code < link`)
+ * - sorts marks deterministically (`bold < italic < strike < code < link < termHighlight`)
  * - deduplicates mark types and strips marks inside `codeBlock`
  * - strips disallowed attrs and omits default `start=1`, `colspan=1`, `rowspan=1`, empty `language`
  * - drops unknown node/mark types, unsafe link marks, and empty text nodes

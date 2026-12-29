@@ -138,16 +138,16 @@ const MARK_RENDERERS: Readonly<Record<RichDocMarkType, MarkRenderer>> = {
 };
 
 function applyMarks(
-  text: string,
+  content: ReactNode,
   marks: readonly RichDocMark[] | undefined,
   key: string,
   ctx: RenderContext,
 ): ReactNode {
   if (!marks || marks.length === 0) {
-    return text;
+    return content;
   }
   // Wrap innermost-to-outermost so the outermost element matches canonical mark order.
-  let node: ReactNode = text;
+  let node: ReactNode = content;
   for (let i = marks.length - 1; i >= 0; i -= 1) {
     const mark = marks[i];
     if (!mark || typeof mark !== "object" || !Object.hasOwn(MARK_RENDERERS, mark.type)) {
@@ -175,13 +175,14 @@ function renderTableCell(
   key: string,
   tag: "th" | "td",
   ctx: RenderContext,
+  inHead = false,
 ): ReactNode {
   const colSpan = parseBoundedInt(node.attrs?.colspan, 2, RICHTEXT_LIMITS.maxColSpan);
   const rowSpan = parseBoundedInt(node.attrs?.rowspan, 2, RICHTEXT_LIMITS.maxRowSpan);
   const content = renderChildren(node.content, key, ctx);
   if (tag === "th") {
     return (
-      <th key={key} colSpan={colSpan} rowSpan={rowSpan} scope="col">
+      <th key={key} colSpan={colSpan} rowSpan={rowSpan} scope={inHead ? "col" : undefined}>
         {content}
       </th>
     );
@@ -193,8 +194,29 @@ function renderTableCell(
   );
 }
 
-function renderTableRow(node: RichDocNode, key: string, ctx: RenderContext): ReactNode {
-  return <tr key={key}>{renderChildren(node.content, key, ctx)}</tr>;
+function renderTableRow(
+  node: RichDocNode,
+  key: string,
+  ctx: RenderContext,
+  inHead = false,
+): ReactNode {
+  return (
+    <tr key={key}>
+      {(node.content ?? []).map((cell, index) => {
+        if (!cell || typeof cell !== "object") {
+          return null;
+        }
+        const cellKey = `${key}-${index}`;
+        if (cell.type === "tableHeader") {
+          return renderTableCell(cell, cellKey, "th", ctx, inHead);
+        }
+        if (cell.type === "tableCell") {
+          return renderTableCell(cell, cellKey, "td", ctx, false);
+        }
+        return renderNode(cell, cellKey, ctx);
+      })}
+    </tr>
+  );
 }
 
 function isHeaderRow(row: RichDocNode | undefined): boolean {
@@ -279,12 +301,12 @@ const NODE_RENDERERS: Readonly<Record<RichDocNodeType, NodeRenderer>> = {
         <table className="rich-text-table">
           {headRows.length > 0 && (
             <thead>
-              {headRows.map((row, idx) => renderTableRow(row, `${key}-th-${idx}`, ctx))}
+              {headRows.map((row, idx) => renderTableRow(row, `${key}-th-${idx}`, ctx, true))}
             </thead>
           )}
           {bodyRows.length > 0 && (
             <tbody>
-              {bodyRows.map((row, idx) => renderTableRow(row, `${key}-tb-${idx}`, ctx))}
+              {bodyRows.map((row, idx) => renderTableRow(row, `${key}-tb-${idx}`, ctx, false))}
             </tbody>
           )}
         </table>
