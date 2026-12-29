@@ -5,7 +5,7 @@
   },
   "hub": {
     "heading": "Guides",
-    "lead": "Practical handbooks for authoring decks, studying with all six card types, tuning spaced repetition (FSRS-6), and searching the canonical lexicon.",
+    "lead": "Practical handbooks for authoring decks, studying with all six card types, building a calm spaced-repetition routine, and searching the canonical lexicon.",
     "read_guide": "Open guide",
     "sections_label": "Inside this guide"
   },
@@ -65,16 +65,17 @@
     },
     "srs_and_scheduling": {
       "category": "Scheduling",
-      "title": "SRS & FSRS-6 Scheduling Guide",
-      "short_title": "SRS & FSRS-6",
-      "summary": "Learn how deck lessons graduate into FSRS-6 reviews, which settings are worth tuning, and which defaults should stay untouched.",
+      "title": "Spaced Repetition & Scheduling Guide",
+      "short_title": "Spaced Repetition",
+      "summary": "See how daily reviews stay light, what to adjust for your schedule, and which defaults you can safely ignore.",
       "reading_time": "5 min read",
       "sections": {
-        "how_srs_works": "How Momiji SRS & FSRS-6 work",
-        "grading_and_ratings": "Grading discipline & ratings",
-        "safe_to_customize": "Settings safe to customize",
-        "leave_at_defaults": "Settings best left at defaults",
-        "deck_overrides": "Per-deck overrides & Writing"
+        "how_srs_works": "How daily reviews work",
+        "grading_and_ratings": "How answering & ratings work",
+        "everyday_questions": "Everyday questions",
+        "safe_to_customize": "Settings worth adjusting",
+        "leave_at_defaults": "Defaults you can leave alone",
+        "deck_overrides": "Per-deck settings & Writing"
       }
     },
     "lexicon_search": {

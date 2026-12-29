@@ -73,6 +73,10 @@ export const GUIDES: readonly GuideDefinition[] = [
         id: "grading-and-ratings",
         labelKey: "items.srs_and_scheduling.sections.grading_and_ratings",
       },
+      {
+        id: "everyday-questions",
+        labelKey: "items.srs_and_scheduling.sections.everyday_questions",
+      },
       { id: "safe-to-customize", labelKey: "items.srs_and_scheduling.sections.safe_to_customize" },
       { id: "leave-at-defaults", labelKey: "items.srs_and_scheduling.sections.leave_at_defaults" },
       { id: "deck-overrides", labelKey: "items.srs_and_scheduling.sections.deck_overrides" },

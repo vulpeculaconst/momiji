@@ -71,7 +71,7 @@ describe("Guides pages & bilingual MDX parity", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Deck Authoring Guide" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 2, name: "Study & Practice Guide" })).toBeVisible();
     expect(
-      screen.getByRole("heading", { level: 2, name: "SRS & FSRS-6 Scheduling Guide" }),
+      screen.getByRole("heading", { level: 2, name: "Spaced Repetition & Scheduling Guide" }),
     ).toBeVisible();
     expect(
       screen.getByRole("heading", { level: 2, name: "Lexicon Search & Filters" }),

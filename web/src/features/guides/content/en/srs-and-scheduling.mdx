@@ -1,76 +1,100 @@
-<GuideSection id="how-srs-works" title="How Momiji SRS & FSRS-6 work" />
-
-When you enroll a deck, Momiji turns each active learning facet (for example a kanji's **meaning**, **reading**, or **writing** card) into its own independent spaced-repetition card powered by **FSRS-6**:
-
-1. **Enroll a deck** from the Decks view. Shared memory means a kanji learned in one deck never resets or duplicates when it appears in another.
-2. **Take a facet-budgeted lesson** (default **10 facets** per batch). Each entry introduces only the facets you are learning, followed immediately by an interleaved **Learn-Check quiz**.
-3. **Graduate into FSRS-6 reviews.** After passing the quiz, each facet tracks its own **Stability** (how long until recall probability drops) and **Difficulty** (how hard that specific facet is for you).
-4. **Sibling spacing.** By default, facets of the same entry are separated inside the queue so they do not spoil each other back-to-back. Enable *Bury sibling facets until rollover* in <GuideLink to="/settings/account">Account settings</GuideLink> if you prefer Anki-style next-day burying.
-
-<GuideCallout tone="note" title="Shared cards across decks">
-  Un-enrolling a deck removes it from your active lesson shelf while keeping already-learned cards in your reviews by default. You can optionally suspend cards that belong exclusively to that deck.
+<GuideCallout tone="tip" title="Just want to start?">
+  Leave the default settings as they are, set your city timezone in <GuideLink to="/settings/account">Account settings</GuideLink>, and add one deck. Everything else can wait until you have used Momiji for a week or two.
 </GuideCallout>
 
-<GuideSection id="grading-and-ratings" title="Grading discipline & ratings" />
+<GuideSection id="how-srs-works" title="How daily reviews work" />
 
-By default, Momiji grades **Typed** and **Writing** cards in binary mode (**Again** / **Good**). This avoids the common *"Hard = soft fail"* calibration trap where learners tap **Hard** after forgetting a card, which inflates FSRS-6 stability and delays reviews too far.
+Momiji brings each card back right before you would normally forget it *(powered under the hood by FSRS-6)*, so you spend your time on shaky items instead of endlessly re-reading words you already know.
 
-| Rating | Shortcut | Meaning | When to use |
+A single card typically stretches out like this as you remember it:
+
+**15 minutes → 1 day → 4 days → 2 weeks → 1 month → 3 months**
+
+### One kanji becomes up to three cards
+
+When you add a deck, each kanji or word splits into small, focused cards:
+
+- **1 radical** → 1 card (*name*)
+- **1 kanji** → up to 3 cards (*meaning*, *reading*, and optional *writing*)
+- **1 vocabulary word** → 1–2 cards (*meaning*, and *reading* when needed)
+
+So if your lesson size is **10 new cards**, that is usually about **3–4 new kanji** (not 10 whole kanji all at once).
+
+### How a lesson flows
+
+1. **Add a deck** from the Decks page. Anything you learn once is remembered across all your decks — Momiji never resets or duplicates a kanji you already know.
+2. **Meet the new cards** in a short lesson, followed right away by a quick mixed-up quiz so the new info sticks before it enters your daily reviews.
+3. **Keep related cards apart.** By default, different cards for the same kanji (like its *meaning* and *reading*) are spaced apart in your review session so one doesn't give away the other. Prefer to push the other card to tomorrow? Turn on *Move other cards for the same kanji or word to tomorrow* in <GuideLink to="/settings/account">Account settings</GuideLink>.
+
+<GuideSection id="grading-and-ratings" title="How answering & ratings work" />
+
+You can answer cards in three ways: **Typed** (type the meaning or reading), **Writing** (draw the kanji stroke by stroke), or **self-grade flashcards** (*Flip* — picture the answer, flip the card, and tap whether you knew it).
+
+By default, Typed and Writing cards keep grading simple with just **Got it** (*Good*) or **Missed it** (*Again*). That keeps reviews fast and helps avoid accidentally marking a forgotten card as **Hard** — which tells the scheduler you actually remembered it and pushes it too far into the future.
+
+| Rating | Key | Meaning | When to pick it |
 | :--- | :--- | :--- | :--- |
-| **Again** | <Kbd>1</Kbd> | Forgot / lapsed | You could not recall it without help. Resets the card into short relearning. |
-| **Hard** | <Kbd>2</Kbd> | Recalled with hesitation | You genuinely got it right, but it felt slow or strained. |
-| **Good** | <Kbd>3</Kbd> | Recalled normally | The default grade for clean, unassisted recall. |
-| **Easy** | <Kbd>4</Kbd> | Effortless recall | Instant, automatic recall. Disabled on Writing cards after misses or hints. |
+| **Again** | <Kbd>1</Kbd> | Forgot | You couldn't recall it without help. It comes back shortly for another try. |
+| **Hard** | <Kbd>2</Kbd> | Got it, with effort | You remembered it correctly, but it felt slow or shaky. |
+| **Good** | <Kbd>3</Kbd> | Got it normally | The standard rating for a clean answer without hints. |
+| **Easy** | <Kbd>4</Kbd> | Effortless | You knew it instantly. Turned off on Writing cards after mistakes or hints. |
 
-- **Optional tuning:** Press <Kbd>T</Kbd> (or open **Tune**) on any revealed Typed or Writing card to stage a different rating before committing with **Next card** (<Kbd>Enter</Kbd>). Turn on *Always show rating buttons in review* if you prefer the 4-button strip expanded by default.
-- **Mistake Delay:** A brief countdown runs after an initial miss so you can actually read the answer instead of muscle-memory skipping straight past it.
-- **Writing cards stay binary:** Auto-grading never picks **Easy** or **Hard** for you. Simple 1–3 stroke kanji would otherwise explode to huge intervals on fast draws, and minor stylus slips should not trigger false penalties. Unassisted completion maps to **Good** (with a quiet miss-count badge when strokes were rejected); using hints or *I don't know* maps to **Again**.
+- **Fine-tuning an answer:** Press <Kbd>T</Kbd> (or click **Tune**) after revealing a Typed or Writing card if you want to pick a different rating before moving to **Next card** (<Kbd>Enter</Kbd>). If you prefer seeing all 4 buttons every time, turn that on in <GuideLink to="/settings/account">Account settings</GuideLink>.
+- **Brief pause after a miss:** When you get an answer wrong, **Next card** pauses for a moment so you have time to actually read the right answer.
+- **Writing cards stay simple:** Drawing a simple 1–3 stroke kanji quickly shouldn't push it months away, and a tiny stylus slip shouldn't punish you. Finishing without hints counts as **Good** (with a small miss counter if strokes were rejected); using hints or *I don't know* counts as **Again**.
 
-<GuideSection id="safe-to-customize" title="Settings safe to customize" />
+<GuideSection id="everyday-questions" title="Everyday questions" />
 
-Adjust these in <GuideLink to="/settings/account">Account settings</GuideLink> to fit your schedule and energy level:
+- **How many minutes a day will this take?** Starting with **10 new cards a day** typically settles into about **10–15 minutes of daily reviews** once your deck gets going.
+- **What if I miss a few days or go on vacation?** Nothing breaks and your progress never resets. Pause new lessons on your deck while you're away, then chip away at your due reviews calmly when you're back.
+- **What if I make a typo or know another valid translation?** Tap **Mark correct / Undo** after a slip. On meaning and radical cards, you can also save your own phrasing as a **personal synonym** in one tap so it passes next time.
+- **What happens if I remove a deck?** Your already-learned cards stay in your daily reviews by default so you don't lose progress. You can optionally pause cards that belonged only to that deck.
 
-| Setting | Default | Good to adjust for |
+<GuideSection id="safe-to-customize" title="Settings worth adjusting" />
+
+These live in <GuideLink to="/settings/account">Account settings</GuideLink> and are easy to tailor to your day:
+
+| Setting | Default | What it does |
 | :--- | :--- | :--- |
-| **Default lesson batch size** (`4–30`) | `10` facets | Your main daily workload knob. Lower it during busy weeks before changing retention. |
-| **Target retention (%)** (`70–97%`) | `90%` | Controlling review volume vs. recall accuracy (see table below). |
-| **Daily rollover hour & Timezone** | `4` · `UTC` | Matching the local hour when you sleep so late-night reviews stay on today's ledger. |
-| **Prerequisite stability threshold** | `0` days | `0` uses learned-first order. Set `> 0` (e.g. `3`) to gate dependent kanji/vocab behind prerequisite stability. |
-| **Bury sibling facets until rollover** | Off | Deferring other due facets of the same entry until tomorrow. |
-| **Always show rating buttons / 4-button Flip** | Off | Exposing `Again / Hard / Good / Easy` directly instead of the default 2-button flow. |
+| **New cards per lesson** (`4–30`) | `10` | Your main daily pace control. Lower this first if reviews feel heavy. |
+| **Target recall (%)** (`70–97%`) | `90%` | Trades daily review time against how often you remember cards (see below). |
+| **Start of new study day & Timezone** | `4` · `UTC` | Set your city timezone (like `Europe/Berlin` or `Asia/Tokyo`) so late-night reviews still count for today. |
+| **Wait time for prerequisites** | `0` days | `0` unlocks new words right after you learn their parts. Set e.g. `3` to practice basics for a few days first. |
+| **Move other cards for the same kanji or word to tomorrow** | Off | Shows only one card per kanji or word each day. |
+| **Always show 4 rating buttons** | Off | Shows `Again / Hard / Good / Easy` right away instead of the simple 2-step flow. |
 
-### How target retention affects daily workload
+### How target recall affects your workload
 
-Daily review volume rises **nonlinearly** as target retention approaches `100%`:
+Higher percentages ask you to review cards much more often as you get close to `100%`:
 
-| Target retention | Feel & workload | Best for |
+| Target recall | Daily feel | Best for |
 | :--- | :--- | :--- |
-| **80%** | Very light review queue | Broad passive exposure or maintaining a huge backlog |
-| **85%** | Noticeably lighter than default | Steady long-term kanji study with limited daily time |
-| **90%** *(Default)* | Balanced recall & workload | Most learners preparing for reading and JLPT goals |
-| **95%+** | Roughly **2–3× more reviews** | Short-term exam crunch on a small, focused deck |
+| **80%** | Very light | Casual pace or keeping up with a huge deck |
+| **85%** | Noticeably lighter | Steady long-term study with limited daily time |
+| **90%** *(Default)* | Balanced | Most learners studying for reading and JLPT |
+| **95%+** | Roughly **2–3× more reviews** | Short-term exam prep on a small deck |
 
-<GuideCallout tone="tip" title="Tune batch size first">
-  If reviews start piling up, pausing new lessons (or lowering batch size and per-deck daily new caps) relieves load smoothly without sacrificing recall quality on cards you already know.
+<GuideCallout tone="tip" title="Feeling overwhelmed? Change pace first">
+  Pausing new lessons for a few days — or lowering **New cards per lesson** — eases your workload immediately without lowering how well you remember existing cards.
 </GuideCallout>
 
-<GuideSection id="leave-at-defaults" title="Settings best left at defaults" />
+<GuideSection id="leave-at-defaults" title="Defaults you can leave alone" />
 
-These scheduler parameters protect FSRS-6's math and are normally best left untouched:
+These three settings keep Momiji's smart timing healthy behind the scenes. You usually never need to touch them:
 
-- **First learning step (`15` min, capped at `30`):** FSRS-6 is designed for short intraday confirmation steps only (`0` skips straight to FSRS-6). Never mimic legacy multi-day Anki learning steps—they override FSRS-6's memory curve.
-- **Slight interval fuzzing (ON):** Adds small random jitter to scheduled intervals so cards learned in the same lesson do not all return on the exact same future day in giant spikes.
-- **Maximum interval (`36500` days / 100 years):** Lowering this cap artificially forces mature cards you know effortlessly back into your queue, creating permanent review overhead for little recall gain.
+- **First check-in after learning (`15` min, max `30`):** A quick same-day check after you finish a lesson (`0` skips straight to regular reviews). Momiji manages multi-day spacing automatically from there.
+- **Spread review dates out slightly (On):** Adds tiny variations so cards you learned together don't all pile up on the exact same future day.
+- **Maximum wait between reviews (`36500` days / 100 years):** Lowering this forces cards you already know effortlessly back into your queue for no real benefit.
 
-<GuideCallout tone="warning" title="Changing retention mid-journey">
-  Lowering or raising target retention applies cleanly to future reviews—already-scheduled cards adjust naturally the next time you grade them. Give any change a week or two before tweaking again.
+<GuideCallout tone="warning" title="Give changes a little time">
+  If you adjust **Target recall (%)**, already-scheduled cards update naturally the next time you review them. Wait a week or two before changing it again.
 </GuideCallout>
 
-<GuideSection id="deck-overrides" title="Per-deck overrides & Writing" />
+<GuideSection id="deck-overrides" title="Per-deck settings & Writing" />
 
-Open **Configure** on any enrolled deck on the Study home page to customize that deck without changing your global defaults:
+Click **Configure** next to any active deck on the Study home page to adjust just that deck:
 
-- **Status (`Active` / `Paused`):** Temporarily pause new lessons from a deck while keeping reviews running.
-- **Priority:** Higher-priority decks fill your recommended lesson batches first.
-- **Daily new cap:** Cap how many new facets a single deck can introduce per day.
-- **Card types (including Writing):** Toggle **Writing** (or any other facet) ON/OFF per deck—for instance, keep Writing ON for a tablet kanji deck and OFF for a reading-heavy vocab deck.
+- **Status (`Active` / `Paused`):** Pause new lessons from a deck while keeping reviews going.
+- **Priority:** Higher-priority decks fill your daily lessons first.
+- **Daily new cap:** Limit how many new cards one deck adds per day.
+- **Card types (including Writing):** Turn **Writing** (or any other card type) on or off per deck — handy if you practice writing on a tablet and prefer reading-only on your laptop.

@@ -116,8 +116,8 @@ describe("i18n catalog parity", () => {
 
     expect(i18nEn.t("srs:picker.start_lesson", { count: 1 })).toBe("Start lesson (1 facet)");
     expect(i18nEn.t("srs:picker.start_lesson", { count: 8 })).toBe("Start lesson (8 facets)");
-    expect(i18nDe.t("srs:picker.start_lesson", { count: 1 })).toBe("Lektion starten (1 Facette)");
-    expect(i18nDe.t("srs:picker.start_lesson", { count: 8 })).toBe("Lektion starten (8 Facetten)");
+    expect(i18nDe.t("srs:picker.start_lesson", { count: 1 })).toBe("Lektion starten (1 Karte)");
+    expect(i18nDe.t("srs:picker.start_lesson", { count: 8 })).toBe("Lektion starten (8 Karten)");
 
     const notFoundErr = new ApiError({
       status: 404,

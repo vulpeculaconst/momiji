@@ -1,76 +1,100 @@
-<GuideSection id="how-srs-works" title="Wie Momiji SRS & FSRS-6 funktionieren" />
-
-Wenn du ein Deck einschreibst, verwandelt Momiji jede aktive Lernfacette (z. B. **Bedeutung**, **Lesung** oder **Schreiben** eines Kanji) in eine eigenständige Karteikarte mit **FSRS-6**:
-
-1. **Deck einschreiben** in der Deck-Übersicht. Durch gemeinsamen Speicher wird ein gelerntes Kanji in einem zweiten Deck weder zurückgesetzt noch doppelt abgefragt.
-2. **Facetten-begrenzte Lektion starten** (Standard **10 Facetten** pro Stapel). Jeder Eintrag zeigt nur die gerade zu lernenden Facetten, direkt gefolgt vom verschachtelten **Lern-Quiz**.
-3. **In FSRS-6-Wiederholungen übernehmen.** Nach dem Quiz pflegt jede Facette ihre eigene **Stabilität** (wie lange sie zuverlässig abrufbar bleibt) und **Schwierigkeit**.
-4. **Geschwisterabstand.** Standardmäßig trennt Momiji verschiedene Facetten desselben Eintrags innerhalb der Warteschlange, damit sie sich nicht direkt gegenseitig verraten. Aktiviere *Geschwisterfacetten bis zum Tageswechsel verbergen* in den <GuideLink to="/settings/account">Kontoeinstellungen</GuideLink>, wenn du das Verschieben auf den nächsten Tag bevorzugst.
-
-<GuideCallout tone="note" title="Geteilte Karten über mehrere Decks">
-  Beim Ausschreiben wird das Deck aus deinem aktiven Lernregal entfernt, während bereits gelernte Karten standardmäßig in deinen Wiederholungen bleiben. Eindeutige Karten dieses Decks kannst du auf Wunsch pausieren.
+<GuideCallout tone="tip" title="Du willst einfach loslegen?">
+  Lass alle Standardwerte unverändert, stell deine Stadt-Zeitzone in den <GuideLink to="/settings/account">Kontoeinstellungen</GuideLink> ein und füge ein erstes Deck hinzu. Alles Weitere hat Zeit, bis du ein, zwei Wochen gelernt hast.
 </GuideCallout>
 
-<GuideSection id="grading-and-ratings" title="Bewertungsdisziplin & Stufen" />
+<GuideSection id="how-srs-works" title="Wie tägliche Wiederholungen funktionieren" />
 
-Standardmäßig bewertet Momiji **Eingabe-** und **Schreibkarten** binär (**Nochmal** / **Gut**). So vermeidest du die bekannte *„Schwer = sanfter Fehler“*-Falle, bei der vergessene Karten fälschlich als **Schwer** markiert werden und FSRS-6 das Intervall zu stark verlängert.
+Momiji zeigt dir jede Karte automatisch kurz bevor du sie sonst vergessen würdest *(im Hintergrund berechnet von FSRS-6)*. So übst du vor allem unsichere Karten, statt Bekanntes immer wieder durchzugehen.
 
-| Bewertung | Taste | Bedeutung | Wann nutzen |
+Wenn du eine Karte gut kennst, wachsen die Pausen typischerweise so:
+
+**15 Minuten → 1 Tag → 4 Tage → 2 Wochen → 1 Monat → 3 Monate**
+
+### Aus einem Kanji werden bis zu drei Karten
+
+Wenn du ein Deck hinzufügst, entstehen aus jedem Eintrag kleine, gezielte Lernkarten:
+
+- **1 Radikal** → 1 Karte (*Name*)
+- **1 Kanji** → bis zu 3 Karten (*Bedeutung*, *Lesung* und optional *Schreiben*)
+- **1 Vokabel** → 1–2 Karten (*Bedeutung* und bei Bedarf *Lesung*)
+
+Wenn du also **10 neue Karten pro Lektion** einstellst, sind das meist etwa **3–4 neue Kanji** — nicht zehn komplette Kanji auf einmal.
+
+### So läuft eine Lektion ab
+
+1. **Deck hinzufügen** in der Deck-Übersicht. Was du einmal gelernt hast, bleibt über alle Decks hinweg gemerkt — nichts wird zurückgesetzt oder doppelt abgefragt.
+2. **Neue Karten kennenlernen** in einer kurzen Einführung, direkt gefolgt von einem gemischten Kurzquiz, damit das Neue sofort sitzt.
+3. **Verwandte Karten mit Abstand.** Standardmäßig trennt Momiji verschiedene Karten desselben Kanji (z. B. *Bedeutung* und *Lesung*) innerhalb der Sitzung, damit sie sich nicht gegenseitig verraten. Wenn du die zweite Karte lieber auf morgen schiebst, aktiviere *Weitere Karten desselben Eintrags auf morgen verschieben* in den <GuideLink to="/settings/account">Kontoeinstellungen</GuideLink>.
+
+<GuideSection id="grading-and-ratings" title="Wie Antworten & Bewertungen funktionieren" />
+
+Du kannst Karten auf drei Arten beantworten: **Eingabe** (Bedeutung oder Lesung tippen), **Schreiben** (Kanji Strich für Strich zeichnen) oder **Aufdeckkarten** (im Kopf beantworten, aufdecken und selbst einschätzen).
+
+Standardmäßig genügt bei Eingabe- und Schreibkarten ein einfaches **Gewusst** (*Gut*) oder **Nicht gewusst** (*Nochmal*). Das hält Wiederholungen schnell und verhindert, dass eine vergessene Karte versehentlich als **Schwer** markiert wird — denn **Schwer** bedeutet *„richtig erinnert, nur mühsam“* und verlängert die Pause sonst zu stark.
+
+| Bewertung | Taste | Bedeutung | Wann wählen |
 | :--- | :--- | :--- | :--- |
-| **Nochmal** | <Kbd>1</Kbd> | Vergessen | Ohne Hilfe nicht abrufbar. Die Karte geht in kurzes Neulernen. |
-| **Schwer** | <Kbd>2</Kbd> | Zögernd gewusst | Richtig erinnert, aber deutlich langsam oder mühsam. |
-| **Gut** | <Kbd>3</Kbd> | Normal gewusst | Standardbewertung für sauberen Abruf ohne Hinweise. |
-| **Einfach** | <Kbd>4</Kbd> | Mühelos gewusst | Sofortiger, automatischer Abruf. Bei Schreibkarten nach Fehlern oder Hinweisen gesperrt. |
+| **Nochmal** | <Kbd>1</Kbd> | Vergessen | Ohne Hilfe nicht gewusst. Kommt bald noch einmal dran. |
+| **Schwer** | <Kbd>2</Kbd> | Mit Mühe gewusst | Richtig erinnert, aber langsam oder unsicher. |
+| **Gut** | <Kbd>3</Kbd> | Normal gewusst | Standard für eine saubere Antwort ohne Hinweise. |
+| **Einfach** | <Kbd>4</Kbd> | Mühelos | Sofort gewusst. Bei Schreibkarten nach Fehlern oder Hinweisen gesperrt. |
 
-- **Optionale Feinsteuerung:** Drücke <Kbd>T</Kbd> (oder öffne **Anpassen**) auf jeder aufgedeckten Eingabe- oder Schreibkarte, um eine andere Stufe vorzuwählen, bevor du mit **Nächste Karte** (<Kbd>Enter</Kbd>) bestätigst. Aktiviere *Bewertungsschaltflächen bei Wiederholungen immer zeigen*, wenn die 4er-Leiste dauerhaft offen sein soll.
-- **Fehlerverzögerung:** Nach einem ersten Fehler sperrt eine kurze Wartezeit das sofortige Weiterklicken, damit du die Antwort wirklich liest.
-- **Schreibkarten bleiben binär:** Die automatische Bewertung wählt nie **Einfach** oder **Schwer**. Einfache Kanji mit 1–3 Strichen würden sonst zu große Intervalle bekommen, und kleine Stift-Ausrutscher sollten nicht hart bestraft werden. Ohne Hinweise gilt **Gut** (bei abgelehnten Strichen mit ruhiger Fehleranzahl), mit Hinweisen oder *Ich weiß es nicht* gilt **Nochmal**.
+- **Antwort feiner bewerten:** Drücke <Kbd>T</Kbd> (oder klicke auf **Anpassen**) nach dem Aufdecken einer Eingabe- oder Schreibkarte, um vor **Nächste Karte** (<Kbd>Enter</Kbd>) eine andere Bewertung zu wählen. In den <GuideLink to="/settings/account">Kontoeinstellungen</GuideLink> kannst du auch dauerhaft alle 4 Bewertungstasten einblenden.
+- **Kurze Pause nach einem Fehler:** Nach einer falschen Antwort bleibt **Nächste Karte** einen Moment gesperrt, damit du die richtige Lösung wirklich liest.
+- **Schreibkarten bleiben einfach:** Ein schnell gezeichnetes Kanji mit 1–3 Strichen sollte nicht gleich Monate verschwinden, und ein kleiner Stift-Ausrutscher soll nicht hart bestraft werden. Ohne Hinweise gilt **Gut** (mit kleinem Fehlerzähler bei abgelehnten Strichen); mit Hinweisen oder *Ich weiß es nicht* gilt **Nochmal**.
 
-<GuideSection id="safe-to-customize" title="Sinnvoll anpassbare Einstellungen" />
+<GuideSection id="everyday-questions" title="Typische Alltagsfragen" />
 
-Diese Werte kannst du in den <GuideLink to="/settings/account">Kontoeinstellungen</GuideLink> gut an deinen Alltag anpassen:
+- **Wie viele Minuten pro Tag kostet mich das?** Bei **10 neuen Karten pro Tag** pendelt sich die tägliche Wiederholungszeit meist bei etwa **10–15 Minuten** ein.
+- **Was passiert, wenn ich ein paar Tage pausiere oder im Urlaub bin?** Dein Fortschritt geht nie verloren. Pausiere einfach neue Lektionen für die Zeit und arbeite fällige Karten nach der Rückkehr entspannt ab.
+- **Was ist bei einem Tippfehler oder einer anderen gültigen Übersetzung?** Nutze **Als richtig / Rückgängig** bei einem Versehen. Bei Bedeutungs- und Radikalkarten kannst du deine eigene Formulierung mit einem Klick als **eigenes Synonym** speichern.
+- **Was passiert, wenn ich ein Deck entferne?** Bereits gelernte Karten bleiben standardmäßig in deinen Wiederholungen erhalten. Karten, die ausschließlich in diesem Deck vorkamen, kannst du auf Wunsch pausieren.
 
-| Einstellung | Standard | Wofür sinnvoll |
+<GuideSection id="safe-to-customize" title="Sinnvolle Einstellungen" />
+
+Diese Einstellungen findest du in den <GuideLink to="/settings/account">Kontoeinstellungen</GuideLink> und kannst sie jederzeit an deinen Alltag anpassen:
+
+| Einstellung | Standard | Wofür gedacht |
 | :--- | :--- | :--- |
-| **Standard-Stapelgröße** (`4–30`) | `10` Facetten | Wichtigster Regler für die tägliche Arbeitslast. Bei Stress zuerst diesen Wert senken. |
-| **Ziel-Behaltensquote (%)** (`70–97 %`) | `90 %` | Steuerung zwischen Abrufsicherheit und Wiederholungsmenge (siehe Tabelle unten). |
-| **Stunde des Tageswechsels & Zeitzone** | `4` · `UTC` | An deine Schlafenszeit anpassen, damit späte Sitzungen zum heutigen Lerntag zählen. |
-| **Stabilitätsschwelle für Voraussetzungen** | `0` Tage | `0` nutzt die Reihenfolge *Gelerntes zuerst*. Werte `> 0` (z. B. `3`) warten auf Stabilität. |
-| **Geschwisterfacetten verbergen** | Aus | Verschiebt weitere fällige Facetten desselben Eintrags auf den nächsten Lerntag. |
-| **4 Bewertungsbuttons (Eingabe / Flip)** | Aus | Zeigt `Nochmal / Schwer / Gut / Einfach` direkt statt der ruhigen 2er-Standardansicht. |
+| **Neue Karten pro Lektion** (`4–30`) | `10` | Dein wichtigster Regler fürs tägliche Tempo. Bei Stress zuerst hier reduzieren. |
+| **Ziel-Erinnerungsquote (%)** (`70–97 %`) | `90 %` | Regelt das Verhältnis zwischen Lernzeit und Erinnerungssicherheit (siehe unten). |
+| **Start eines neuen Lerntags & Zeitzone** | `4` · `UTC` | Stell deine Stadt-Zeitzone ein (z. B. `Europe/Berlin` oder `Asia/Tokyo`), damit spätes Lernen noch zu heute zählt. |
+| **Wartezeit für Voraussetzungen** | `0` Tage | `0` schaltet neue Wörter direkt nach ihren Bausteinen frei. Z. B. `3` wartet, bis du die Grundlagen ein paar Tage geübt hast. |
+| **Weitere Karten desselben Eintrags auf morgen verschieben** | Aus | Zeigt pro Tag höchstens eine Karte desselben Kanji oder Worts. |
+| **Alle 4 Bewertungstasten immer zeigen** | Aus | Zeigt `Nochmal / Schwer / Gut / Einfach` direkt anstatt der ruhigen 2er-Auswahl. |
 
-### Auswirkung der Ziel-Behaltensquote
+### Wie die Ziel-Erinnerungsquote den Aufwand verändert
 
-Die tägliche Wiederholungsmenge steigt **nichtlinear**, je näher die Zielquote an `100 %` liegt:
+Je näher du an `100 %` gehst, desto sprunghafter steigt die tägliche Zahl an Wiederholungen:
 
-| Ziel-Behaltensquote | Aufwand & Gefühl | Geeignet für |
+| Ziel-Erinnerungsquote | Gefühl im Alltag | Geeignet für |
 | :--- | :--- | :--- |
-| **80 %** | Sehr leichte Warteschlange | Breites passives Wiederholen oder Pflege großer Bestände |
-| **85 %** | Spürbar entspannter | Langfristiges Kanji-Lernen mit begrenzter täglicher Zeit |
-| **90 %** *(Standard)* | Ausgewogen | Die meisten Lernenden für Lesen und JLPT-Ziele |
+| **80 %** | Sehr entspannt | Lockeres Nebenherlernen oder sehr große Decks |
+| **85 %** | Spürbar leichter | Langfristiges Lernen mit begrenzter täglicher Zeit |
+| **90 %** *(Standard)* | Ausgewogen | Die meisten Lernenden für Lesen und JLPT |
 | **95 %+** | Etwa **2–3× mehr Wiederholungen** | Kurze Prüfungsvorbereitung auf einem kleinen Deck |
 
-<GuideCallout tone="tip" title="Erst die Stapelgröße anpassen">
-  Wenn sich Wiederholungen stauen, entlasten eine Pause bei neuen Lektionen oder kleinere Tageslimits zuverlässig, ohne die Behaltensquote bereits gelernter Karten zu verschlechtern.
+<GuideCallout tone="tip" title="Zu viele Wiederholungen? Erst das Tempo drosseln">
+  Neue Lektionen für ein paar Tage zu pausieren — oder **Neue Karten pro Lektion** zu senken — nimmt sofort Druck heraus, ohne dass du bereits Gelerntes schlechter behältst.
 </GuideCallout>
 
-<GuideSection id="leave-at-defaults" title="Standardwerte besser beibehalten" />
+<GuideSection id="leave-at-defaults" title="Standardwerte, die du einfach lassen kannst" />
 
-Diese Planer-Parameter schützen die Mathematik von FSRS-6 und sollten normalerweise unverändert bleiben:
+Diese drei Werte sorgen im Hintergrund für sinnvolle Abstände. Du musst sie im Alltag normalerweise nie ändern:
 
-- **Erster Lernschritt (`15` Min., max. `30`):** FSRS-6 ist nur für kurze Lernschritte am selben Tag gedacht (`0` startet direkt in FSRS-6). Verwende niemals mehrtägige Schritte wie in älteren Anki-Konfigurationen.
-- **Leichte Intervallstreuung (An):** Verteilt gleichzeitig gelernte Karten leicht über benachbarte Tage, damit später keine großen Wiederholungsspitzen entstehen.
-- **Maximales Intervall (`36500` Tage / 100 Jahre):** Ein zu niedriges Limit holt sicher beherrschte Karten künstlich zurück in die Warteschlange und erzeugt unnötige Dauerlast.
+- **Erste kurze Abfrage nach dem Lernen (`15` Min., max. `30`):** Ein schneller Check kurz nach der Lektion (`0` springt direkt in normale Wiederholungen). Danach übernimmt die automatische Planung.
+- **Wiederholungstermine leicht verteilen (An):** Streut gleichzeitig gelernte Karten minimal über benachbarte Tage, damit später nicht alle auf genau denselben Tag fallen.
+- **Maximale Pause zwischen Wiederholungen (`36500` Tage / 100 Jahre):** Ein zu kleiner Wert holt sicher gekonnte Karten unnötig oft zurück.
 
-<GuideCallout tone="warning" title="Quote nicht zu oft ändern">
-  Änderungen der Ziel-Behaltensquote wirken sauber auf künftige Bewertungen — bereits geplante Karten passen sich bei ihrer nächsten Wiederholung automatisch an. Gib jeder Änderung ein bis zwei Wochen Zeit.
+<GuideCallout tone="warning" title="Änderungen kurz wirken lassen">
+  Wenn du die **Ziel-Erinnerungsquote (%)** anpasst, stellen sich bereits geplante Karten bei ihrer nächsten Wiederholung automatisch um. Gib jeder Änderung ein bis zwei Wochen Zeit.
 </GuideCallout>
 
-<GuideSection id="deck-overrides" title="Deck-Überschreibungen & Schreiben" />
+<GuideSection id="deck-overrides" title="Einstellungen pro Deck & Schreiben" />
 
-Über **Anpassen** bei jedem eingeschriebenen Deck auf der Startseite kannst du Einstellungen gezielt pro Deck überschreiben:
+Klicke auf **Anpassen** neben einem aktiven Deck auf der Startseite, um nur dieses Deck zu ändern:
 
-- **Status (`Aktiv` / `Pausiert`):** Pausiert neue Lektionen eines Decks, während Wiederholungen weiterlaufen.
-- **Priorität:** Decks mit höherer Priorität füllen deine empfohlenen Lektionsstapel zuerst.
-- **Tageslimit neu:** Begrenzt, wie viele neue Facetten ein einzelnes Deck pro Tag einführt.
-- **Kartentypen (inkl. Schreiben):** Schalte **Schreiben** (oder jede andere Facette) pro Deck ein oder aus — z. B. an für ein Tablet-Kanji-Deck und aus für ein reines Vokabeldeck.
+- **Status (`Aktiv` / `Pausiert`):** Pausiert neue Lektionen dieses Decks, während Wiederholungen weiterlaufen.
+- **Priorität:** Decks mit höherer Priorität füllen deine Lektionen zuerst.
+- **Neue Karten pro Tag:** Begrenzt, wie viele neue Karten ein einzelnes Deck täglich einführt.
+- **Kartentypen (inkl. Schreiben):** Schalte **Schreiben** (oder andere Kartentypen) pro Deck ein oder aus — praktisch, wenn du am Tablet schreibst und am Laptop lieber nur liest.

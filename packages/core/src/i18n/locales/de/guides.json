@@ -5,7 +5,7 @@
   },
   "hub": {
     "heading": "Leitfäden",
-    "lead": "Praktische Handbücher zum Erstellen von Stapeln, Lernen mit allen sechs Kartentypen, Anpassen der Wiederholungsplanung (FSRS-6) und Suchen im kanonischen Lexikon.",
+    "lead": "Praktische Handbücher zum Erstellen von Decks, Lernen mit allen sechs Kartentypen, Aufbauen einer entspannten Wiederholungsroutine und Suchen im kanonischen Lexikon.",
     "read_guide": "Leitfaden öffnen",
     "sections_label": "Inhalt dieses Leitfadens"
   },
@@ -65,16 +65,17 @@
     },
     "srs_and_scheduling": {
       "category": "Planung",
-      "title": "SRS- & FSRS-6-Leitfaden",
-      "short_title": "SRS & FSRS-6",
-      "summary": "Erfahre, wie Lektionen in FSRS-6-Wiederholungen übergehen, welche Einstellungen du anpassen kannst und welche Standardwerte unberührt bleiben sollten.",
+      "title": "Leitfaden für Wiederholungen & Planung",
+      "short_title": "Wiederholungen",
+      "summary": "Erfahre, wie tägliche Wiederholungen leicht bleiben, welche Einstellungen du anpassen kannst und welche Standardwerte du einfach lassen darfst.",
       "reading_time": "5 Min. Lesezeit",
       "sections": {
-        "how_srs_works": "Wie Momiji SRS & FSRS-6 funktionieren",
-        "grading_and_ratings": "Bewertungsdisziplin & Stufen",
-        "safe_to_customize": "Sinnvoll anpassbare Einstellungen",
-        "leave_at_defaults": "Standardwerte besser beibehalten",
-        "deck_overrides": "Deck-Überschreibungen & Schreiben"
+        "how_srs_works": "Wie tägliche Wiederholungen funktionieren",
+        "grading_and_ratings": "Wie Antworten & Bewertungen funktionieren",
+        "everyday_questions": "Typische Alltagsfragen",
+        "safe_to_customize": "Sinnvolle Einstellungen",
+        "leave_at_defaults": "Standardwerte, die du einfach lassen kannst",
+        "deck_overrides": "Einstellungen pro Deck & Schreiben"
       }
     },
     "lexicon_search": {

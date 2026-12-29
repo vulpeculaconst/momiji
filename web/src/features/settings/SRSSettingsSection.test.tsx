@@ -80,27 +80,26 @@ describe("SRSSettingsSection", () => {
     const { container } = await renderSettingsSection();
 
     expect(
-      await screen.findByRole("heading", { name: "Spaced repetition (FSRS-6)" }),
+      await screen.findByRole("heading", { name: "Spaced repetition & scheduling" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "How FSRS-6 & SRS settings work" })).toHaveAttribute(
-      "href",
-      "/guides/srs-and-scheduling",
-    );
-    const retentionInput = screen.getByLabelText("Target retention (%)");
+    expect(
+      screen.getByRole("link", { name: "How spaced repetition & these settings work" }),
+    ).toHaveAttribute("href", "/guides/srs-and-scheduling");
+    const retentionInput = screen.getByLabelText("Target recall (%)");
     expect(retentionInput).toHaveValue(90);
 
     const saveBtn = screen.getByRole("button", { name: "Save SRS settings" });
     expect(saveBtn).toBeDisabled();
     expect(await axe(container)).toHaveNoViolations();
 
-    fireEvent.change(screen.getByLabelText("Default lesson batch size"), {
+    fireEvent.change(screen.getByLabelText("New cards per lesson"), {
       target: { value: "14" },
     });
     fireEvent.change(retentionInput, { target: { value: "85" } });
-    fireEvent.change(screen.getByLabelText("Prerequisite stability threshold (days)"), {
+    fireEvent.change(screen.getByLabelText("Wait time for prerequisites (days)"), {
       target: { value: "2,5" },
     });
-    fireEvent.click(screen.getByLabelText("Always show rating buttons in review"));
+    fireEvent.click(screen.getByLabelText("Always show all 4 rating buttons after answering"));
     expect(saveBtn).toBeEnabled();
     fireEvent.click(saveBtn);
 
@@ -128,13 +127,11 @@ describe("SRSSettingsSection", () => {
 
     await renderSettingsSection("de");
 
-    const prereqInput = await screen.findByLabelText(
-      "Stabilitätsschwelle für Voraussetzungen (Tage)",
-    );
+    const prereqInput = await screen.findByLabelText("Wartezeit für Voraussetzungen (Tage)");
     expect(prereqInput).toHaveValue("2,5");
 
     fireEvent.change(prereqInput, { target: { value: "abc" } });
-    fireEvent.click(screen.getByRole("button", { name: "SRS-Einstellungen speichern" }));
+    fireEvent.click(screen.getByRole("button", { name: "Einstellungen speichern" }));
 
     expect(
       await screen.findByText("Gib eine gültige Zahl zwischen 0 und 3650 ein."),
