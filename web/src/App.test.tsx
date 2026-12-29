@@ -730,6 +730,9 @@ describe("Momiji React App", () => {
         if (url.includes("/api/v1/collections/col_1")) {
           return jsonResponse(deckDetail);
         }
+        if (url.includes("/api/v1/me/settings/srs")) {
+          return jsonResponse({ isDefault: false, timezone: "UTC" });
+        }
         return jsonResponse({ items: [], total: 0 });
       }),
     );
@@ -811,6 +814,9 @@ describe("Momiji React App", () => {
                 updatedAt: "2026-12-13T00:00:00Z",
               })
             : jsonResponse({ code: "auth.unauthorized", message: "Unauthorized" }, 401);
+        }
+        if (url.includes("/api/v1/me/settings/srs")) {
+          return jsonResponse({ isDefault: false, timezone: "UTC" });
         }
         if (url.includes("/api/v1/srs/lessons/candidates")) {
           return jsonResponse({

@@ -8,6 +8,7 @@ import { setupMswServer } from "../../__tests__/mswServer";
 import {
   apiErrorResponse,
   authBootstrapHandlers,
+  EMPTY_SRS_SETTINGS,
   EMPTY_SRS_SUMMARY,
   getRequestMethod,
   getRequestUrl,
@@ -71,6 +72,9 @@ describe("SetupPage", () => {
         }
         if (url.includes("/api/v1/kanji") || url.includes("/api/v1/radicals")) {
           return jsonResponse({ total: 0, items: [] });
+        }
+        if (url.includes("/api/v1/me/settings/srs")) {
+          return jsonResponse(EMPTY_SRS_SETTINGS);
         }
         if (url.includes("/api/v1/srs/summary")) {
           return jsonResponse(EMPTY_SRS_SUMMARY);

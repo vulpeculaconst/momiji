@@ -215,6 +215,10 @@
     "prereq_threshold_days": "Wartezeit für Voraussetzungen (Tage)",
     "rollover_hour": "Start eines neuen Lerntags (Uhrzeit)",
     "timezone": "Zeitzone",
+    "timezone_placeholder": "Stadt oder Zeitzone suchen…",
+    "timezone_no_matches": "Keine passende Zeitzone gefunden.",
+    "invalid_timezone": "Wähle eine gültige Zeitzone (z. B. Europe/Berlin oder UTC).",
+    "use_device_timezone": "Geräte-Zeitzone übernehmen ({{timezone}})",
     "hints": {
       "default_batch_size": "4–30 Karten pro Lektion (Standard 10 — etwa 3–4 neue Kanji).",
       "desired_retention": "70–97 % (Standard 90 %). Höhere Werte bringen mehr tägliche Wiederholungen.",

@@ -1,6 +1,7 @@
 import { hasCapability } from "@momiji/core/auth";
 import { formatShortcutHint } from "@momiji/core/shortcuts";
 import { ApiClientProvider } from "@momiji/react";
+import { useAutoSyncSRSTimezone } from "@momiji/react/srs";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, Route, Routes, useMatch, useNavigate } from "react-router";
@@ -59,6 +60,7 @@ function NotFoundPage() {
 function AppContent() {
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const { status, user, canBrowseLexicon, logout } = useAuth();
+  useAutoSyncSRSTimezone(user?.id, Boolean(user && !user.mustChangePassword));
   const platform = useShortcutPlatform();
   const spotlightShortcutHint = formatShortcutHint("Mod+K", platform);
   const studyMatch = useMatch("/study/:sessionId");

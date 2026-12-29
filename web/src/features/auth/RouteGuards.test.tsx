@@ -7,6 +7,7 @@ import {
   apiErrorResponse,
   authBootstrapHandlers,
   dumpWebStorage,
+  EMPTY_SRS_SETTINGS,
   EMPTY_SRS_SUMMARY,
   getRequestMethod,
   getRequestUrl,
@@ -133,6 +134,9 @@ describe("RouteGuards", () => {
         }
         if (url.includes("/api/v1/kanji") || url.includes("/api/v1/radicals")) {
           return jsonResponse({ total: 5, items: [] });
+        }
+        if (url.includes("/api/v1/me/settings/srs")) {
+          return jsonResponse(EMPTY_SRS_SETTINGS);
         }
         if (url.includes("/api/v1/srs/summary")) {
           return jsonResponse(EMPTY_SRS_SUMMARY);

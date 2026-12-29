@@ -215,6 +215,10 @@
     "prereq_threshold_days": "Wait time for prerequisites (days)",
     "rollover_hour": "Start of new study day (hour)",
     "timezone": "Timezone",
+    "timezone_placeholder": "Search city or timezone…",
+    "timezone_no_matches": "No matching timezones.",
+    "invalid_timezone": "Choose a valid timezone (e.g. Europe/Berlin or UTC).",
+    "use_device_timezone": "Use device timezone ({{timezone}})",
     "hints": {
       "default_batch_size": "4–30 cards per lesson (default 10 — about 3–4 new kanji).",
       "desired_retention": "70–97% (default 90%). Higher targets mean more daily reviews.",

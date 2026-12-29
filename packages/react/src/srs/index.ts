@@ -10,6 +10,7 @@ export {
   srsSettingsQueryOptions,
   srsSummaryQueryOptions,
 } from "./srsQueries.js";
+export { useAutoSyncSRSTimezone } from "./useAutoSyncSRSTimezone.js";
 export {
   type DeleteSRSEnrollmentVariables,
   type GradeSRSReviewCardVariables,

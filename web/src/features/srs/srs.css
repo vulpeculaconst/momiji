@@ -1913,6 +1913,10 @@
     gap: var(--space-1);
   }
 
+  .srs-tz-sync-btn {
+    justify-self: start;
+  }
+
   @media (forced-colors: active) {
     .srs-tune-item[aria-checked="true"] {
       outline: 2px solid Highlight;

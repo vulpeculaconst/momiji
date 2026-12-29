@@ -70,6 +70,9 @@ function mswAuthHandlers() {
         updatedAt: "2026-12-20T00:00:00Z",
       }),
     ),
+    http.get("*/api/v1/me/settings/srs", () =>
+      HttpResponse.json({ isDefault: false, timezone: "UTC" }),
+    ),
   ];
 }
 

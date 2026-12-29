@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { HttpResponse, http } from "msw";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
 import { apiClient } from "../../lib/api";
@@ -61,6 +61,7 @@ async function renderSettingsSection(locale: LocaleCode = "en") {
 describe("SRSSettingsSection", () => {
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
   });
 
   it("loads FSRS settings with percentage retention, links to the SRS guide, saves edited values via PATCH, and passes axe", async () => {
@@ -137,5 +138,59 @@ describe("SRSSettingsSection", () => {
       await screen.findByText("Gib eine gültige Zahl zwischen 0 und 3650 ein."),
     ).toBeInTheDocument();
     expect(patchCalled).toBe(false);
+  });
+
+  it("supports searching the Timezone combobox, syncing device timezone, and rejecting invalid timezones", async () => {
+    const origResolved = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (
+      this: Intl.DateTimeFormat,
+    ) {
+      return {
+        ...origResolved.call(this),
+        timeZone: "Europe/Berlin",
+      };
+    });
+
+    let patchedBody: Record<string, unknown> | null = null;
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () => HttpResponse.json(settingsFixture)),
+      http.patch("*/api/v1/me/settings/srs", async ({ request }) => {
+        patchedBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          ...settingsFixture,
+          ...patchedBody,
+          isDefault: false,
+        });
+      }),
+    );
+
+    await renderSettingsSection("en");
+
+    const tzInput = await screen.findByRole("combobox", { name: "Timezone" });
+    expect(tzInput).toHaveValue("UTC");
+
+    // One-click device timezone sync button appears when device differs from saved value.
+    fireEvent.click(screen.getByRole("button", { name: "Use device timezone (Europe/Berlin)" }));
+    expect(tzInput).toHaveValue("Europe/Berlin");
+
+    // Search & pick Asia/Tokyo from Combobox.
+    fireEvent.focus(tzInput);
+    fireEvent.change(tzInput, { target: { value: "tokyo" } });
+    fireEvent.click(await screen.findByRole("option", { name: "Asia/Tokyo" }));
+    expect(tzInput).toHaveValue("Asia/Tokyo");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save SRS settings" }));
+    await waitFor(() => {
+      expect(patchedBody).toMatchObject({ timezone: "Asia/Tokyo" });
+    });
+
+    // Reject invalid manual input inline without PATCHing.
+    patchedBody = null;
+    fireEvent.change(tzInput, { target: { value: "Mars/Olympus" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save SRS settings" }));
+    expect(
+      await screen.findByText("Choose a valid timezone (e.g. Europe/Berlin or UTC)."),
+    ).toBeInTheDocument();
+    expect(patchedBody).toBeNull();
   });
 });

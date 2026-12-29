@@ -1,15 +1,19 @@
 import "../srs/srs.css";
 import {
+  detectDeviceTimezone,
+  filterTimezones,
   formatLocaleNumber,
+  getSupportedTimezones,
+  isValidIanaTimezone,
   parseLocaleDecimal,
   retentionPercentToRatio,
   retentionRatioToPercent,
 } from "@momiji/core/srs";
 import { useSRSSettingsQuery, useUpdateSRSSettingsMutation } from "@momiji/react/srs";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { ApiErrorBanner, Button, Divider, FormField, useToast } from "../../ui";
+import { ApiErrorBanner, Button, Combobox, Divider, FormField, Option, useToast } from "../../ui";
 
 const PREREQ_MIN_DAYS = 0;
 const PREREQ_MAX_DAYS = 3650;
@@ -35,10 +39,19 @@ export function SRSSettingsSection() {
   const [prereqError, setPrereqError] = useState<string | null>(null);
   const [rolloverHour, setRolloverHour] = useState("4");
   const [timezone, setTimezone] = useState("UTC");
+  const [timezoneError, setTimezoneError] = useState<string | null>(null);
+  const [timezoneOpen, setTimezoneOpen] = useState(false);
   const [enableFuzz, setEnableFuzz] = useState(true);
   const [burySiblings, setBurySiblings] = useState(false);
   const [showGradeTuning, setShowGradeTuning] = useState(false);
   const [flipFourButtons, setFlipFourButtons] = useState(false);
+
+  const supportedTimezones = useMemo(() => getSupportedTimezones(), []);
+  const deviceTimezone = useMemo(() => detectDeviceTimezone(), []);
+  const timezoneMatches = useMemo(
+    () => filterTimezones(supportedTimezones, timezone, 50),
+    [supportedTimezones, timezone],
+  );
 
   useEffect(() => {
     const data = settingsQuery.data;
@@ -55,6 +68,7 @@ export function SRSSettingsSection() {
     setPrereqError(null);
     setRolloverHour(String(data.rolloverHour));
     setTimezone(data.timezone);
+    setTimezoneError(null);
     setEnableFuzz(data.enableFuzz);
     setBurySiblings(data.burySiblings);
     setShowGradeTuning(data.showGradeTuning);
@@ -78,11 +92,23 @@ export function SRSSettingsSection() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const parsedPrereq = parseLocaleDecimal(prereqThresholdDays);
+    let hasError = false;
     if (parsedPrereq === null || parsedPrereq < PREREQ_MIN_DAYS || parsedPrereq > PREREQ_MAX_DAYS) {
       setPrereqError(t("settings.invalid_decimal", { min: PREREQ_MIN_DAYS, max: PREREQ_MAX_DAYS }));
+      hasError = true;
+    } else {
+      setPrereqError(null);
+    }
+    const trimmedTimezone = timezone.trim();
+    if (!isValidIanaTimezone(trimmedTimezone)) {
+      setTimezoneError(t("settings.invalid_timezone"));
+      hasError = true;
+    } else {
+      setTimezoneError(null);
+    }
+    if (hasError || parsedPrereq === null) {
       return;
     }
-    setPrereqError(null);
     try {
       await updateMutation.mutateAsync({
         defaultLessonFacetBudget: Number(defaultBatchSize),
@@ -91,7 +117,7 @@ export function SRSSettingsSection() {
         learningStepMinutes: Number(learningStepMinutes),
         prereqThresholdDays: parsedPrereq,
         rolloverHour: Number(rolloverHour),
-        timezone: timezone.trim(),
+        timezone: trimmedTimezone,
         enableFuzz,
         burySiblings,
         showGradeTuning,
@@ -232,19 +258,61 @@ export function SRSSettingsSection() {
               <FormField.Hint>{t("settings.hints.rollover_hour")}</FormField.Hint>
             </FormField>
 
-            <FormField>
+            <FormField invalid={timezoneError !== null}>
               <FormField.Label>{t("settings.timezone")}</FormField.Label>
-              <FormField.Input
-                type="text"
-                required
-                maxLength={64}
-                value={timezone}
-                onChange={(e) => {
-                  setTimezone(e.target.value);
+              <Combobox
+                inputValue={timezone}
+                open={timezoneOpen}
+                onOpenChange={setTimezoneOpen}
+                onInputValueChange={(next) => {
+                  setTimezone(next);
+                  setTimezoneError(null);
                   setDirty(true);
                 }}
-              />
+                onSelect={(selected) => {
+                  setTimezone(selected);
+                  setTimezoneError(null);
+                  setTimezoneOpen(false);
+                  setDirty(true);
+                }}
+              >
+                <Combobox.Input
+                  required
+                  maxLength={64}
+                  placeholder={t("settings.timezone_placeholder")}
+                  onFocus={() => setTimezoneOpen(true)}
+                />
+                <Combobox.Popover matchAnchorWidth>
+                  <Combobox.Listbox ariaLabel={t("settings.timezone")}>
+                    {timezoneMatches.map((tz) => (
+                      <Option key={tz} value={tz} selected={tz === timezone.trim()}>
+                        {tz}
+                      </Option>
+                    ))}
+                  </Combobox.Listbox>
+                  {timezoneMatches.length === 0 && (
+                    <Combobox.Empty>{t("settings.timezone_no_matches")}</Combobox.Empty>
+                  )}
+                </Combobox.Popover>
+              </Combobox>
               <FormField.Hint>{t("settings.hints.timezone")}</FormField.Hint>
+              {deviceTimezone && deviceTimezone !== timezone.trim() && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="srs-tz-sync-btn"
+                  onClick={() => {
+                    setTimezone(deviceTimezone);
+                    setTimezoneError(null);
+                    setTimezoneOpen(false);
+                    setDirty(true);
+                  }}
+                >
+                  {t("settings.use_device_timezone", { timezone: deviceTimezone })}
+                </Button>
+              )}
+              {timezoneError && <FormField.Error>{timezoneError}</FormField.Error>}
             </FormField>
           </div>
 

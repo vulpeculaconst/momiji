@@ -75,6 +75,27 @@ export const EMPTY_SRS_SUMMARY = {
   asOf: "2026-12-29T12:00:00Z",
 };
 
+export const EMPTY_SRS_SETTINGS = {
+  fsrsVersion: 6,
+  fsrsWeights: Array.from({ length: 21 }, () => 0.1),
+  weightsOptimizedAt: null,
+  desiredRetention: 0.9,
+  maxIntervalDays: 36500,
+  enableFuzz: true,
+  learningStepMinutes: 15,
+  defaultLessonFacetBudget: 10,
+  prereqThresholdDays: 0,
+  enabledCardTypes: ["kanji_meaning"],
+  burySiblings: false,
+  showGradeTuning: false,
+  flipFourButtons: false,
+  rolloverHour: 4,
+  timezone: "UTC",
+  createdAt: null,
+  updatedAt: null,
+  isDefault: false,
+};
+
 export function authBootstrapHandlers(options: {
   status?: Partial<AuthStatus>;
   me: MeProfile | null;
@@ -94,6 +115,7 @@ export function authBootstrapHandlers(options: {
         ? HttpResponse.json(options.me)
         : apiErrorResponse(401, "auth.unauthorized", "Authentication required."),
     ),
+    http.get("*/api/v1/me/settings/srs", () => HttpResponse.json(EMPTY_SRS_SETTINGS)),
     http.get("*/api/v1/kanji", () => HttpResponse.json({ total: ledgerTotal, items: [] })),
     http.get("*/api/v1/radicals", () => HttpResponse.json({ total: ledgerTotal, items: [] })),
     http.get("*/api/v1/srs/summary", () => HttpResponse.json(EMPTY_SRS_SUMMARY)),
