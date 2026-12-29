@@ -5102,7 +5102,7 @@ export interface components {
             marks?: components["schemas"]["RichDocMark"][];
             text?: string;
             /** @enum {string} */
-            type: "paragraph" | "heading" | "bulletList" | "orderedList" | "listItem" | "blockquote" | "codeBlock" | "horizontalRule" | "table" | "tableRow" | "tableHeader" | "tableCell" | "text" | "hardBreak";
+            type: "paragraph" | "heading" | "bulletList" | "orderedList" | "listItem" | "blockquote" | "codeBlock" | "horizontalRule" | "table" | "tableRow" | "tableHeader" | "tableCell" | "text" | "hardBreak" | "ruby";
         };
         SRSAttachedVocabPreviewDTO: {
             /** @description Vocabulary display form. */

@@ -3,6 +3,7 @@ import {
   isSafeRichTextUrl,
   RICHTEXT_LIMITS,
 } from "@momiji/core/richtext";
+import { normalizeRubyText } from "./ruby";
 
 const FORBIDDEN_PASTE_TAGS = new Set([
   "script",
@@ -115,6 +116,19 @@ export function transformPastedHTML(html: string): string {
           const kind = el.getAttribute("data-term-kind");
           if (isRichDocTermHighlightKind(kind)) {
             keptAttrs.set("data-term-kind", kind);
+          }
+        } else if (tag === "ruby") {
+          const base = normalizeRubyText(
+            el.getAttribute("data-ruby-base"),
+            RICHTEXT_LIMITS.maxRubyBaseRunes,
+          );
+          const rt = normalizeRubyText(
+            el.getAttribute("data-ruby-rt"),
+            RICHTEXT_LIMITS.maxRubyTextRunes,
+          );
+          if (base && rt) {
+            keptAttrs.set("data-ruby-base", base);
+            keptAttrs.set("data-ruby-rt", rt);
           }
         }
 

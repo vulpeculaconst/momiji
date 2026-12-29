@@ -248,6 +248,46 @@ const normalizeTableCellAttrs: AttrNormalizer = (attrs) => {
   return Object.keys(out).length > 0 ? out : undefined;
 };
 
+function hasDisallowedControlOrBidiChar(text: string): boolean {
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp === undefined) {
+      return true;
+    }
+    if (
+      cp <= 0x1f ||
+      (cp >= 0x7f && cp <= 0x9f) ||
+      cp === 0x061c ||
+      (cp >= 0x202a && cp <= 0x202e) ||
+      (cp >= 0x2066 && cp <= 0x2069)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function normalizeSingleLineAttrText(raw: unknown, maxRunes: number): string | null {
+  if (typeof raw !== "string") {
+    return null;
+  }
+  if (hasDisallowedControlOrBidiChar(raw)) {
+    return null;
+  }
+  const normalized = raw.normalize("NFC").trim();
+  if (normalized.length === 0) {
+    return null;
+  }
+  let count = 0;
+  for (const _ of normalized) {
+    count += 1;
+    if (count > maxRunes) {
+      return null;
+    }
+  }
+  return normalized;
+}
+
 const NODE_ATTR_NORMALIZERS: Partial<Record<RichDocNodeType, AttrNormalizer>> = {
   heading: (attrs) => {
     const level = attrs.level;
@@ -269,6 +309,14 @@ const NODE_ATTR_NORMALIZERS: Partial<Record<RichDocNodeType, AttrNormalizer>> = 
       return { language };
     }
     return undefined;
+  },
+  ruby: (attrs) => {
+    const base = normalizeSingleLineAttrText(attrs.base, RICHTEXT_LIMITS.maxRubyBaseRunes);
+    const rt = normalizeSingleLineAttrText(attrs.rt, RICHTEXT_LIMITS.maxRubyTextRunes);
+    if (!base || !rt) {
+      return undefined;
+    }
+    return { base, rt };
   },
   tableHeader: normalizeTableCellAttrs,
   tableCell: normalizeTableCellAttrs,

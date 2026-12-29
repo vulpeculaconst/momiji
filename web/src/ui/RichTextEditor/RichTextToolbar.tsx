@@ -26,6 +26,7 @@ export interface RichTextToolbarState {
   strike: boolean;
   code: boolean;
   link: boolean;
+  ruby: boolean;
   bulletList: boolean;
   orderedList: boolean;
   blockquote: boolean;
@@ -45,7 +46,9 @@ export interface RichTextToolbarProps {
   disabled: boolean;
   state: RichTextToolbarState;
   linkBarOpen: boolean;
+  rubyBarOpen: boolean;
   onToggleLinkBar: () => void;
+  onToggleRubyBar: () => void;
 }
 
 const SUPPORTS_FOCUSGROUP =
@@ -59,7 +62,9 @@ export function RichTextToolbar({
   disabled,
   state,
   linkBarOpen,
+  rubyBarOpen,
   onToggleLinkBar,
+  onToggleRubyBar,
 }: RichTextToolbarProps) {
   const { t } = useTranslation("common");
 
@@ -272,6 +277,23 @@ export function RichTextToolbar({
         onClick={onToggleLinkBar}
       >
         <Icon name="link" className="icon-sm" />
+      </button>
+      <button
+        type="button"
+        className="rte-tool-btn"
+        aria-label={t("richtext_editor.ruby", "Furigana")}
+        title={t("richtext_editor.ruby", "Furigana")}
+        aria-pressed={state.ruby || rubyBarOpen}
+        aria-expanded={rubyBarOpen}
+        aria-disabled={disabled || state.codeBlock ? "true" : undefined}
+        onMouseDown={keepEditorFocus}
+        onClick={() => {
+          if (!disabled && !state.codeBlock) {
+            onToggleRubyBar();
+          }
+        }}
+      >
+        <Icon name="ruby" className="icon-sm" />
       </button>
       <Menu align="start" placement="bottom">
         <Menu.Trigger

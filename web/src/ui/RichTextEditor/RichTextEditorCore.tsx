@@ -9,6 +9,7 @@ import {
   type RichDocTermHighlightKind,
 } from "@momiji/core/richtext";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
+import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import {
   type MouseEvent as ReactMouseEvent,
@@ -30,13 +31,14 @@ import {
 import { LinkBar } from "./LinkBar";
 import type { RichTextEditorProps } from "./RichTextEditor";
 import { RichTextToolbar, type RichTextToolbarState } from "./RichTextToolbar";
+import { RubyBar } from "./RubyBar";
 import { closeOpenToolbarMenu } from "./toolbarUtils";
 
 export interface RichTextEditorCoreProps extends RichTextEditorProps {
   ariaLabelledBy?: string;
 }
 
-type ActiveEditorBar = null | "link";
+type ActiveEditorBar = null | "link" | "ruby";
 
 const EMPTY_TOOLBAR_STATE: RichTextToolbarState = {
   bold: false,
@@ -44,6 +46,7 @@ const EMPTY_TOOLBAR_STATE: RichTextToolbarState = {
   strike: false,
   code: false,
   link: false,
+  ruby: false,
   bulletList: false,
   orderedList: false,
   blockquote: false,
@@ -91,6 +94,11 @@ export function RichTextEditorCore({
   const activeBarRef = useRef<ActiveEditorBar>(null);
 
   const [activeBar, setActiveBar] = useState<ActiveEditorBar>(null);
+  const [rubyDraft, setRubyDraft] = useState<{
+    base: string;
+    rt: string;
+    isEditingExisting: boolean;
+  }>({ base: "", rt: "", isEditingExisting: false });
 
   onChangeRef.current = onChange;
   onCommitRef.current = onCommitShortcut;
@@ -250,6 +258,9 @@ export function RichTextEditorCore({
         headingLevel = 4;
       }
       const linkAttrs = e.getAttributes("link") as { href?: unknown };
+      const { selection } = e.state;
+      const isRubySelected =
+        selection instanceof NodeSelection && selection.node.type.name === "ruby";
       const termHighlightAttrs = e.getAttributes("termHighlight") as { kind?: unknown };
       const termHighlightKind: RichDocTermHighlightKind | null =
         e.isActive("termHighlight") && isRichDocTermHighlightKind(termHighlightAttrs.kind)
@@ -261,6 +272,7 @@ export function RichTextEditorCore({
         strike: e.isActive("strike"),
         code: e.isActive("code"),
         link: e.isActive("link"),
+        ruby: isRubySelected,
         bulletList: e.isActive("bulletList"),
         orderedList: e.isActive("orderedList"),
         blockquote: e.isActive("blockquote"),
@@ -281,6 +293,33 @@ export function RichTextEditorCore({
       return;
     }
     setActiveBar((prev) => (prev === "link" ? null : "link"));
+  }, [disabled, editor]);
+
+  const toggleRubyBar = useCallback(() => {
+    if (!editor || disabled || editor.isActive("codeBlock")) {
+      return;
+    }
+    setActiveBar((prev) => {
+      if (prev === "ruby") {
+        return null;
+      }
+      const { selection, doc } = editor.state;
+      if (selection instanceof NodeSelection && selection.node.type.name === "ruby") {
+        setRubyDraft({
+          base: typeof selection.node.attrs.base === "string" ? selection.node.attrs.base : "",
+          rt: typeof selection.node.attrs.rt === "string" ? selection.node.attrs.rt : "",
+          isEditingExisting: true,
+        });
+      } else {
+        const selected = selection.empty ? "" : doc.textBetween(selection.from, selection.to, "");
+        setRubyDraft({
+          base: selected,
+          rt: "",
+          isEditingExisting: false,
+        });
+      }
+      return "ruby";
+    });
   }, [disabled, editor]);
 
   const closeActiveBar = useCallback(() => {
@@ -339,7 +378,9 @@ export function RichTextEditorCore({
         disabled={disabled}
         state={editorState ?? EMPTY_TOOLBAR_STATE}
         linkBarOpen={activeBar === "link"}
+        rubyBarOpen={activeBar === "ruby"}
         onToggleLinkBar={toggleLinkBar}
+        onToggleRubyBar={toggleRubyBar}
       />
 
       {activeBar === "link" && (
@@ -348,6 +389,17 @@ export function RichTextEditorCore({
           disabled={disabled}
           initialHref={editorState?.activeLinkHref ?? ""}
           hasActiveLink={Boolean(editorState?.link)}
+          onClose={closeActiveBar}
+        />
+      )}
+
+      {activeBar === "ruby" && (
+        <RubyBar
+          editor={editor}
+          disabled={disabled}
+          initialBase={rubyDraft.base}
+          initialRt={rubyDraft.rt}
+          isEditingExisting={rubyDraft.isEditingExisting}
           onClose={closeActiveBar}
         />
       )}

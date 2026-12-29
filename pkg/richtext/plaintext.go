@@ -51,6 +51,16 @@ func extractNodeText(n *Node) string {
 		return n.Text
 	case NodeHardBreak:
 		return "\n"
+	case NodeRuby:
+		base, _ := n.Attrs["base"].(string)
+		rt, _ := n.Attrs["rt"].(string)
+		if base == "" {
+			return ""
+		}
+		if rt == "" {
+			return base
+		}
+		return base + "(" + rt + ")"
 	case NodeHorizontalRule:
 		return ""
 	case NodeParagraph, NodeHeading, NodeCodeBlock:

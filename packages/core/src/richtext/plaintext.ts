@@ -120,6 +120,14 @@ const NODE_PLAIN_TEXT_EXTRACTORS: Readonly<Record<RichDocNodeType, NodeTextExtra
   tableCell: renderBlockChildren,
   text: (node) => (typeof node.text === "string" ? node.text : ""),
   hardBreak: () => "\n",
+  ruby: (node) => {
+    const base = typeof node.attrs?.base === "string" ? node.attrs.base : "";
+    const rt = typeof node.attrs?.rt === "string" ? node.attrs.rt : "";
+    if (!base) {
+      return "";
+    }
+    return rt ? `${base}(${rt})` : base;
+  },
 };
 
 function renderBlockNode(node: RichDocNode): string {

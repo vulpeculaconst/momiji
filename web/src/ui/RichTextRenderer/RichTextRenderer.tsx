@@ -323,6 +323,22 @@ const NODE_RENDERERS: Readonly<Record<RichDocNodeType, NodeRenderer>> = {
     return <Fragment key={key}>{applyMarks(node.text, node.marks, key, ctx)}</Fragment>;
   },
   hardBreak: (_node, key) => <br key={key} />,
+  ruby: (node, key, ctx) => {
+    const base = typeof node.attrs?.base === "string" ? node.attrs.base.trim() : "";
+    const rt = typeof node.attrs?.rt === "string" ? node.attrs.rt.trim() : "";
+    if (!base || !rt) {
+      return null;
+    }
+    const content = (
+      <ruby className="rich-text-ruby" lang="ja">
+        {base}
+        <rp>(</rp>
+        <rt>{rt}</rt>
+        <rp>)</rp>
+      </ruby>
+    );
+    return <Fragment key={key}>{applyMarks(content, node.marks, key, ctx)}</Fragment>;
+  },
 };
 
 function renderNode(node: RichDocNode, key: string, ctx: RenderContext): ReactNode {

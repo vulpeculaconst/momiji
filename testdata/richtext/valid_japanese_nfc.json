@@ -29,6 +29,29 @@
       "plainText": "がぎぱぴ 漢",
       "visibleRunes": 6,
       "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"がぎぱぴ\",\"marks\":[{\"type\":\"link\",\"attrs\":{\"href\":\"/lexicon/kanji/が\"}}]},{\"type\":\"text\",\"text\":\" 漢\"}]}]}"
+    },
+    {
+      "name": "ruby_nfc_and_trim",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "ruby",
+                "attrs": { "base": " か\u3099 ", "rt": " か\u3099は\u309a " }
+              }
+            ]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "が(がぱ)",
+      "visibleRunes": 5,
+      "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"ruby\",\"attrs\":{\"base\":\"が\",\"rt\":\"がぱ\"}}]}]}"
     }
   ]
 }

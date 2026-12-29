@@ -8,6 +8,8 @@ export const RICHTEXT_STRUCTURAL_LIMITS = {
   maxRowSpan: 10,
   maxOrderedListStart: 9999,
   maxCodeLanguageLen: 32,
+  maxRubyBaseRunes: 64,
+  maxRubyTextRunes: 128,
 } as const;
 
 export interface RichTextFieldLimits {
@@ -23,6 +25,8 @@ export interface RichTextLimits extends RichTextFieldLimits {
   readonly maxRowSpan: number;
   readonly maxOrderedListStart: number;
   readonly maxCodeLanguageLen: number;
+  readonly maxRubyBaseRunes: number;
+  readonly maxRubyTextRunes: number;
 }
 
 export const RICHTEXT_LIMITS = {
@@ -45,7 +49,7 @@ export type RichDocBlockNodeType =
 
 export type RichDocTableStructuralNodeType = "tableRow" | "tableHeader" | "tableCell";
 
-export type RichDocInlineNodeType = "text" | "hardBreak";
+export type RichDocInlineNodeType = "text" | "hardBreak" | "ruby";
 
 export type RichDocNodeType =
   RichDocBlockNodeType | RichDocTableStructuralNodeType | RichDocInlineNodeType;
@@ -116,7 +120,7 @@ export interface RichDocMarkSpec {
   readonly allowedAttrs?: readonly string[];
 }
 
-const INLINE_CHILDREN: readonly RichDocNodeType[] = ["text", "hardBreak"];
+const INLINE_CHILDREN: readonly RichDocNodeType[] = ["text", "hardBreak", "ruby"];
 const BLOCK_CHILDREN: readonly RichDocNodeType[] = [
   "paragraph",
   "heading",
@@ -239,6 +243,15 @@ export const RICHTEXT_NODE_SPECS: Readonly<Record<RichDocNodeType, RichDocNodeSp
     type: "hardBreak",
     category: "inline",
     contentKind: "none",
+  },
+  ruby: {
+    type: "ruby",
+    category: "inline",
+    contentKind: "none",
+    isMeaningfulLeaf: true,
+    allowMarks: true,
+    disallowedMarks: ["code"],
+    allowedAttrs: ["base", "rt"],
   },
 };
 

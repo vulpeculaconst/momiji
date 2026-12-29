@@ -22,6 +22,7 @@ import {
   MomijiTableCell,
   MomijiTableHeader,
 } from "./nodes";
+import { MomijiRuby } from "./ruby";
 import { MomijiTermHighlight } from "./termHighlight";
 
 export { transformPastedHTML } from "./paste";
@@ -80,6 +81,7 @@ export function createRichTextExtensions(
       validate: (url) => isSafeRichTextUrl(url),
     }),
     MomijiTermHighlight,
+    MomijiRuby,
     MomijiTable.configure({
       resizable: false,
       View: null,

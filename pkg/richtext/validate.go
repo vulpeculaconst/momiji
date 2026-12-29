@@ -384,8 +384,17 @@ func (s *validationState) validateNode(node *Node, allowed map[NodeType]bool, de
 	if node.Text != "" {
 		return Node{}, newValidationError(CodeInvalidStructure, nil)
 	}
+
+	var marks []Mark
 	if len(node.Marks) > 0 {
-		return Node{}, newValidationError(CodeUnsupportedMark, nil)
+		if !spec.allowMarks || inCodeBlock {
+			return Node{}, newValidationError(CodeUnsupportedMark, nil)
+		}
+		var err error
+		marks, err = validateMarks(node.Marks, s.limits, spec.disallowedMarks)
+		if err != nil {
+			return Node{}, err
+		}
 	}
 
 	if spec.content == contentNone {
@@ -395,6 +404,7 @@ func (s *validationState) validateNode(node *Node, allowed map[NodeType]bool, de
 		return Node{
 			Type:  node.Type,
 			Attrs: attrs,
+			Marks: marks,
 		}, nil
 	}
 
@@ -436,7 +446,7 @@ func (s *validationState) validateTextNode(node *Node, inCodeBlock bool) (Node, 
 		return Node{}, newValidationError(CodeUnsupportedMark, nil)
 	}
 
-	marks, err := validateMarks(node.Marks, s.limits)
+	marks, err := validateMarks(node.Marks, s.limits, nil)
 	if err != nil {
 		return Node{}, err
 	}
@@ -448,7 +458,7 @@ func (s *validationState) validateTextNode(node *Node, inCodeBlock bool) (Node, 
 	}, nil
 }
 
-func validateMarks(marks []Mark, limits Limits) ([]Mark, error) {
+func validateMarks(marks []Mark, limits Limits, disallowed map[MarkType]bool) ([]Mark, error) {
 	if len(marks) == 0 {
 		return nil, nil
 	}
@@ -457,7 +467,7 @@ func validateMarks(marks []Mark, limits Limits) ([]Mark, error) {
 	out := make([]Mark, 0, len(marks))
 	for _, m := range marks {
 		spec, ok := markSpecs[m.Type]
-		if !ok {
+		if !ok || disallowed[m.Type] {
 			return nil, newValidationError(CodeUnsupportedMark, nil)
 		}
 		if seen[m.Type] {
@@ -616,6 +626,46 @@ func validateTermHighlightAttrs(attrs map[string]any, _ Limits) (map[string]any,
 	default:
 		return nil, &Issue{Code: CodeInvalidAttrs}
 	}
+}
+
+func validateSingleLineAttrText(raw any, maxRunes int) (string, *Issue) {
+	s, ok := raw.(string)
+	if !ok {
+		return "", &Issue{Code: CodeInvalidAttrs}
+	}
+	if !utf8.ValidString(s) {
+		return "", &Issue{Code: CodeControlCharDisallowed}
+	}
+	for _, r := range s {
+		if isDisallowedControlOrBidi(r, false) {
+			return "", &Issue{Code: CodeControlCharDisallowed}
+		}
+	}
+	normalized := strings.TrimSpace(norm.NFC.String(s))
+	if normalized == "" || (maxRunes > 0 && utf8.RuneCountInString(normalized) > maxRunes) {
+		return "", &Issue{Code: CodeInvalidAttrs}
+	}
+	return normalized, nil
+}
+
+func validateRubyAttrs(attrs map[string]any, limits Limits) (map[string]any, *Issue) {
+	if len(attrs) != 2 {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	rawBase, okBase := attrs["base"]
+	rawRT, okRT := attrs["rt"]
+	if !okBase || !okRT {
+		return nil, &Issue{Code: CodeInvalidAttrs}
+	}
+	base, issue := validateSingleLineAttrText(rawBase, limits.MaxRubyBaseRunes)
+	if issue != nil {
+		return nil, issue
+	}
+	rt, issue := validateSingleLineAttrText(rawRT, limits.MaxRubyTextRunes)
+	if issue != nil {
+		return nil, issue
+	}
+	return map[string]any{"base": base, "rt": rt}, nil
 }
 
 func parseExactInt(v any) (int, bool) {

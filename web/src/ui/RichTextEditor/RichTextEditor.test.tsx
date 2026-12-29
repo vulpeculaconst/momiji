@@ -846,4 +846,63 @@ describe("RichTextEditor component", () => {
     fireEvent.keyDown(textbox, { key: "Escape" });
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it("preserves safe <ruby> tags in transformPastedHTML while stripping unsafe attributes", () => {
+    const clean = transformPastedHTML(
+      '<p><ruby style="color:red" onclick="evil()">学生<rp>(</rp><rt class="x">がくせい</rt><rp>)</rp></ruby></p>',
+    );
+    expect(clean).toContain("<ruby>");
+    expect(clean).toContain("<rt>がくせい</rt>");
+    expect(clean).toContain("<rp>(</rp>");
+    expect(clean).not.toMatch(/style=|onclick=|class=/i);
+  });
+
+  it("inserts, edits, and removes ruby furigana via RubyBar with IME-safe Enter/Escape and passes axe", async () => {
+    const onChange = vi.fn();
+    const { container } = await renderWithI18n(
+      <RichTextEditor
+        value={null}
+        onChange={onChange}
+        variant="full"
+        maxRunes={2000}
+        ariaLabel="Ruby editor"
+      />,
+    );
+
+    const textbox = await screen.findByRole("textbox", { name: "Ruby editor" });
+    const rubyTrigger = screen.getByRole("button", { name: "Furigana" });
+    fireEvent.click(rubyTrigger);
+
+    const baseInput = screen.getByLabelText("Base text");
+    const rtInput = screen.getByLabelText("Reading");
+    const applyBtn = screen.getByRole("button", { name: "Apply" });
+    expect(applyBtn).toBeDisabled();
+
+    fireEvent.change(baseInput, { target: { value: "学生" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter both base text and reading.");
+    fireEvent.change(rtInput, { target: { value: "がくせい" } });
+    expect(applyBtn).toBeEnabled();
+    expect(await axe(container)).toHaveNoViolations();
+
+    // IME Enter must not submit.
+    fireEvent.keyDown(rtInput, { key: "Enter", isComposing: true });
+    expect(screen.getByLabelText("Base text")).toBeInTheDocument();
+
+    fireEvent.click(applyBtn);
+    await waitFor(() => {
+      expect(textbox.querySelector("ruby.rich-text-ruby")).toBeInTheDocument();
+    });
+    expect(textbox.querySelector("ruby rt")?.textContent).toBe("がくせい");
+    expect(onChange).toHaveBeenLastCalledWith({
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "ruby", attrs: { base: "学生", rt: "がくせい" } }],
+        },
+      ],
+    });
+    expect(container.querySelector("[style]")).toBeNull();
+  });
 });

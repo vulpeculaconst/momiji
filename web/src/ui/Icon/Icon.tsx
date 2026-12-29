@@ -80,6 +80,7 @@ import RikushoDerivativeIcon from "@momiji/icons/rikusho-derivative.svg?react";
 import RikushoIdeographIcon from "@momiji/icons/rikusho-ideograph.svg?react";
 import RikushoPhoneticIcon from "@momiji/icons/rikusho-phonetic.svg?react";
 import RikushoPictographIcon from "@momiji/icons/rikusho-pictograph.svg?react";
+import RubyIcon from "@momiji/icons/ruby.svg?react";
 import SearchIcon from "@momiji/icons/search.svg?react";
 import SettingsIcon from "@momiji/icons/settings.svg?react";
 import ShieldIcon from "@momiji/icons/shield.svg?react";
@@ -180,6 +181,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "rikusho-ideograph": RikushoIdeographIcon,
   "rikusho-phonetic": RikushoPhoneticIcon,
   "rikusho-pictograph": RikushoPictographIcon,
+  ruby: RubyIcon,
   search: SearchIcon,
   settings: SettingsIcon,
   shield: ShieldIcon,

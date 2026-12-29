@@ -21,6 +21,8 @@ const (
 	MaxRowSpan          = 10
 	MaxOrderedListStart = 9999
 	MaxCodeLanguageLen  = 32
+	MaxRubyBaseRunes    = 64
+	MaxRubyTextRunes    = 128
 )
 
 // Machine-readable validation issue codes emitted by pkg/richtext.
@@ -58,6 +60,7 @@ const (
 	NodeTableCell      NodeType = "tableCell"
 	NodeText           NodeType = "text"
 	NodeHardBreak      NodeType = "hardBreak"
+	NodeRuby           NodeType = "ruby"
 )
 
 // MarkType identifies an inline formatting mark on a text node.
@@ -117,6 +120,8 @@ type Limits struct {
 	MaxRowSpan          int
 	MaxOrderedListStart int
 	MaxCodeLanguageLen  int
+	MaxRubyBaseRunes    int
+	MaxRubyTextRunes    int
 }
 
 // Tiered RichDoc validation limits.
@@ -131,6 +136,8 @@ var (
 		MaxRowSpan:          MaxRowSpan,
 		MaxOrderedListStart: MaxOrderedListStart,
 		MaxCodeLanguageLen:  MaxCodeLanguageLen,
+		MaxRubyBaseRunes:    MaxRubyBaseRunes,
+		MaxRubyTextRunes:    MaxRubyTextRunes,
 	}
 	LimitsMnemonic = Limits{
 		MaxVisibleRunes:     4000,
@@ -142,6 +149,8 @@ var (
 		MaxRowSpan:          MaxRowSpan,
 		MaxOrderedListStart: MaxOrderedListStart,
 		MaxCodeLanguageLen:  MaxCodeLanguageLen,
+		MaxRubyBaseRunes:    MaxRubyBaseRunes,
+		MaxRubyTextRunes:    MaxRubyTextRunes,
 	}
 	LimitsNote = Limits{
 		MaxVisibleRunes:     8000,
@@ -153,6 +162,8 @@ var (
 		MaxRowSpan:          MaxRowSpan,
 		MaxOrderedListStart: MaxOrderedListStart,
 		MaxCodeLanguageLen:  MaxCodeLanguageLen,
+		MaxRubyBaseRunes:    MaxRubyBaseRunes,
+		MaxRubyTextRunes:    MaxRubyTextRunes,
 	}
 
 	limitsStored = Limits{
@@ -165,6 +176,8 @@ var (
 		MaxRowSpan:          MaxRowSpan,
 		MaxOrderedListStart: MaxOrderedListStart,
 		MaxCodeLanguageLen:  MaxCodeLanguageLen,
+		MaxRubyBaseRunes:    MaxRubyBaseRunes,
+		MaxRubyTextRunes:    MaxRubyTextRunes,
 	}
 )
 
@@ -222,6 +235,12 @@ func effectiveLimits(l Limits) Limits {
 	if l.MaxCodeLanguageLen <= 0 {
 		l.MaxCodeLanguageLen = MaxCodeLanguageLen
 	}
+	if l.MaxRubyBaseRunes <= 0 {
+		l.MaxRubyBaseRunes = MaxRubyBaseRunes
+	}
+	if l.MaxRubyTextRunes <= 0 {
+		l.MaxRubyTextRunes = MaxRubyTextRunes
+	}
 	return l
 }
 
@@ -251,6 +270,7 @@ type nodeSpec struct {
 	meaningfulLeaf  bool
 	isCodeBlock     bool
 	allowMarks      bool
+	disallowedMarks map[MarkType]bool
 	validateAttrs   func(attrs map[string]any, limits Limits) (map[string]any, *Issue)
 }
 
@@ -262,7 +282,7 @@ type markSpec struct {
 }
 
 var (
-	inlineChildren = nodeTypeSet(NodeText, NodeHardBreak)
+	inlineChildren = nodeTypeSet(NodeText, NodeHardBreak, NodeRuby)
 	blockChildren  = nodeTypeSet(
 		NodeParagraph,
 		NodeHeading,
@@ -305,6 +325,7 @@ func AllowedNodeTypes() []NodeType {
 		NodeTableCell,
 		NodeText,
 		NodeHardBreak,
+		NodeRuby,
 	}
 }
 
@@ -415,6 +436,13 @@ var nodeSpecs = map[NodeType]nodeSpec{
 		content:       contentNone,
 		validateAttrs: validateNoAttrs,
 	},
+	NodeRuby: {
+		content:         contentNone,
+		meaningfulLeaf:  true,
+		allowMarks:      true,
+		disallowedMarks: markTypeSet(MarkCode),
+		validateAttrs:   validateRubyAttrs,
+	},
 }
 
 var markSpecs = map[MarkType]markSpec{
@@ -446,6 +474,14 @@ var markSpecs = map[MarkType]markSpec{
 
 func nodeTypeSet(types ...NodeType) map[NodeType]bool {
 	set := make(map[NodeType]bool, len(types))
+	for _, t := range types {
+		set[t] = true
+	}
+	return set
+}
+
+func markTypeSet(types ...MarkType) map[MarkType]bool {
+	set := make(map[MarkType]bool, len(types))
 	for _, t := range types {
 		set[t] = true
 	}

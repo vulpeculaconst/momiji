@@ -199,6 +199,19 @@
       background-color: light-dark(var(--sumi-800), var(--sumi-700));
       color: var(--washi-50);
       border-color: light-dark(var(--sumi-800), var(--color-border-strong));
+
+      & .rich-text-ruby rt {
+        color: var(--washi-50);
+      }
+    }
+
+    & .rich-text-ruby {
+      ruby-position: over;
+      line-height: 2.35;
+
+      & rt {
+        color: var(--color-text-secondary);
+      }
     }
 
     & .rich-text-table-wrap {

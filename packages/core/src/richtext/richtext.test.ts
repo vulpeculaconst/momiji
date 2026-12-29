@@ -526,6 +526,62 @@ describe("normalizeRichDoc and areRichDocsEqual", () => {
     expect(areRichDocsEqual(asRadical, asKanji)).toBe(false);
     expect(areRichDocsEqual(asRadical, asRadical)).toBe(true);
   });
+
+  it("normalizes ruby attrs, allows non-code marks, strips code/invalid ruby, and extracts base(rt)", () => {
+    const raw: RichDoc = {
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "ruby",
+              attrs: { base: " か\u3099 ", rt: " か\u3099く " },
+              marks: [
+                { type: "termHighlight", attrs: { kind: "kanji" } },
+                { type: "code" },
+                { type: "bold" },
+              ],
+            },
+            {
+              type: "ruby",
+              attrs: { base: "漢", rt: "   " },
+            },
+            {
+              type: "ruby",
+              attrs: { base: "漢", rt: "か\u202eん" },
+            },
+            {
+              type: "ruby",
+              attrs: { base: "漢", rt: "あ".repeat(129) },
+            },
+          ],
+        },
+      ],
+    };
+
+    const normalized = normalizeRichDoc(raw);
+    expect(normalized).toEqual({
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "ruby",
+              attrs: { base: "が", rt: "がく" },
+              marks: [{ type: "bold" }, { type: "termHighlight", attrs: { kind: "kanji" } }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(richDocToPlainText(normalized)).toBe("が(がく)");
+    expect(countRichDocRunes(normalized)).toBe(5);
+    expect(isEmptyRichDoc(normalized)).toBe(false);
+  });
 });
 
 describe("richtext i18n keys", () => {

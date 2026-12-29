@@ -426,4 +426,44 @@ describe("RichTextRenderer", () => {
 
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("renders ruby furigana nodes with <rp>/<rt>, marks, dark reading pill contrast hook, and passes axe", async () => {
+    const doc: RichDoc = {
+      version: RICHTEXT_VERSION,
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "ruby", attrs: { base: "学生", rt: "がくせい" } },
+            { type: "text", text: " " },
+            {
+              type: "ruby",
+              attrs: { base: "海", rt: "うみ" },
+              marks: [
+                { type: "bold" },
+                { type: "link", attrs: { href: "/lexicon/kanji/k1" } },
+                { type: "termHighlight", attrs: { kind: "reading" } },
+              ],
+            },
+            { type: "ruby", attrs: { base: " ", rt: "empty" } },
+          ],
+        },
+      ],
+    };
+
+    const { container } = await renderWithProviders(<RichTextRenderer doc={doc} lang="en" />);
+
+    const rubies = container.querySelectorAll("ruby.rich-text-ruby");
+    expect(rubies).toHaveLength(2);
+    expect(rubies[0]).toHaveAttribute("lang", "ja");
+    expect(rubies[0]?.querySelector("rt")?.textContent).toBe("がくせい");
+    expect(rubies[0]?.querySelectorAll("rp")).toHaveLength(2);
+    expect(rubies[1]?.closest('mark[data-term-kind="reading"]')).not.toBeNull();
+    expect(rubies[1]?.closest("a")).toHaveAttribute("href", "/lexicon/kanji/k1");
+    expect(rubies[1]?.closest("strong")).not.toBeNull();
+    expect(container.querySelector("[style]")).toBeNull();
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
 });

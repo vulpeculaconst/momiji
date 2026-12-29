@@ -370,6 +370,76 @@
       },
       "valid": false,
       "errorCode": "richtext.unsupported_mark"
+    },
+    {
+      "name": "ruby_empty_base_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [{ "type": "ruby", "attrs": { "base": "   ", "rt": "かんじ" } }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_attrs"
+    },
+    {
+      "name": "ruby_code_mark_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "ruby",
+                "attrs": { "base": "漢", "rt": "かん" },
+                "marks": [{ "type": "code" }]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.unsupported_mark"
+    },
+    {
+      "name": "ruby_inside_code_block_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "codeBlock",
+            "content": [{ "type": "ruby", "attrs": { "base": "漢", "rt": "かん" } }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.invalid_structure"
+    },
+    {
+      "name": "ruby_control_char_in_rt_disallowed",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [{ "type": "ruby", "attrs": { "base": "漢", "rt": "か\u202eん" } }]
+          }
+        ]
+      },
+      "valid": false,
+      "errorCode": "richtext.control_char_disallowed"
     }
   ]
 }

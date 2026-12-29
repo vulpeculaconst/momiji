@@ -238,6 +238,57 @@
       "plainText": "Water + Sea -> ocean (umi)",
       "visibleRunes": 26,
       "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Water\",\"marks\":[{\"type\":\"termHighlight\",\"attrs\":{\"kind\":\"radical\"}}]},{\"type\":\"text\",\"text\":\" + \"},{\"type\":\"text\",\"text\":\"Sea\",\"marks\":[{\"type\":\"bold\"},{\"type\":\"termHighlight\",\"attrs\":{\"kind\":\"kanji\"}}]},{\"type\":\"text\",\"text\":\" -> \"},{\"type\":\"text\",\"text\":\"ocean\",\"marks\":[{\"type\":\"termHighlight\",\"attrs\":{\"kind\":\"vocab\"}}]},{\"type\":\"text\",\"text\":\" (\"},{\"type\":\"text\",\"text\":\"umi\",\"marks\":[{\"type\":\"termHighlight\",\"attrs\":{\"kind\":\"reading\"}}]},{\"type\":\"text\",\"text\":\")\"}]}]}"
+    },
+    {
+      "name": "ruby_basic_and_with_marks",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "ruby",
+                "attrs": { "base": "学生", "rt": "がくせい" }
+              },
+              { "type": "text", "text": " " },
+              {
+                "type": "ruby",
+                "attrs": { "base": "海", "rt": "うみ" },
+                "marks": [
+                  { "type": "termHighlight", "attrs": { "kind": "kanji" } },
+                  { "type": "link", "attrs": { "href": "/lexicon/kanji/k1" } },
+                  { "type": "bold" }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "学生(がくせい) 海(うみ)",
+      "visibleRunes": 14,
+      "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"ruby\",\"attrs\":{\"base\":\"学生\",\"rt\":\"がくせい\"}},{\"type\":\"text\",\"text\":\" \"},{\"type\":\"ruby\",\"attrs\":{\"base\":\"海\",\"rt\":\"うみ\"},\"marks\":[{\"type\":\"bold\"},{\"type\":\"link\",\"attrs\":{\"href\":\"/lexicon/kanji/k1\"}},{\"type\":\"termHighlight\",\"attrs\":{\"kind\":\"kanji\"}}]}]}]}"
+    },
+    {
+      "name": "ruby_only_document_is_non_empty",
+      "limits": "description",
+      "input": {
+        "version": 1,
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [{ "type": "ruby", "attrs": { "base": "日", "rt": "ひ" } }]
+          }
+        ]
+      },
+      "valid": true,
+      "plainText": "日(ひ)",
+      "visibleRunes": 4,
+      "canonical": "{\"version\":1,\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"ruby\",\"attrs\":{\"base\":\"日\",\"rt\":\"ひ\"}}]}]}"
     }
   ]
 }

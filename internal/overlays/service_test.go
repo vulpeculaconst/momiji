@@ -838,3 +838,41 @@ func TestVocabOverlayRoundTripAndCrossKindValidation(t *testing.T) {
 		t.Fatal("expected ReadingTypeOn on vocab to be rejected")
 	}
 }
+
+func TestOverlayListQueryMatchesRubyBaseAndReadingWithoutLeakingKeys(t *testing.T) {
+	ctx := t.Context()
+	database := openOverlayTestDB(t)
+	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
+	alice := seedUser(t, database, "alice_ruby", "user")
+	k1 := seedKanji(t, database, "曜", "weekday", "Wochentag", []sqlcgen.InsertKanjiReadingParams{
+		{ReadingType: "on", Reading: "ヨウ", Okurigana: "", IsPrimary: 1, SortOrder: 0},
+	})
+
+	rubyDoc, err := richtext.ParseAndValidate(
+		[]byte(`{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"紅葉","rt":"もみじ"}}]}]}`),
+		richtext.LimitsNote,
+	)
+	if err != nil {
+		t.Fatalf("ParseAndValidate ruby doc: %v", err)
+	}
+	if _, err := svc.Put(ctx, alice, k1.publicID, overlays.PutInput{
+		Content: entryoverlay.ContentOverlay{
+			Note: rubyDoc,
+		},
+	}); err != nil {
+		t.Fatalf("Put ruby overlay: %v", err)
+	}
+
+	for _, hit := range []string{"紅葉", "もみじ", "紅葉(もみじ)"} {
+		res, err := svc.List(ctx, alice, overlays.ListFilter{Query: hit})
+		if err != nil || res.Total != 1 || res.Items[0].Entry.EntryID != k1.publicID {
+			t.Fatalf("List(q=%q) = (%+v, %v), want k1", hit, res, err)
+		}
+	}
+	for _, miss := range []string{"ruby", "attrs", "base"} {
+		res, err := svc.List(ctx, alice, overlays.ListFilter{Query: miss})
+		if err != nil || res.Total != 0 {
+			t.Fatalf("List(q=%q) leaked JSON key = (%+v, %v), want 0", miss, res, err)
+		}
+	}
+}

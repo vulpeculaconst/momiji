@@ -172,10 +172,10 @@ describe("richtext cross-language golden parity", () => {
           break;
         }
         case "richtext.invalid_attrs": {
-          // Client normalizer drops invalid headings and strips disallowed/invalid attrs; Go strictly rejects them.
+          // Client normalizer drops invalid headings/ruby/callouts and strips disallowed/invalid attrs; Go strictly rejects them.
           const normalized = normalizeRichDoc(doc);
           const inputBlock = doc.content[0];
-          if (inputBlock?.type === "heading") {
+          if (inputBlock?.type === "heading" || inputBlock?.content?.[0]?.type === "ruby") {
             expect(normalized).toBeNull();
           } else {
             const firstBlock = normalized?.content[0];
@@ -186,6 +186,12 @@ describe("richtext cross-language golden parity", () => {
               expect(firstBlock?.attrs).toBeUndefined();
             }
           }
+          break;
+        }
+        case "richtext.invalid_structure": {
+          // Client normalizer filters disallowed children (e.g. ruby in codeBlock); Go strictly rejects them.
+          const normalized = normalizeRichDoc(doc);
+          expect(normalized).toBeNull();
           break;
         }
         case "richtext.control_char_disallowed": {

@@ -471,3 +471,48 @@ func TestTermHighlightValidationAndCanonicalOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestRubyValidationAndPlainText(t *testing.T) {
+	maxBase := strings.Repeat("漢", richtext.MaxRubyBaseRunes)
+	maxRT := strings.Repeat("あ", richtext.MaxRubyTextRunes)
+	validRaw := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"` + maxBase + `","rt":"` + maxRT + `"}}]}]}`
+	doc, err := richtext.ParseAndValidate([]byte(validRaw), richtext.LimitsDescription)
+	if err != nil {
+		t.Fatalf("expected max-length ruby valid, got %v", err)
+	}
+	if got := richtext.PlainText(doc); got != maxBase+"("+maxRT+")" {
+		t.Fatalf("unexpected ruby plaintext length: %d", len(got))
+	}
+
+	invalidCases := []struct {
+		name string
+		raw  string
+		code string
+	}{
+		{"missing_attrs", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby"}]}]}`, richtext.CodeInvalidAttrs},
+		{"missing_rt", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"漢"}}]}]}`, richtext.CodeInvalidAttrs},
+		{"extra_attr", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"漢","rt":"かん","style":"color:red"}}]}]}`, richtext.CodeInvalidAttrs},
+		{"empty_rt", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"漢","rt":"  "}}]}]}`, richtext.CodeInvalidAttrs},
+		{"non_string_base", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":1,"rt":"かん"}}]}]}`, richtext.CodeInvalidAttrs},
+		{"base_too_long", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"` + maxBase + `字","rt":"かん"}}]}]}`, richtext.CodeInvalidAttrs},
+		{"rt_too_long", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"漢","rt":"` + maxRT + `い"}}]}]}`, richtext.CodeInvalidAttrs},
+		{"newline_in_base", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"漢\n字","rt":"かんじ"}}]}]}`, richtext.CodeControlCharDisallowed},
+		{"code_mark_on_ruby", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"漢","rt":"かん"},"marks":[{"type":"code"}]}]}]}`, richtext.CodeUnsupportedMark},
+		{"ruby_with_text_field", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"漢","rt":"かん"},"text":"x"}]}]}`, richtext.CodeInvalidStructure},
+		{"ruby_with_children", `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"漢","rt":"かん"},"content":[{"type":"text","text":"x"}]}]}]}`, richtext.CodeInvalidStructure},
+		{"ruby_inside_code_block", `{"version":1,"type":"doc","content":[{"type":"codeBlock","content":[{"type":"ruby","attrs":{"base":"漢","rt":"かん"}}]}]}`, richtext.CodeInvalidStructure},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := richtext.ParseAndValidate([]byte(tc.raw), richtext.LimitsDescription)
+			var ve *richtext.ValidationError
+			if !errors.As(err, &ve) || len(ve.Issues) == 0 {
+				t.Fatalf("expected *ValidationError with %s, got %v", tc.code, err)
+			}
+			if ve.Issues[0].Code != tc.code {
+				t.Fatalf("expected %s, got %s", tc.code, ve.Issues[0].Code)
+			}
+		})
+	}
+}

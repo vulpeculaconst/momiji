@@ -404,3 +404,92 @@ func TestVocabFTSIndexesRichTextPlainTextOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestVocabFTSIndexesRubyBaseAndReadingOnly(t *testing.T) {
+	ctx := t.Context()
+	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_fts_ruby.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	if err := database.Migrate(ctx); err != nil {
+		t.Fatalf("db.Migrate: %v", err)
+	}
+
+	richMeaning := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"紅葉","rt":"もみじ"}},{"type":"text","text":" autumn foliage"}]}]}`
+
+	var vocabID int64
+	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		e, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: "vocRuby000000001", Kind: "vocab"})
+		if err != nil {
+			return err
+		}
+		vocabID = e.ID
+		if _, err := q.CreateVocab(ctx, sqlcgen.CreateVocabParams{
+			ID: e.ID, DisplayForm: "秋", PrimaryReading: "あき", IsCommon: 1, FrequencySortKey: 100, PosMask: 1,
+		}); err != nil {
+			return err
+		}
+		if err := q.UpsertVocabTranslation(ctx, sqlcgen.UpsertVocabTranslationParams{
+			VocabID: e.ID, Locale: "en", MeaningMnemonic: richMeaning,
+		}); err != nil {
+			return err
+		}
+		return search.SyncVocabFTS(ctx, q, e.ID)
+	}); err != nil {
+		t.Fatalf("seed ruby vocab: %v", err)
+	}
+
+	// Verify FTS5 mnemonics column stores extracted plain text ("紅葉(もみじ)") without JSON keys.
+	matchCol := func(q string) []int64 {
+		t.Helper()
+		rows, err := database.ReadQueries().SearchVocabRelevance(ctx, sqlcgen.SearchVocabRelevanceParams{
+			FtsQuery: `mnemonics : "` + q + `"`,
+			Limit:    10,
+		})
+		if err != nil {
+			t.Fatalf("SearchVocabRelevance(mnemonics:%q): %v", q, err)
+		}
+		ids := make([]int64, len(rows))
+		for i, r := range rows {
+			ids[i] = r.ID
+		}
+		return ids
+	}
+
+	for _, hit := range []string{"紅葉", "もみじ", "foliage"} {
+		if got := matchCol(hit); len(got) != 1 || got[0] != vocabID {
+			t.Errorf("vocab_fts mnemonics MATCH %q = %v, want [%d]", hit, got, vocabID)
+		}
+	}
+	for _, miss := range []string{"ruby", "attrs", "base"} {
+		if got := matchCol(miss); len(got) != 0 {
+			t.Errorf("vocab_fts mnemonics leaked JSON token %q: %v", miss, got)
+		}
+	}
+
+	run := func(raw string) []int64 {
+		t.Helper()
+		c := search.CompileVocabQuery(raw)
+		rows, err := database.ReadQueries().SearchVocabRelevance(ctx, sqlcgen.SearchVocabRelevanceParams{
+			FtsQuery: c.FTSQuery, ExactText: c.ExactText, ExactKana: c.ExactKana, Limit: 10,
+		})
+		if err != nil {
+			t.Fatalf("SearchVocabRelevance(%q): %v", raw, err)
+		}
+		ids := make([]int64, len(rows))
+		for i, r := range rows {
+			ids[i] = r.ID
+		}
+		return ids
+	}
+
+	if got := run("foliage"); len(got) != 1 || got[0] != vocabID {
+		t.Errorf("ruby vocab relevance query %q = %v, want [%d]", "foliage", got, vocabID)
+	}
+	for _, miss := range []string{"ruby", "attrs", "base"} {
+		if got := run(miss); len(got) != 0 {
+			t.Errorf("ruby FTS leaked JSON token %q: %v", miss, got)
+		}
+	}
+}
