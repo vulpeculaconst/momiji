@@ -18,6 +18,7 @@ import {
   useToast,
 } from "../../ui";
 import { SettingsLayout } from "./SettingsLayout";
+import { SRSSettingsSection } from "./SRSSettingsSection";
 
 export function AccountSettingsPage() {
   const { t } = useTranslation(["auth", "common"]);
@@ -362,6 +363,8 @@ export function AccountSettingsPage() {
           </ul>
         )}
       </section>
+
+      <SRSSettingsSection />
 
       <ConfirmDialog
         open={confirmRevokeOthers}

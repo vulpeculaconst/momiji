@@ -18,4 +18,9 @@ export { LessonPickerPage } from "./LessonPickerPage";
 export { LockedPrereqDialog, type LockedPrereqDialogProps } from "./LockedPrereqDialog";
 export { SRSHomeDashboard } from "./SRSHomeDashboard";
 export { SRSLessonSessionPage } from "./SRSLessonSessionPage";
+export { SRSReviewPage } from "./SRSReviewPage";
+export {
+  SRSReviewVerdictBar,
+  type SRSReviewVerdictBarProps,
+} from "./SRSReviewVerdictBar";
 export { UnenrollDeckDialog, type UnenrollDeckDialogProps } from "./UnenrollDeckDialog";

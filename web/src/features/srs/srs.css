@@ -1462,3 +1462,403 @@
     color: var(--color-text);
   }
 }
+
+@layer components {
+  /* =========================================================================
+   * Slice 1C.5 — Locked 3-Zone Review Stack (Cap → Verdict Bar → Desk)
+   * Zero straight 1px inner borders, zero inline styles.
+   * ========================================================================= */
+
+  .srs-review-card {
+    --srs-verdict-pass-bg: var(--color-success-bg);
+    --srs-verdict-pass-ink: var(--color-success);
+    --srs-verdict-fail-bg: var(--color-danger-bg);
+    --srs-verdict-fail-ink: var(--color-danger);
+    border-radius: var(--radius-squircle);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    background-color: var(--color-surface-elevated);
+    overflow: hidden;
+    display: grid;
+    min-inline-size: 0;
+  }
+
+  .srs-verdict-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3) var(--space-5);
+    border: 0;
+
+    &[data-outcome="correct"] {
+      background-color: var(--srs-verdict-pass-bg);
+      color: var(--srs-verdict-pass-ink);
+    }
+
+    &[data-outcome="incorrect"] {
+      background-color: var(--srs-verdict-fail-bg);
+      color: var(--srs-verdict-fail-ink);
+    }
+
+    &[data-outcome="neutral"] {
+      background-color: var(--color-surface);
+      color: var(--color-text);
+    }
+  }
+
+  .srs-verdict-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .srs-verdict-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: var(--text-base);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .srs-verdict-interval {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    font-size: var(--text-sm);
+    opacity: 0.9;
+  }
+
+  .srs-delay-pill {
+    display: inline-flex;
+    align-items: center;
+    padding-block: 0.15rem;
+    padding-inline: 0.55rem;
+    border-radius: var(--radius-full);
+    background-color: color-mix(in srgb, currentColor 12%, transparent);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .srs-verdict-inline-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border: 0;
+    border-radius: var(--radius-squircle-sm);
+    background: transparent;
+    color: inherit;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    &:hover:not(:disabled) {
+      background-color: color-mix(in srgb, currentColor 10%, transparent);
+    }
+  }
+
+  /* Split-commit button [Next card ↵ | Tune ▾] */
+  .srs-split-btn {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 3px;
+  }
+
+  .srs-split-main {
+    --icon-accent: currentColor;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-4);
+    border: 2px solid var(--color-accent-fill);
+    border-start-start-radius: var(--radius-strip-outer);
+    border-end-start-radius: var(--radius-strip-outer);
+    border-start-end-radius: var(--radius-strip-inner);
+    border-end-end-radius: var(--radius-strip-inner);
+    background-color: var(--color-accent-fill);
+    color: var(--color-accent-on-fill);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 0 var(--detent-primary);
+
+    &:disabled {
+      opacity: 1;
+      background-color: var(--color-surface);
+      color: var(--color-text-muted);
+      border: var(--border-disabled) dashed var(--color-border-strong);
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-accent-hover);
+      border-color: var(--color-accent-hover);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.98) translateY(1px);
+      box-shadow: 0 0 0 var(--detent-primary);
+    }
+  }
+
+  .srs-split-tune {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    border-start-start-radius: var(--radius-strip-inner);
+    border-end-start-radius: var(--radius-strip-inner);
+    border-start-end-radius: var(--radius-strip-outer);
+    border-end-end-radius: var(--radius-strip-outer);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: 0 2px 0 var(--detent-neutral);
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-wash-hover);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.98) translateY(1px);
+      box-shadow: none;
+    }
+  }
+
+  /* Tune Top-Layer menu */
+  .srs-tune-menu {
+    display: grid;
+    min-inline-size: 14.5rem;
+    padding: var(--space-1);
+    gap: 0.15rem;
+  }
+
+  .srs-tune-list {
+    display: grid;
+    gap: 0.15rem;
+  }
+
+  .srs-tune-item {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+    border: 0;
+    border-radius: var(--radius-squircle-sm);
+    background-color: transparent;
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-align: start;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 1;
+      color: var(--color-text-muted);
+      background-color: var(--color-surface);
+      border: var(--border-disabled) dashed var(--color-border-strong);
+      cursor: not-allowed;
+    }
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-wash-hover);
+    }
+
+    &[aria-checked="true"] {
+      background-color: var(--color-surface);
+      font-weight: 600;
+    }
+  }
+
+  .srs-tune-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.35rem;
+    block-size: 1.35rem;
+    border-radius: var(--radius-code);
+    border: 1px solid var(--color-border-strong);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--color-text-secondary);
+  }
+
+  .srs-tune-iv {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .srs-tune-check-spacer {
+    inline-size: 1rem;
+    block-size: 1rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Smooth inline FSRS rating strip (opt-in showGradeTuning or Flip Back) */
+  .srs-tray-collapse {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--duration-normal) var(--ease-out);
+
+    &[data-open="true"] {
+      grid-template-rows: 1fr;
+    }
+  }
+
+  .srs-tray-inner {
+    overflow: hidden;
+  }
+
+  .srs-fsrs-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+    padding: var(--space-3) var(--space-5);
+    background-color: var(--color-surface);
+
+    &[data-cols="2"] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .srs-fsrs-btn {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.2rem;
+    min-block-size: 3.5rem;
+    padding: var(--space-2);
+    border-style: solid;
+    border-color: var(--color-border-strong);
+    border-width: var(--border-carved);
+    border-radius: var(--radius-strip-inner);
+    background-color: var(--color-surface-elevated);
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 0 var(--detent-neutral);
+
+    &:first-child {
+      border-start-start-radius: var(--radius-strip-outer);
+      border-end-start-radius: var(--radius-strip-outer);
+    }
+
+    &:last-child {
+      border-start-end-radius: var(--radius-strip-outer);
+      border-end-end-radius: var(--radius-strip-outer);
+    }
+
+    &:disabled {
+      opacity: 1;
+      background-color: var(--color-surface);
+      color: var(--color-text-muted);
+      border: var(--border-disabled) dashed var(--color-border-strong);
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-wash-hover);
+    }
+
+    &[aria-pressed="true"] {
+      border-color: var(--color-text);
+      background-color: var(--color-surface);
+    }
+  }
+
+  .srs-fsrs-iv {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--color-text-secondary);
+  }
+
+  .srs-flip-front-bar {
+    display: flex;
+    justify-content: center;
+    padding: var(--space-4) var(--space-5);
+    background-color: var(--color-surface);
+  }
+
+  .srs-desk {
+    padding: var(--space-5) var(--space-6) var(--space-6);
+    display: grid;
+    gap: var(--space-5);
+    min-inline-size: 0;
+  }
+
+  @media (max-width: 30rem) {
+    .srs-desk {
+      padding-inline: var(--space-4);
+    }
+  }
+
+  .srs-recovery-block {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .srs-recovery-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* SRS Settings panel grid */
+  .srs-settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: var(--space-4);
+  }
+
+  .srs-settings-toggles {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  @media (forced-colors: active) {
+    .srs-tune-item[aria-checked="true"] {
+      outline: 2px solid Highlight;
+    }
+
+    .srs-progress-fill {
+      fill: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+}

@@ -34,7 +34,7 @@ import {
 import { BookmarksPage } from "./features/overlays";
 import { AccountSettingsPage, AdminInvitesPage, AdminUsersPage } from "./features/settings";
 import { SpotlightDialog } from "./features/spotlight/SpotlightDialog";
-import { LessonPickerPage, SRSLessonSessionPage } from "./features/srs";
+import { LessonPickerPage, SRSLessonSessionPage, SRSReviewPage } from "./features/srs";
 import { StudySessionPage } from "./features/study";
 import { apiClient, subscribeAuthError } from "./lib/api";
 import { appBuildInfo } from "./lib/buildInfo";
@@ -63,15 +63,17 @@ function AppContent() {
   const spotlightShortcutHint = formatShortcutHint("Mod+K", platform);
   const studyMatch = useMatch("/study/:sessionId");
   const srsLessonMatch = useMatch("/srs/lessons/:sessionId");
+  const srsReviewsMatch = useMatch("/srs/reviews");
   const isSRSLessonRoute = Boolean(srsLessonMatch && srsLessonMatch.params.sessionId !== "picker");
 
-  if (studyMatch || isSRSLessonRoute) {
+  if (studyMatch || isSRSLessonRoute || srsReviewsMatch) {
     return (
       <Routes>
         <Route element={<SetupGate />}>
           <Route element={<RequireAuth />}>
             <Route path="/study/:sessionId" element={<StudySessionPage />} />
             <Route path="/srs/lessons/:sessionId" element={<SRSLessonSessionPage />} />
+            <Route path="/srs/reviews" element={<SRSReviewPage />} />
           </Route>
         </Route>
       </Routes>

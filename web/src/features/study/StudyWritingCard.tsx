@@ -41,6 +41,7 @@ export interface StudyWritingCardProps {
   onCompleteWriting: (
     outcome: Exclude<StudyCardOutcome, "dont_know">,
     evaluation: StudyGradedResult,
+    summary?: { totalStrokes: number; totalMisses: number; hintsUsed: number },
   ) => void;
   onDontKnow: () => void;
   onRevealFlip: () => void;
@@ -504,7 +505,7 @@ export function StudyWritingCard({
         totalMisses: summary.totalMisses,
         assisted: outcome !== "correct",
       });
-      onCompleteWriting(outcome, nextEvaluation);
+      onCompleteWriting(outcome, nextEvaluation, summary);
     },
     [cardKey, onCompleteWriting],
   );

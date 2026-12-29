@@ -53,7 +53,7 @@ export function EntryInfoTabs({
   const baseId = idBase ?? generatedId;
   const tabRefs = useRef(new Map<number, HTMLButtonElement>());
 
-  const tabs = getIntroTabs({
+  const allTabs = getIntroTabs({
     position: 0,
     entryId: "",
     originLocale: "en",
@@ -62,9 +62,50 @@ export function EntryInfoTabs({
     targetFacets: entry.targetFacets,
   });
 
-  const resolvedTabId = tabs.some((tab) => tab.id === activeTabId)
+  const tabs =
+    mode === "review"
+      ? allTabs.filter((tab) => {
+          const { payload } = entry;
+          if (tab.id === "meaning") {
+            const hasMeaningMnemonic =
+              !isEmptyRichDoc(fromApiRichDoc(payload.meaningMnemonic)) ||
+              !isEmptyRichDoc(fromApiRichDoc(payload.userMeaningMnemonic));
+            if (payload.entryKind === "kanji") {
+              return (
+                payload.meanings.length > 0 || payload.components.length > 0 || hasMeaningMnemonic
+              );
+            }
+            if (payload.entryKind === "vocab") {
+              return payload.meanings.length > 0 || payload.kanji.length > 0 || hasMeaningMnemonic;
+            }
+            return true;
+          }
+          if (tab.id === "reading" && payload.entryKind === "kanji") {
+            const hasReadingMnemonic =
+              !isEmptyRichDoc(fromApiRichDoc(payload.readingMnemonic)) ||
+              !isEmptyRichDoc(fromApiRichDoc(payload.userReadingMnemonic));
+            return payload.readings.length > 0 || hasReadingMnemonic;
+          }
+          if (tab.id === "reading" && payload.entryKind === "vocab") {
+            const hasReadingMnemonic =
+              !isEmptyRichDoc(fromApiRichDoc(payload.readingMnemonic)) ||
+              !isEmptyRichDoc(fromApiRichDoc(payload.userReadingMnemonic));
+            return (
+              payload.readings.length > 0 ||
+              payload.kanjiReadingHints.length > 0 ||
+              !hideRubyLead ||
+              hasReadingMnemonic
+            );
+          }
+          return true;
+        })
+      : allTabs;
+
+  const visibleTabs = tabs.length > 0 ? tabs : allTabs;
+
+  const resolvedTabId = visibleTabs.some((tab) => tab.id === activeTabId)
     ? activeTabId
-    : (tabs[0]?.id ?? "meaning");
+    : (visibleTabs[0]?.id ?? "meaning");
 
   const getTabLabel = (tabId: EntryInfoTabId): string => {
     if (entry.entryKind === "radical") {
@@ -80,22 +121,22 @@ export function EntryInfoTabs({
     let nextIndex = -1;
     switch (event.key) {
       case "ArrowRight":
-        nextIndex = (index + 1) % tabs.length;
+        nextIndex = (index + 1) % visibleTabs.length;
         break;
       case "ArrowLeft":
-        nextIndex = (index - 1 + tabs.length) % tabs.length;
+        nextIndex = (index - 1 + visibleTabs.length) % visibleTabs.length;
         break;
       case "Home":
         nextIndex = 0;
         break;
       case "End":
-        nextIndex = tabs.length - 1;
+        nextIndex = visibleTabs.length - 1;
         break;
       default:
         return;
     }
     event.preventDefault();
-    const target = tabs[nextIndex];
+    const target = visibleTabs[nextIndex];
     if (!target) {
       return;
     }
@@ -377,12 +418,12 @@ export function EntryInfoTabs({
 
   return (
     <div className="srs-entry-tabs">
-      {tabs.length === 1 ? (
-        renderMeaningPanel()
+      {visibleTabs.length === 1 ? (
+        renderPanelContent(visibleTabs[0]?.id ?? "meaning")
       ) : (
         <>
           <div className="srs-tablist" role="tablist">
-            {tabs.map((tab, index) => {
+            {visibleTabs.map((tab, index) => {
               const isSelected = tab.id === resolvedTabId;
               const isNew = Boolean(newTabIds?.has(tab.id));
               return (
@@ -412,7 +453,7 @@ export function EntryInfoTabs({
             })}
           </div>
 
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const isSelected = tab.id === resolvedTabId;
             return (
               <div

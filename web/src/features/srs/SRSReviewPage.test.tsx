@@ -1,0 +1,384 @@
+import "@testing-library/jest-dom/vitest";
+import type { SRSReviewCardDTO, SRSReviewQueueResponseDTO, SRSSettingsDTO } from "@momiji/core/api";
+import { createI18nInstance } from "@momiji/core/i18n";
+import { toApiRichDoc } from "@momiji/core/overlays";
+import { plainTextToRichDoc } from "@momiji/core/richtext";
+import { ApiClientProvider } from "@momiji/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { I18nextProvider, initReactI18next } from "react-i18next";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { axe } from "vitest-axe";
+import { setupMswServer } from "../../__tests__/mswServer";
+import { apiClient } from "../../lib/api";
+import { ToastProvider } from "../../ui";
+import { SRSReviewPage } from "./SRSReviewPage";
+
+const server = setupMswServer();
+
+const defaultSettings: SRSSettingsDTO = {
+  fsrsVersion: 6,
+  fsrsWeights: Array.from({ length: 21 }, () => 0.1),
+  weightsOptimizedAt: null,
+  desiredRetention: 0.9,
+  maxIntervalDays: 36500,
+  enableFuzz: true,
+  learningStepMinutes: 10,
+  defaultLessonFacetBudget: 10,
+  prereqThresholdDays: 3,
+  enabledCardTypes: [
+    "radical_naming",
+    "kanji_meaning",
+    "kanji_reading",
+    "kanji_writing",
+    "vocab_meaning",
+    "vocab_reading",
+  ],
+  burySiblings: true,
+  showGradeTuning: false,
+  flipFourButtons: false,
+  rolloverHour: 4,
+  timezone: "UTC",
+  createdAt: null,
+  updatedAt: null,
+  isDefault: true,
+};
+
+const baseIntervals = {
+  again: {
+    rating: "again" as const,
+    nextState: "relearning" as const,
+    dueAt: "2026-12-29T13:10:00Z",
+    intervalSeconds: 600,
+  },
+  hard: {
+    rating: "hard" as const,
+    nextState: "review" as const,
+    dueAt: "2026-12-31T13:00:00Z",
+    intervalSeconds: 172_800,
+  },
+  good: {
+    rating: "good" as const,
+    nextState: "review" as const,
+    dueAt: "2027-01-02T13:00:00Z",
+    intervalSeconds: 345_600,
+  },
+  easy: {
+    rating: "easy" as const,
+    nextState: "review" as const,
+    dueAt: "2027-01-07T13:00:00Z",
+    intervalSeconds: 777_600,
+  },
+};
+
+const kanjiMeaningCard: SRSReviewCardDTO = {
+  cardId: "scard_fire",
+  entryId: "kan_hi",
+  entryKind: "kanji",
+  facetKey: "meaning",
+  fsrsState: "review",
+  stability: 4,
+  difficulty: 5,
+  reps: 3,
+  lapses: 0,
+  step: 0,
+  dueAt: "2026-12-29T12:00:00Z",
+  lastReviewAt: "2026-12-25T12:00:00Z",
+  buriedUntil: null,
+  version: 2,
+  originCollectionId: "col_n5",
+  originLocale: "en",
+  intervalPreviews: baseIntervals,
+  cardType: "kanji_meaning",
+  payload: {
+    character: "火",
+    strokeCount: 4,
+    components: [],
+    activeLocale: "en",
+    resolvedMeaningLocale: "en",
+    meanings: [{ text: "Fire", isPrimary: true, source: "base" }],
+    userSynonyms: [],
+    meaningMnemonic: toApiRichDoc(plainTextToRichDoc("A campfire flame.")),
+    meaningMnemonicLocale: "en",
+    meaningMnemonicSource: "base",
+    userMeaningMnemonic: null,
+    deckNote: null,
+  },
+};
+
+const vocabReadingCard: SRSReviewCardDTO = {
+  cardId: "scard_vocab",
+  entryId: "voc_nihon",
+  entryKind: "vocab",
+  facetKey: "reading:vocab",
+  fsrsState: "review",
+  stability: 4,
+  difficulty: 5,
+  reps: 2,
+  lapses: 0,
+  step: 0,
+  dueAt: "2026-12-29T12:00:00Z",
+  lastReviewAt: "2026-12-25T12:00:00Z",
+  buriedUntil: null,
+  version: 1,
+  originCollectionId: "col_n5",
+  originLocale: "en",
+  intervalPreviews: baseIntervals,
+  cardType: "vocab_reading",
+  payload: {
+    displayForm: "日本",
+    primaryReading: "にほん",
+    furiganaSegments: [{ text: "日本", ruby: "にほん" }],
+    activeLocale: "en",
+    meanings: [],
+    senses: [],
+    readings: [
+      {
+        reading: "にほん",
+        okurigana: "",
+        isPrimary: true,
+        isJoyo: true,
+        source: "base",
+      },
+    ],
+    kanji: [],
+    readingMnemonic: toApiRichDoc(plainTextToRichDoc("Land of the rising sun.")),
+    readingMnemonicLocale: "en",
+    readingMnemonicSource: "base",
+    userReadingMnemonic: null,
+    deckNote: null,
+  },
+};
+
+function makeQueue(items: SRSReviewCardDTO[]): SRSReviewQueueResponseDTO {
+  return {
+    items,
+    total: items.length,
+    buriedCount: 0,
+    nextDueAt: "2026-12-29T18:00:00Z",
+    asOf: "2026-12-29T12:00:00Z",
+  };
+}
+
+async function renderReviewPage() {
+  const i18n = await createI18nInstance({ lng: "en", plugins: [initReactI18next] });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={queryClient}>
+        <ApiClientProvider client={apiClient}>
+          <MemoryRouter initialEntries={["/srs/reviews"]}>
+            <ToastProvider>
+              <Routes>
+                <Route path="/srs/reviews" element={<SRSReviewPage />} />
+                <Route path="/" element={<div data-testid="home-route">Home</div>} />
+              </Routes>
+            </ToastProvider>
+          </MemoryRouter>
+        </ApiClientProvider>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+describe("SRSReviewPage", () => {
+  beforeEach(() => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("stages Hard via Tune popover (hotkey T + 2), commits with expectedVersion, and transitions to complete state", async () => {
+    let graded = false;
+    let gradeBody: Record<string, unknown> | null = null;
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () => HttpResponse.json(defaultSettings)),
+      http.get("*/api/v1/srs/reviews/queue", () =>
+        HttpResponse.json(makeQueue(graded ? [] : [kanjiMeaningCard])),
+      ),
+      http.post("*/api/v1/srs/reviews/scard_fire/grade", async ({ request }) => {
+        graded = true;
+        gradeBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          cardId: "scard_fire",
+          reviewLogId: "rlog_1",
+          fsrsState: "review",
+          stability: 5,
+          difficulty: 5,
+          elapsedDays: 4,
+          scheduledDays: 2,
+          reps: 4,
+          lapses: 0,
+          step: 0,
+          dueAt: "2026-12-31T13:00:00Z",
+          lastReviewAt: "2026-12-29T13:00:00Z",
+          version: 3,
+          buriedSiblingCount: 0,
+          nextDueAt: "2026-12-29T18:00:00Z",
+          replayed: false,
+        });
+      }),
+    );
+
+    const { container } = await renderReviewPage();
+    const input = await screen.findByRole("textbox");
+    expect(container.querySelectorAll("[style]:not(.toast)")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.change(input, { target: { value: "Fire" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+
+    expect(await screen.findByText("Correct")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark incorrect" })).toBeInTheDocument();
+    expect(container.querySelectorAll("[style]:not(.toast)")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
+
+    // Open Tune via keyboard T and choose Hard via key 2.
+    fireEvent.keyDown(window, { key: "t" });
+    await screen.findByRole("dialog", { name: "Tune grade" });
+    fireEvent.keyDown(window, { key: "2" });
+
+    expect(await screen.findByText("Correct → Hard")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Next card/ }));
+    await waitFor(() => {
+      expect(gradeBody).toMatchObject({
+        rating: "hard",
+        modality: "typed",
+        overridden: true,
+        expectedVersion: 2,
+      });
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Review session complete" }),
+    ).toBeInTheDocument();
+    expect(container.querySelector(".momiji-fallen-leaves")).not.toBeNull();
+  });
+
+  it("enforces Mistake Delay on wrong answer without Tune bypass, allows Mark correct / Undo, and patches personal synonym", async () => {
+    let overlayPatch: Record<string, unknown> | null = null;
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () => HttpResponse.json(defaultSettings)),
+      http.get("*/api/v1/srs/reviews/queue", () =>
+        HttpResponse.json(makeQueue([kanjiMeaningCard])),
+      ),
+      http.patch("*/api/v1/me/overlays/kan_hi", async ({ request }) => {
+        overlayPatch = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          entryId: "kan_hi",
+          synonyms: ["blaze"],
+          hiddenBaseMeanings: [],
+          hiddenBaseReadings: [],
+          customReadings: [],
+          meaningMnemonic: null,
+          readingMnemonic: null,
+          note: null,
+          bookmarked: false,
+          updatedAt: "2026-12-29T13:00:00Z",
+        });
+      }),
+    );
+
+    await renderReviewPage();
+    const input = await screen.findByRole("textbox");
+
+    vi.useFakeTimers();
+    fireEvent.change(input, { target: { value: "blaze" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+
+    const nextBtn = screen.getByRole("button", { name: /Next card/ });
+    expect(nextBtn).toBeDisabled();
+
+    // Selecting a rating in Tune must NOT bypass Mistake Delay.
+    fireEvent.click(screen.getByRole("button", { name: "Tune grade" }));
+    const tuneMenu = screen.getByRole("dialog", { name: "Tune grade" });
+    fireEvent.click(within(tuneMenu).getByRole("menuitemradio", { name: /Hard/ }));
+    expect(screen.getByRole("button", { name: /Next card/ })).toBeDisabled();
+
+    // Advance partway and verify still disabled until 1.5s completes.
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(screen.getByRole("button", { name: /Next card/ })).toBeDisabled();
+
+    // Mark correct / Undo immediately clears Mistake Delay and switches to Correct.
+    fireEvent.click(screen.getByRole("button", { name: "Mark correct / Undo" }));
+    expect(screen.getByRole("button", { name: /Next card/ })).toBeEnabled();
+    expect(screen.getByText("Correct")).toBeInTheDocument();
+    vi.useRealTimers();
+
+    // Personal synonym button is visible on wrong answer flow.
+    fireEvent.click(screen.getByRole("button", { name: "Mark incorrect" }));
+    const addSynBtn = await screen.findByRole("button", { name: "Add personal synonym" });
+    fireEvent.click(addSynBtn);
+    await waitFor(() => {
+      expect(overlayPatch).toEqual({ synonyms: ["blaze"] });
+    });
+  });
+
+  it("renders zero <rt> on unrevealed Flip Front and omits duplicate ruby lead on Flip Back with 2 neutral buttons", async () => {
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () => HttpResponse.json(defaultSettings)),
+      http.get("*/api/v1/srs/reviews/queue", () =>
+        HttpResponse.json(makeQueue([vocabReadingCard])),
+      ),
+    );
+
+    const { container } = await renderReviewPage();
+    await screen.findByText("日本");
+
+    // Switch to Flip modality.
+    fireEvent.click(screen.getByRole("button", { name: /Answer mode: Typed/ }));
+    expect(container.querySelector("rt")).toBeNull();
+    expect(screen.getByRole("button", { name: "Reveal Answer" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reveal Answer" }));
+    // Hero cap shows furigana <rt>, while EntryInfoTabs suppresses duplicate .srs-ruby-lead.
+    expect(container.querySelector(".study-cap-hero rt")).toHaveTextContent("にほん");
+    expect(container.querySelector(".srs-ruby-lead")).toBeNull();
+    expect(screen.getByRole("button", { name: /Missed it/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Got it/ })).toBeInTheDocument();
+    expect(container.querySelectorAll("[style]:not(.toast)")).toHaveLength(0);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("expands inline 4-button strip when showGradeTuning is enabled", async () => {
+    server.use(
+      http.get("*/api/v1/me/settings/srs", () =>
+        HttpResponse.json({ ...defaultSettings, showGradeTuning: true }),
+      ),
+      http.get("*/api/v1/srs/reviews/queue", () =>
+        HttpResponse.json(makeQueue([kanjiMeaningCard])),
+      ),
+    );
+
+    await renderReviewPage();
+    const input = await screen.findByRole("textbox");
+    fireEvent.change(input, { target: { value: "Fire" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+
+    const strip = await screen.findByRole("group", { name: "Tune grade" });
+    expect(within(strip).getByRole("button", { name: /Again/ })).toBeInTheDocument();
+    expect(within(strip).getByRole("button", { name: /Hard/ })).toBeInTheDocument();
+    expect(within(strip).getByRole("button", { name: /Good/ })).toBeInTheDocument();
+    expect(within(strip).getByRole("button", { name: /Easy/ })).toBeInTheDocument();
+  });
+});
