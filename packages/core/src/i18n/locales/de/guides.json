@@ -38,11 +38,13 @@
       "category": "Erstellung",
       "title": "Leitfaden zur Deck-Erstellung",
       "short_title": "Deck-Erstellung",
-      "summary": "Erstelle klare, wiederverwendbare Decks mit einer Hauptlesung, Vokabellesungen, Lektionsbäumen und getrennten persönlichen Notizen.",
-      "reading_time": "6 Min. Lesezeit",
+      "summary": "Erstelle klare, wiederverwendbare Decks mit Anker- oder Hybrid-Lesungen, kuratierten Alltagsvokabeln, wirksamen Eselsbrücken, Lektionsbäumen und getrennten persönlichen Notizen.",
+      "reading_time": "8 Min. Lesezeit",
       "sections": {
         "why_momiji": "Warum Momiji-Decks anders funktionieren",
         "anchor_reading": "Eine Hauptlesung + Vokabellesungen",
+        "vocab_curation": "Vokabeln & Bedeutungen kuratieren",
+        "mnemonic_craft": "Wirksame Eselsbrücken schreiben",
         "course_trees": "Kursbäume & Duplikat-Erkennung",
         "workbench_workflow": "Werkzeuge im Deck-Editor",
         "overlays_and_locales": "Anpassungen & mehrsprachige Decks"

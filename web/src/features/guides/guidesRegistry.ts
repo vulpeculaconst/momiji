@@ -31,6 +31,8 @@ export const GUIDES: readonly GuideDefinition[] = [
     sections: [
       { id: "why-momiji", labelKey: "items.deck_authoring.sections.why_momiji" },
       { id: "anchor-reading", labelKey: "items.deck_authoring.sections.anchor_reading" },
+      { id: "vocab-curation", labelKey: "items.deck_authoring.sections.vocab_curation" },
+      { id: "mnemonic-craft", labelKey: "items.deck_authoring.sections.mnemonic_craft" },
       { id: "course-trees", labelKey: "items.deck_authoring.sections.course_trees" },
       { id: "workbench-workflow", labelKey: "items.deck_authoring.sections.workbench_workflow" },
       {

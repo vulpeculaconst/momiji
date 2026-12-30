@@ -38,11 +38,13 @@
       "category": "Authoring",
       "title": "Deck Authoring Guide",
       "short_title": "Deck Authoring",
-      "summary": "Build clean, reusable decks using one main reading, vocabulary readings, nested lesson trees, and separate personal notes.",
-      "reading_time": "6 min read",
+      "summary": "Build clean, reusable decks with anchor or hybrid readings, curated everyday vocabulary, evidence-based mnemonics, nested lesson trees, and separate personal notes.",
+      "reading_time": "8 min read",
       "sections": {
         "why_momiji": "Why Momiji decks work differently",
         "anchor_reading": "One main reading + vocabulary readings",
+        "vocab_curation": "Curating vocabulary & meanings",
+        "mnemonic_craft": "Writing effective mnemonics",
         "course_trees": "Course trees & duplicate handling",
         "workbench_workflow": "Deck editor tools",
         "overlays_and_locales": "Customizations & multi-language decks"

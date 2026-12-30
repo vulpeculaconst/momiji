@@ -16,9 +16,13 @@ That makes three everyday workflows natural without duplicating work:
 
 Trying to memorize five to fifteen isolated readings on a single kanji card (<Ja>生</Ja>) creates heavy confusion. Momiji recommends a calmer pattern:
 
-1. **Give each kanji 1 main reading by default** — its primary *on'yomi*, falling back to its primary *kun'yomi* if no *on'yomi* exists.
-2. **Teach extra readings through attached vocabulary** — nest real words under the kanji so each pronunciation arrives in meaningful context (<Ruby base="学生" rt="がくせい" />, <Ruby base="生きる" rt="いきる" />, <Ruby base="生まれる" rt="うまれる" />).
-3. **Choose more or fewer readings intentionally** — turn on extra readings when a course quizzes isolated kanji readings, or turn them all off (*Via vocab only*) when you want to learn readings strictly from vocabulary.
+1. **Give each kanji 1 main reading by default** — its primary *on'yomi* (best for decoding multi-kanji compounds and phonetic families), or its dominant *kun'yomi* when a character is overwhelmingly used standalone or with okurigana (for example, <Ruby base="犬" rt="いぬ" />, <Ruby base="花" rt="はな" />, <Ruby base="泳ぐ" rt="およぐ" />). If you anchor a kanji directly on its *kun'yomi*, skip attaching a redundant 1-kanji vocab card that quizzes the exact same recall twice.
+2. **Teach extra readings through attached vocabulary** — nest real words under the kanji so each pronunciation arrives in meaningful context (<Ruby base="学生" rt="がくせい" />, <Ruby base="生きる" rt="いきる" />, <Ruby base="生まれる" rt="うまれる" />). Keep sound changes (*rendaku* / *handakuon* such as `さんぽ` or `はなび`) inside **vocabulary**, never on isolated kanji cards.
+3. **Choose more or fewer readings intentionally** — turn on 2 core readings when both are high-frequency targets (for example, <Ja>日</Ja>: `ニチ` + `ひ`, or <Ja>月</Ja>: `ゲツ` + `ガツ`) or when a course exam requires isolated kanji readings, or turn them all off (*Via vocab only*) when you want to learn readings strictly from vocabulary. Use dictionary form (`た.べる`) rather than polite stems (`た.べます`).
+
+<GuideCallout tone="note" title="Spread out similar items">
+  Introducing tightly related sets — such as numbers (`一`–`十`), days of the week (`日`–`土`), colors, or antonyms (`大`/`小`, `上`/`下`) — back-to-back makes beginners confuse them faster. Interleaving similar characters and keeping building blocks ahead of composites makes review calmer.
+</GuideCallout>
 
 <AnchorReadingDemo />
 
@@ -26,6 +30,35 @@ Trying to memorize five to fifteen isolated readings on a single kanji card (<Ja
 
 - **Attach under a parent kanji** when the word reinforces a reading of that specific character in your deck (for example, attaching <Ja>生きる</Ja> under <Ja>生</Ja>).
 - **Keep standalone at top level** for kana-only words, irregular words where no single kanji carries the reading (like <Ruby base="今日" rt="きょう" /> or <Ruby base="大人" rt="おとな" />), or quick mining lists. You can attach, move, or detach words later without losing notes or customizations.
+
+<GuideSection id="vocab-curation" title="Curating vocabulary & meanings" />
+
+Clean, everyday cards stick far better than encyclopedic dictionary dumps:
+
+- **One core meaning + helpful synonyms**: Keep each kanji and word focused on **1 crisp primary meaning** and add natural near-synonyms as accepted answers (for example, <Ja>学</Ja>: *study*, synonym *learn*). Use **2 active meanings** only when they are genuinely distinct and important (for example, <Ja>高</Ja>: *high* and *expensive*, or <Ja>金</Ja>: *gold* and *money*).
+- **Keep proper casing & contemporary wording**: Match standard orthography in your target language (for example, capitalizing German nouns in custom synonyms — typed grading remains case-insensitive). Trim archaic or encyclopedic dictionary glosses.
+- **No obscure words just to cover a reading**: Aim for **2–4 high-frequency everyday words** per kanji. If a reading only appears in rare or literary compounds, leave it out rather than adding unused vocabulary.
+- **Pin the everyday reading on multi-reading words**: Words such as <Ruby base="今日" rt="きょう" /> or <Ruby base="日本" rt="にほん" /> carry rare alternate readings in dictionaries. Select only the everyday reading so practice sessions stay calm and focused.
+- **Stick to canonical entries for portable decks**: Decks built strictly from standard dictionary entries export and import cleanly onto any Momiji deployment without missing references. Note usually-kana words carefully before drilling them as kanji reading cards.
+
+<GuideSection id="mnemonic-craft" title="Writing effective mnemonics" />
+
+Good mnemonics are **fast encoding scaffolds** that turn abstract shapes into memorable causal links — not multi-paragraph lore:
+
+1. **One short micro-story (2–3 sentences)**: Aim for something you can grasp in under five seconds. Write in second person (*you*) with 1–2 concrete sensory or causal details (heat, sound, weight, motion, or logical relation).
+2. **Active physical interaction**: Make components *do* something to each other instead of merely standing next to each other. Reserve extra absurdity for stubborn or abstract characters rather than making every card loud.
+3. **Consistent component names**: Always reuse the exact same name for each radical and sub-kanji across your entire deck. Chunk complex kanji into meaningful sub-kanji (<Ja>時</Ja> = <Ja>日</Ja> + <Ja>寺</Ja>) instead of tiny raw strokes.
+4. **3-tier reading priority**:
+   - **Phonetic component (*keisei*) first**: Whenever a reliable phonetic clue explains the *on'yomi* (like <Ja>寺</Ja> → `ジ` in <Ja>時</Ja>, or <Ja>交</Ja> → `コウ` in <Ja>校</Ja>), lead with it.
+   - **Consistent reading-peg entities second**: For frequent *on'yomi* without a phonetic family, assign **one concrete, timeless entity per reading** in the deck's language — strictly separating **short vs. long vowels** (for example, `コ` ≠ `コウ`, `ショ` ≠ `ショウ`, `キョ` ≠ `キョウ`). Place the entity in a **unique situation driven by the kanji's own meaning** so repeated characters do not blur together.
+   - **Context words third**: For multi-mora *kun'yomi*, skip awkward syllable chains and use a crisp acoustic hook or real vocabulary context. On vocab cards that simply combine already-learned anchor readings, omit redundant reading stories — write one only for new readings, *jukujikun*, or *rendaku*.
+5. **Contrast look-alikes explicitly**: When a pair is easy to mix up (such as <Ja>学</Ja> vs. <Ja>字</Ja>, or <Ja>石</Ja> vs. <Ja>右</Ja>), add a short warning callout naming the exact visual difference.
+
+Use Momiji's rich text toolbar to highlight **radicals**, **kanji**, **vocabulary**, and **readings**, add inline **furigana**, and attach calm **note / tip / warning callouts**.
+
+<GuideCallout tone="tip" title="Learning with aphantasia or low visual imagery">
+  Effective mnemonics do **not** require a "mind's eye." Research on aphantasia shows that **spatial layout, causal logic, verbal/sound hooks, phonetic components (*keisei*), and handwriting motor memory** carry recall just as reliably as mental pictures. Focus on how parts relate structurally and logically, lean on sound associations, and write brief personal verbal rules instead of forcing visualization.
+</GuideCallout>
 
 <GuideSection id="course-trees" title="Course trees & duplicate handling" />
 
@@ -45,12 +78,13 @@ When adding kanji with **automatic component expansion** turned on, Momiji avoid
 Inside the **deck editor**, four tools speed up building and organizing a deck:
 
 1. **Quick Add (including multi-kanji paste & component preview)**: Search by character, reading (kana or romaji), meaning, or deck title. Paste multiple kanji at once (e.g., <Ja>生学食</Ja>) to add them together with automatic components and optional *Skip items from earlier decks* filtering. Before adding, Quick Add previews incoming radicals and constituent kanji as toggleable chips so you can exclude any part you don't want.
-2. **Nested Built from & Vocabulary sections**: Auto-added components sit neatly under their introducing kanji in a **Built from** section, clearly separated from attached **Vocabulary** below it. You can detach any component to top level without losing notes or customizations; during practice sessions, study order still introduces components *before* their parent kanji.
+2. **Nested Built from & Vocabulary sections**: Auto-added components sit neatly under their introducing kanji in a **Built from** section, clearly separated from attached **Vocabulary** below it. Keep productive sub-kanji (such as <Ja>寺</Ja> or <Ja>交</Ja>) nested in **Built from** as real kanji rather than cluttering top-level lesson rows, or uncheck noisy fragments in the preview. You can detach any component to top level without losing notes or customizations; during practice sessions in **Deck order**, study order introduces components *before* their parent kanji (whereas **Shuffled** mixes freely).
 3. **Direct reading picker**: Click a kanji row's reading summary (or italic *Via vocab only*) to toggle *on'yomi* and *kun'yomi* readings directly without opening a full dialog.
 4. **Smart Vocab Picker (`+ Vocab`)**: Open the picker beside any kanji to browse suggested words filtered by reading and scoped to:
    - **`Deck` (default)**: Words using kanji already in the current deck or earlier lessons — keeps shared decks self-contained.
    - **`Learned`**: Expands results to kanji you already know from other decks.
    - **`All`**: Shows every matching word in the dictionary, gently flagging words that introduce a kanji missing from your deck.
+5. **Portable JSON import & export (`momiji.deck.v1`)**: Export entire course trees (with notes, overlays, and locales) as JSON to share, back up, or bulk-author multi-unit courses across Momiji instances.
 
 <GuideSection id="overlays-and-locales" title="Customizations & multi-language decks" />
 
