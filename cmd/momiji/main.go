@@ -247,6 +247,7 @@ func runServer(ctx context.Context, cfg config.Config) error {
 		AllowInsecureCookies: cfg.Auth.AllowInsecureCookies,
 		Authenticator:        auth.NewAuthenticatorAdapter(authSvc),
 		Logger:               logger,
+		RouteMaxBodyBytes:    collections.ImportRouteMaxBodyBytes(),
 		RegisterAPI: func(api huma.API) {
 			authHandler.Register(api)
 			usersHandler.Register(api)

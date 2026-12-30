@@ -39,6 +39,7 @@ type Options struct {
 	AllowInsecureCookies bool
 	Authenticator        Authenticator
 	Logger               *slog.Logger
+	RouteMaxBodyBytes    map[string]int64
 	RegisterAPI          func(api huma.API)
 }
 
@@ -135,7 +136,7 @@ func NewServer(opts Options) (http.Handler, error) {
 		Logger(logger),
 		Recover(logger),
 		SecurityHeaders(),
-		MaxBodyBytes(maxRequestBodyBytes),
+		MaxBodyBytesWithOverrides(maxRequestBodyBytes, opts.RouteMaxBodyBytes),
 		csrfMiddleware,
 		Authenticate(opts.Authenticator, opts.AllowInsecureCookies, logger),
 	), nil

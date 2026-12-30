@@ -2365,6 +2365,303 @@ components:
           description: Primary content locale on the exported root deck
           type: string
       type: object
+    DeckImportAttachedItemBody:
+      additionalProperties: false
+      properties:
+        entry:
+          $ref: "#/components/schemas/DeckImportEntryRefBody"
+          description: Portable lexicon entry reference
+        overlay:
+          $ref: "#/components/schemas/DeckImportOverlayBody"
+          description: Optional deck-item overlay customizations
+        role:
+          description: Relationship role under the parent kanji (auto-inferred when omitted)
+          enum:
+            - vocab
+            - component
+          type: string
+      required:
+        - entry
+      type: object
+    DeckImportEntryRefBody:
+      additionalProperties: false
+      properties:
+        character:
+          description: Unicode character (kanji and character-bearing radicals)
+          maxLength: 16
+          type: string
+        displayForm:
+          description: Primary display form (vocab only)
+          maxLength: 128
+          type: string
+        kind:
+          description: Lexicon entry kind (radical, kanji, or vocab)
+          maxLength: 32
+          minLength: 1
+          type: string
+        primaryReading:
+          description: Primary kana reading (vocab only)
+          maxLength: 128
+          type: string
+        slug:
+          description: Portable radical ASCII slug (radicals only)
+          maxLength: 128
+          type: string
+        sources:
+          additionalProperties:
+            type: string
+          description: Optional external dictionary source identifiers keyed by source name
+          maxProperties: 16
+          type: object
+      required:
+        - kind
+      type: object
+    DeckImportItemBody:
+      additionalProperties: false
+      properties:
+        attachedItems:
+          description: Ordered depth-1 component or vocab items attached under this kanji
+          items:
+            $ref: "#/components/schemas/DeckImportAttachedItemBody"
+          maxItems: 2500
+          type: array
+        entry:
+          $ref: "#/components/schemas/DeckImportEntryRefBody"
+          description: Portable lexicon entry reference
+        overlay:
+          $ref: "#/components/schemas/DeckImportOverlayBody"
+          description: Optional deck-item overlay customizations
+      required:
+        - entry
+      type: object
+    DeckImportLocaleOverlayBody:
+      additionalProperties: false
+      properties:
+        meaningMnemonic:
+          description: Deck meaning mnemonic for this locale (RichDoc v1, plain string, or null; max 4000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
+        meaningRules:
+          description: Normalized lowercase canonical meaning rules for this locale (max 200)
+          items:
+            type: string
+          maxItems: 200
+          type: array
+        meaningSelectionMode:
+          description: How canonical meanings are selected for this locale (defaults to all_except_hidden)
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        readingMnemonic:
+          description: Deck reading mnemonic for this locale (RichDoc v1, plain string, or null; max 4000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
+        synonyms:
+          description: Custom deck synonyms for this locale (max 20)
+          items:
+            type: string
+          maxItems: 20
+          type: array
+      type: object
+    DeckImportNodeBody:
+      additionalProperties: false
+      properties:
+        children:
+          description: Ordered child decks
+          items:
+            $ref: "#/components/schemas/DeckImportNodeBody"
+          maxItems: 100
+          type: array
+        description:
+          description: Optional deck description (RichDoc v1, plain string, or null; max 2000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
+        items:
+          description: Ordered top-level items in this deck
+          items:
+            $ref: "#/components/schemas/DeckImportItemBody"
+          maxItems: 2500
+          type: array
+        settings:
+          $ref: "#/components/schemas/DeckImportSettingsBody"
+          description: Optional deck settings
+        title:
+          description: Deck title (1-120 characters)
+          maxLength: 120
+          type: string
+      required:
+        - title
+      type: object
+    DeckImportOverlayBody:
+      additionalProperties: false
+      properties:
+        customReadings:
+          description: Overlay-added custom readings (kanji and vocab only, max 20)
+          items:
+            $ref: "#/components/schemas/CollectionCustomReadingDTO"
+          maxItems: 20
+          type: array
+        note:
+          description: Deck-item study note (RichDoc v1, plain string, or null; max 8000 visible characters)
+          oneOf:
+            - $ref: "#/components/schemas/RichDoc"
+            - type: string
+            - type: "null"
+        readingRules:
+          description: Canonical reading rules (kanji and vocab only, max 50)
+          items:
+            $ref: "#/components/schemas/CollectionReadingRuleDTO"
+          maxItems: 50
+          type: array
+        readingSelectionMode:
+          description: How canonical readings are selected (defaults to all_except_hidden)
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        translations:
+          additionalProperties:
+            $ref: "#/components/schemas/DeckImportLocaleOverlayBody"
+          description: Per-locale meaning, synonym, and mnemonic overlays keyed by locale tag
+          maxProperties: 32
+          type: object
+      type: object
+    DeckImportPayloadBody:
+      additionalProperties: false
+      properties:
+        deck:
+          $ref: "#/components/schemas/DeckImportNodeBody"
+          description: Root deck tree to import
+        exportedAt:
+          description: Optional original export timestamp
+          format: date-time
+          type: string
+        format:
+          description: Portable deck export format identifier (momiji.deck.v1)
+          maxLength: 64
+          minLength: 1
+          type: string
+      required:
+        - format
+        - deck
+      type: object
+    DeckImportResultDTO:
+      additionalProperties: false
+      properties:
+        collection:
+          $ref: "#/components/schemas/CollectionDetailDTO"
+          description: Created root or child collection detail
+        deckCount:
+          description: Total number of decks created across the imported subtree
+          format: int64
+          type: integer
+        importedItemCount:
+          description: Total number of items created across the imported subtree
+          format: int64
+          type: integer
+        skippedDuplicateCount:
+          description: Number of duplicate entry references skipped within the same deck
+          format: int64
+          type: integer
+        unresolvedItems:
+          description: Entry references skipped because they could not be resolved
+          items:
+            $ref: "#/components/schemas/DeckImportUnresolvedItemDTO"
+          type: array
+        warnings:
+          description: Non-fatal normalization warnings emitted during import
+          items:
+            $ref: "#/components/schemas/DeckImportWarningDTO"
+          type: array
+      required:
+        - collection
+        - deckCount
+        - importedItemCount
+        - skippedDuplicateCount
+        - unresolvedItems
+        - warnings
+      type: object
+    DeckImportSettingsBody:
+      additionalProperties: false
+      properties:
+        defaultIncludeComponents:
+          description: Default component expansion mode
+          enum:
+            - none
+            - direct
+            - recursive
+          type: string
+        defaultSkipEarlierItems:
+          description: Default skip-earlier-items toggle
+          type: boolean
+        enabledLocales:
+          description: Enabled content locales (root imports only)
+          items:
+            type: string
+          maxItems: 32
+          type: array
+        primaryLocale:
+          description: Primary content locale (root imports only)
+          maxLength: 16
+          type: string
+      type: object
+    DeckImportUnresolvedItemDTO:
+      additionalProperties: false
+      properties:
+        deckPath:
+          description: Slash-delimited deck path within the imported tree
+          type: string
+        key:
+          description: Lookup key for the unresolved entry
+          type: string
+        kind:
+          description: Requested entry kind
+          type: string
+        label:
+          description: Human-readable label for the unresolved entry
+          type: string
+        reason:
+          description: Reason the entry could not be resolved
+          enum:
+            - not_found
+            - ambiguous
+            - unsupported_kind
+          type: string
+      required:
+        - deckPath
+        - kind
+        - key
+        - label
+        - reason
+      type: object
+    DeckImportWarningDTO:
+      additionalProperties: false
+      properties:
+        code:
+          description: Machine-readable warning code
+          enum:
+            - detached_children_promoted
+            - overlay_locale_dropped
+            - overlay_rule_pruned
+          type: string
+        deckPath:
+          description: Slash-delimited deck path within the imported tree
+          type: string
+        detail:
+          description: Context detail (entry label or locale tag)
+          type: string
+      required:
+        - code
+        - deckPath
+        - detail
+      type: object
     DerivedRadicalRefDTO:
       additionalProperties: false
       properties:
@@ -2840,6 +3137,39 @@ components:
         - buriedSiblingCount
         - nextDueAt
         - replayed
+      type: object
+    ImportCollectionBody:
+      additionalProperties: false
+      properties:
+        includeNotes:
+          description: Include deck-item study notes from the import (defaults to true)
+          type: boolean
+        parentId:
+          description: Optional parent collection public ID to import as a child sub-deck
+          maxLength: 32
+          type: string
+        payload:
+          $ref: "#/components/schemas/DeckImportPayloadBody"
+          description: Portable momiji.deck.v1 deck payload
+        titleOverride:
+          description: Optional replacement title for the imported root deck
+          maxLength: 120
+          type: string
+        unresolvedEntryPolicy:
+          default: skip
+          description: How to handle entries that cannot be resolved in the local lexicon (skip or fail)
+          enum:
+            - skip
+            - fail
+          type: string
+        visibility:
+          description: Visibility for root imports (defaults to private; publishing requires curator/admin)
+          enum:
+            - private
+            - published
+          type: string
+      required:
+        - payload
       type: object
     InviteDTO:
       additionalProperties: false
@@ -12467,6 +12797,94 @@ paths:
         - sessionCookie: []
         - bearerAuth: []
       summary: Create collection
+      tags:
+        - collections
+  /api/v1/collections/import:
+    post:
+      description: Imports a portable momiji.deck.v1 JSON payload into a new root collection or as a child sub-deck under parentId.
+      operationId: importCollection
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportCollectionBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeckImportResultDTO"
+          description: Created
+          headers:
+            Location:
+              schema:
+                description: Canonical URI of the imported collection
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unsupported Media Type
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Import collection subtree
       tags:
         - collections
   /api/v1/collections/{collectionId}:

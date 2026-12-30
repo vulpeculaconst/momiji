@@ -644,3 +644,56 @@ func TestAuthenticatorFailClosedBlankAuthAndMultiXFF(t *testing.T) {
 		t.Fatalf("authenticator deadline = %d %s, want 503 service_unavailable", recDeadline.Code, recDeadline.Body.String())
 	}
 }
+
+func TestMaxBodyBytesWithOverrides(t *testing.T) {
+	overrides := map[string]int64{
+		"POST /api/v1/large": 64,
+	}
+	mw := server.MaxBodyBytesWithOverrides(16, overrides)
+	// Mutating caller's map after middleware construction must have no effect.
+	overrides["POST /api/v1/large"] = 4
+	overrides["POST /api/v1/other"] = 1024
+
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.ReadAll(r.Body)
+		if err != nil {
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+				w.WriteHeader(http.StatusRequestEntityTooLarge)
+				return
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	h := mw(inner)
+
+	send := func(method, path string, size int) int {
+		t.Helper()
+		req := httptest.NewRequest(method, path, bytes.NewReader(bytes.Repeat([]byte("a"), size)))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	// Exact override allows > default (16) up to override (64), rejects > override.
+	if code := send(http.MethodPost, "/api/v1/large", 48); code != http.StatusOK {
+		t.Fatalf("POST /api/v1/large 48B status = %d, want 200", code)
+	}
+	if code := send(http.MethodPost, "/api/v1/large", 65); code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("POST /api/v1/large 65B status = %d, want 413", code)
+	}
+
+	// Different method on same path stays at default limit (16).
+	if code := send(http.MethodPut, "/api/v1/large", 24); code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("PUT /api/v1/large 24B status = %d, want 413", code)
+	}
+
+	// Different path stays at default limit (16), ignoring post-construction mutation.
+	if code := send(http.MethodPost, "/api/v1/other", 16); code != http.StatusOK {
+		t.Fatalf("POST /api/v1/other 16B status = %d, want 200", code)
+	}
+	if code := send(http.MethodPost, "/api/v1/other", 24); code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("POST /api/v1/other 24B status = %d, want 413", code)
+	}
+}

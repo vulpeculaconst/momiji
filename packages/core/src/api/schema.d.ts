@@ -300,6 +300,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import collection subtree
+         * @description Imports a portable momiji.deck.v1 JSON payload into a new root collection or as a child sub-deck under parentId.
+         */
+        post: operations["importCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collections/{collectionId}": {
         parameters: {
             query?: never;
@@ -2952,6 +2972,158 @@ export interface components {
             /** @description Primary content locale on the exported root deck */
             primaryLocale?: string;
         };
+        DeckImportAttachedItemBody: {
+            /** @description Portable lexicon entry reference */
+            entry: components["schemas"]["DeckImportEntryRefBody"];
+            /** @description Optional deck-item overlay customizations */
+            overlay?: components["schemas"]["DeckImportOverlayBody"];
+            /**
+             * @description Relationship role under the parent kanji (auto-inferred when omitted)
+             * @enum {string}
+             */
+            role?: "vocab" | "component";
+        };
+        DeckImportEntryRefBody: {
+            /** @description Unicode character (kanji and character-bearing radicals) */
+            character?: string;
+            /** @description Primary display form (vocab only) */
+            displayForm?: string;
+            /** @description Lexicon entry kind (radical, kanji, or vocab) */
+            kind: string;
+            /** @description Primary kana reading (vocab only) */
+            primaryReading?: string;
+            /** @description Portable radical ASCII slug (radicals only) */
+            slug?: string;
+            /** @description Optional external dictionary source identifiers keyed by source name */
+            sources?: {
+                [key: string]: string;
+            };
+        };
+        DeckImportItemBody: {
+            /** @description Ordered depth-1 component or vocab items attached under this kanji */
+            attachedItems?: components["schemas"]["DeckImportAttachedItemBody"][];
+            /** @description Portable lexicon entry reference */
+            entry: components["schemas"]["DeckImportEntryRefBody"];
+            /** @description Optional deck-item overlay customizations */
+            overlay?: components["schemas"]["DeckImportOverlayBody"];
+        };
+        DeckImportLocaleOverlayBody: {
+            /** @description Deck meaning mnemonic for this locale (RichDoc v1, plain string, or null; max 4000 visible characters) */
+            meaningMnemonic?: components["schemas"]["RichDoc"] | string | null;
+            /** @description Normalized lowercase canonical meaning rules for this locale (max 200) */
+            meaningRules?: string[];
+            /**
+             * @description How canonical meanings are selected for this locale (defaults to all_except_hidden)
+             * @enum {string}
+             */
+            meaningSelectionMode?: "all_except_hidden" | "selected_only";
+            /** @description Deck reading mnemonic for this locale (RichDoc v1, plain string, or null; max 4000 visible characters) */
+            readingMnemonic?: components["schemas"]["RichDoc"] | string | null;
+            /** @description Custom deck synonyms for this locale (max 20) */
+            synonyms?: string[];
+        };
+        DeckImportNodeBody: {
+            /** @description Ordered child decks */
+            children?: components["schemas"]["DeckImportNodeBody"][];
+            /** @description Optional deck description (RichDoc v1, plain string, or null; max 2000 visible characters) */
+            description?: components["schemas"]["RichDoc"] | string | null;
+            /** @description Ordered top-level items in this deck */
+            items?: components["schemas"]["DeckImportItemBody"][];
+            /** @description Optional deck settings */
+            settings?: components["schemas"]["DeckImportSettingsBody"];
+            /** @description Deck title (1-120 characters) */
+            title: string;
+        };
+        DeckImportOverlayBody: {
+            /** @description Overlay-added custom readings (kanji and vocab only, max 20) */
+            customReadings?: components["schemas"]["CollectionCustomReadingDTO"][];
+            /** @description Deck-item study note (RichDoc v1, plain string, or null; max 8000 visible characters) */
+            note?: components["schemas"]["RichDoc"] | string | null;
+            /** @description Canonical reading rules (kanji and vocab only, max 50) */
+            readingRules?: components["schemas"]["CollectionReadingRuleDTO"][];
+            /**
+             * @description How canonical readings are selected (defaults to all_except_hidden)
+             * @enum {string}
+             */
+            readingSelectionMode?: "all_except_hidden" | "selected_only";
+            /** @description Per-locale meaning, synonym, and mnemonic overlays keyed by locale tag */
+            translations?: {
+                [key: string]: components["schemas"]["DeckImportLocaleOverlayBody"];
+            };
+        };
+        DeckImportPayloadBody: {
+            /** @description Root deck tree to import */
+            deck: components["schemas"]["DeckImportNodeBody"];
+            /**
+             * Format: date-time
+             * @description Optional original export timestamp
+             */
+            exportedAt?: string;
+            /** @description Portable deck export format identifier (momiji.deck.v1) */
+            format: string;
+        };
+        DeckImportResultDTO: {
+            /** @description Created root or child collection detail */
+            collection: components["schemas"]["CollectionDetailDTO"];
+            /**
+             * Format: int64
+             * @description Total number of decks created across the imported subtree
+             */
+            deckCount: number;
+            /**
+             * Format: int64
+             * @description Total number of items created across the imported subtree
+             */
+            importedItemCount: number;
+            /**
+             * Format: int64
+             * @description Number of duplicate entry references skipped within the same deck
+             */
+            skippedDuplicateCount: number;
+            /** @description Entry references skipped because they could not be resolved */
+            unresolvedItems: components["schemas"]["DeckImportUnresolvedItemDTO"][];
+            /** @description Non-fatal normalization warnings emitted during import */
+            warnings: components["schemas"]["DeckImportWarningDTO"][];
+        };
+        DeckImportSettingsBody: {
+            /**
+             * @description Default component expansion mode
+             * @enum {string}
+             */
+            defaultIncludeComponents?: "none" | "direct" | "recursive";
+            /** @description Default skip-earlier-items toggle */
+            defaultSkipEarlierItems?: boolean;
+            /** @description Enabled content locales (root imports only) */
+            enabledLocales?: string[];
+            /** @description Primary content locale (root imports only) */
+            primaryLocale?: string;
+        };
+        DeckImportUnresolvedItemDTO: {
+            /** @description Slash-delimited deck path within the imported tree */
+            deckPath: string;
+            /** @description Lookup key for the unresolved entry */
+            key: string;
+            /** @description Requested entry kind */
+            kind: string;
+            /** @description Human-readable label for the unresolved entry */
+            label: string;
+            /**
+             * @description Reason the entry could not be resolved
+             * @enum {string}
+             */
+            reason: "not_found" | "ambiguous" | "unsupported_kind";
+        };
+        DeckImportWarningDTO: {
+            /**
+             * @description Machine-readable warning code
+             * @enum {string}
+             */
+            code: "detached_children_promoted" | "overlay_locale_dropped" | "overlay_rule_pruned";
+            /** @description Slash-delimited deck path within the imported tree */
+            deckPath: string;
+            /** @description Context detail (entry label or locale tag) */
+            detail: string;
+        };
         DerivedRadicalRefDTO: {
             /** @description Optional Unicode character */
             character?: string | null;
@@ -3226,6 +3398,27 @@ export interface components {
              * @description Updated monotonic card version.
              */
             version: number;
+        };
+        ImportCollectionBody: {
+            /** @description Include deck-item study notes from the import (defaults to true) */
+            includeNotes?: boolean;
+            /** @description Optional parent collection public ID to import as a child sub-deck */
+            parentId?: string;
+            /** @description Portable momiji.deck.v1 deck payload */
+            payload: components["schemas"]["DeckImportPayloadBody"];
+            /** @description Optional replacement title for the imported root deck */
+            titleOverride?: string;
+            /**
+             * @description How to handle entries that cannot be resolved in the local lexicon (skip or fail)
+             * @default skip
+             * @enum {string}
+             */
+            unresolvedEntryPolicy: "skip" | "fail";
+            /**
+             * @description Visibility for root imports (defaults to private; publishing requires curator/admin)
+             * @enum {string}
+             */
+            visibility?: "private" | "published";
         };
         InviteDTO: {
             /**
@@ -9437,6 +9630,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectionDetailDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    importCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportCollectionBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckImportResultDTO"];
                 };
             };
             /** @description Bad Request */

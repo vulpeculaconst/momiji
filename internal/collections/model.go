@@ -15,6 +15,10 @@ const (
 	DefaultLocale      = "en"
 	DeckExportFormatV1 = "momiji.deck.v1"
 
+	MaxImportBodyBytes   int64 = 5 << 20 // 5 MiB
+	MaxImportCollections       = 200
+	MaxImportTotalItems        = 10000
+
 	MaxOwnedRootCollectionsPerUser = 200
 	// MaxCollectionDepth is the maximum tree depth below a root collection (root is depth 0).
 	MaxCollectionDepth           = 5
@@ -749,4 +753,72 @@ type DeckExport struct {
 	Format     string
 	ExportedAt time.Time
 	Deck       DeckExportNode
+}
+
+// UnresolvedEntryPolicy controls how deck import reacts when an entry reference
+// cannot be uniquely resolved in the local lexicon.
+type UnresolvedEntryPolicy string
+
+const (
+	UnresolvedEntryPolicySkip UnresolvedEntryPolicy = "skip"
+	UnresolvedEntryPolicyFail UnresolvedEntryPolicy = "fail"
+)
+
+// Valid reports whether p is a supported unresolved-entry import policy.
+func (p UnresolvedEntryPolicy) Valid() bool {
+	return p == UnresolvedEntryPolicySkip || p == UnresolvedEntryPolicyFail
+}
+
+// UnresolvedEntryReason classifies why an imported entry reference could not be resolved.
+type UnresolvedEntryReason string
+
+const (
+	UnresolvedReasonNotFound        UnresolvedEntryReason = "not_found"
+	UnresolvedReasonAmbiguous       UnresolvedEntryReason = "ambiguous"
+	UnresolvedReasonUnsupportedKind UnresolvedEntryReason = "unsupported_kind"
+)
+
+// ImportWarningCode identifies a non-fatal adjustment made during deck import.
+type ImportWarningCode string
+
+const (
+	ImportWarningDetachedChildrenPromoted ImportWarningCode = "detached_children_promoted"
+	ImportWarningOverlayLocaleDropped     ImportWarningCode = "overlay_locale_dropped"
+	ImportWarningOverlayRulePruned        ImportWarningCode = "overlay_rule_pruned"
+)
+
+// DeckImportInput holds parameters for importing a portable momiji.deck.v1 payload.
+type DeckImportInput struct {
+	ParentID              *string
+	Visibility            authz.CollectionVisibility
+	TitleOverride         *string
+	IncludeNotes          bool
+	UnresolvedEntryPolicy UnresolvedEntryPolicy
+	Payload               DeckExport
+}
+
+// DeckImportUnresolvedItem reports an entry reference that could not be matched in the local lexicon.
+type DeckImportUnresolvedItem struct {
+	DeckPath string
+	Kind     EntryKind
+	Key      string
+	Label    string
+	Reason   UnresolvedEntryReason
+}
+
+// DeckImportWarning reports a non-fatal normalization or fallback applied during import.
+type DeckImportWarning struct {
+	Code     ImportWarningCode
+	DeckPath string
+	Detail   string
+}
+
+// DeckImportResult summarizes the outcome of Service.Import.
+type DeckImportResult struct {
+	Collection            CollectionDetail
+	DeckCount             int
+	ImportedItemCount     int
+	SkippedDuplicateCount int
+	UnresolvedItems       []DeckImportUnresolvedItem
+	Warnings              []DeckImportWarning
 }

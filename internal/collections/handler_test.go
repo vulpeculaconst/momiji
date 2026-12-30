@@ -102,10 +102,11 @@ func newHTTPTestEnvWithLimiter(t *testing.T, logBuf *bytes.Buffer, withLimiter b
 	}
 
 	srv, err := server.NewServer(server.Options{
-		Health:        database,
-		Logger:        logger,
-		Authenticator: authMap,
-		RegisterAPI:   h.Register,
+		Health:            database,
+		Logger:            logger,
+		Authenticator:     authMap,
+		RouteMaxBodyBytes: collections.ImportRouteMaxBodyBytes(),
+		RegisterAPI:       h.Register,
 	})
 	if err != nil {
 		t.Fatalf("server.NewServer: %v", err)

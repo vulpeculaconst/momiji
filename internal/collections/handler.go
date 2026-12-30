@@ -112,6 +112,20 @@ func (h *Handler) Register(api huma.API) {
 	}, h.createCollection)
 
 	huma.Register(grp, huma.Operation{
+		OperationID:   "importCollection",
+		Method:        http.MethodPost,
+		Path:          "/import",
+		Summary:       "Import collection subtree",
+		Description:   "Imports a portable momiji.deck.v1 JSON payload into a new root collection or as a child sub-deck under parentId.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusCreated,
+		MaxBodyBytes:  MaxImportBodyBytes,
+		Middlewares:   huma.Middlewares{h.writePreBodyAuthAndRateLimit(api, "importCollection")},
+		Security:      sec,
+		Errors:        writeErrors,
+	}, h.importCollection)
+
+	huma.Register(grp, huma.Operation{
 		OperationID:   "getCollection",
 		Method:        http.MethodGet,
 		Path:          "/{collectionId}",
@@ -991,6 +1005,25 @@ func (h *Handler) exportCollection(ctx context.Context, input *ExportCollectionI
 	}, nil
 }
 
+func (h *Handler) importCollection(ctx context.Context, input *ImportCollectionInput) (*ImportCollectionOutput, error) {
+	// Authentication and per-user write rate limiting run pre-body in
+	// writePreBodyAuthAndRateLimit so unauthorized/throttled callers fail
+	// before Huma reads up to MaxImportBodyBytes (5 MiB).
+	actor := authz.PrincipalFromContext(ctx)
+	domainInput, err := toDomainImportInput(input.Body)
+	if err != nil {
+		return nil, h.mapError(ctx, "importCollection", err)
+	}
+	res, err := h.service.Import(ctx, actor, domainInput)
+	if err != nil {
+		return nil, h.mapError(ctx, "importCollection", err)
+	}
+	return &ImportCollectionOutput{
+		Location: fmt.Sprintf("/api/v1/collections/%s", res.Collection.ID),
+		Body:     toDeckImportResultDTO(res),
+	}, nil
+}
+
 func (h *Handler) subscribeCollection(ctx context.Context, input *CollectionPathInput) (*SubscribeCollectionOutput, error) {
 	actor := authz.PrincipalFromContext(ctx)
 	if err := h.authorizeAndRateLimitWrite(ctx, "subscribeCollection", actor); err != nil {
@@ -1113,6 +1146,29 @@ func (h *Handler) authorizeAndRateLimitWrite(ctx context.Context, op string, act
 	return nil
 }
 
+func (h *Handler) writePreBodyAuthAndRateLimit(api huma.API, op string) func(ctx huma.Context, next func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		reqCtx := ctx.Context()
+		actor := authz.PrincipalFromContext(reqCtx)
+		if err := h.authorizeAndRateLimitWrite(reqCtx, op, actor); err != nil {
+			if headersErr, ok := errors.AsType[huma.HeadersError](err); ok {
+				for k, vals := range headersErr.GetHeaders() {
+					for _, v := range vals {
+						ctx.AppendHeader(k, v)
+					}
+				}
+			}
+			status := http.StatusInternalServerError
+			if statusErr, ok := errors.AsType[huma.StatusError](err); ok {
+				status = statusErr.GetStatus()
+			}
+			_ = huma.WriteErr(api, ctx, status, "", err)
+			return
+		}
+		next(ctx)
+	}
+}
+
 func (h *Handler) checkShareAndWriteLimit(clientIP, userPublicID string) (time.Duration, bool) {
 	if h.limiter == nil {
 		return 0, true
@@ -1196,6 +1252,8 @@ func (h *Handler) mapError(ctx context.Context, op string, err error) error {
 		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.items.expansion_limit_exceeded", "Component expansion exceeded the per-request limit.")
 	case errors.Is(err, ErrMembersLimitReached):
 		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.members.limit_reached", "Maximum number of members reached.")
+	case errors.Is(err, ErrImportLimitExceeded):
+		apiErr = apierr.New(http.StatusUnprocessableEntity, "collection.import.limit_exceeded", "Imported deck exceeds maximum collection or item limits.")
 	case errors.Is(err, ErrPositionChildOnly):
 		apiErr = apierr.Validation(apierr.ValidationIssue{
 			Field: "position",

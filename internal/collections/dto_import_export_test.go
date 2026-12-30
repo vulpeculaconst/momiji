@@ -31,6 +31,12 @@ func TestBuildExportContentDisposition(t *testing.T) {
 			wantStar:  `filename*=UTF-8''evil%20dir%20sub%20X-Injected%20test.momiji-deck.json`,
 		},
 		{
+			name:      "bidi format and line separator runes stripped",
+			title:     "Deck\u202eSpoof\u2028Line\u2029Para",
+			wantASCII: `filename="Deck-Spoof-Line-Para.momiji-deck.json"`,
+			wantStar:  `filename*=UTF-8''Deck%20Spoof%20Line%20Para.momiji-deck.json`,
+		},
+		{
 			name:      "empty or dots only falls back to deck",
 			title:     "  ...  ",
 			wantASCII: `filename="deck.momiji-deck.json"`,

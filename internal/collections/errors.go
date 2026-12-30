@@ -57,6 +57,8 @@ var (
 	ErrCannotAddOwnerAsMember = errors.New("collections: cannot add owner as member")
 	// ErrMemberUserUnavailable indicates the target username does not exist or the account is disabled.
 	ErrMemberUserUnavailable = errors.New("collections: member user unavailable")
+	// ErrImportLimitExceeded indicates an imported deck exceeds collection or total item caps.
+	ErrImportLimitExceeded = errors.New("collections: import limit exceeded")
 )
 
 // ValidationIssue describes a single domain validation failure.

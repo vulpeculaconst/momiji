@@ -1744,3 +1744,9 @@ WHERE vk.kanji_id = CAST(sqlc.arg('kanji_id') AS INTEGER)
   )
 GROUP BY vkr.reading_norm, vkr.okurigana, vkr.is_irregular
 ORDER BY vkr.is_irregular ASC, vocab_count DESC, vkr.reading_norm ASC, vkr.okurigana ASC;
+
+-- name: ListVocabByDisplayForms :many
+SELECT id, display_form, primary_reading
+FROM vocab
+WHERE display_form IN (sqlc.slice('display_forms'))
+ORDER BY id ASC;

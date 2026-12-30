@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"runtime/debug"
 	"slices"
@@ -333,8 +334,21 @@ func Recover(log *slog.Logger) Middleware {
 
 // MaxBodyBytes bounds request body reads to limit bytes via http.MaxBytesReader.
 func MaxBodyBytes(limit int64) Middleware {
+	return MaxBodyBytesWithOverrides(limit, nil)
+}
+
+// MaxBodyBytesWithOverrides bounds request body reads to defaultLimit bytes via
+// http.MaxBytesReader, applying exact "METHOD /path" route overrides when configured.
+func MaxBodyBytesWithOverrides(defaultLimit int64, overrides map[string]int64) Middleware {
+	cloned := maps.Clone(overrides)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			limit := defaultLimit
+			if len(cloned) > 0 {
+				if override, ok := cloned[r.Method+" "+r.URL.Path]; ok {
+					limit = override
+				}
+			}
 			if limit > 0 && r.Body != nil {
 				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}

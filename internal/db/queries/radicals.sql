@@ -718,3 +718,15 @@ WHERE
               AND (CAST(sqlc.narg('tag_value') AS TEXT) IS NULL OR let.value = CAST(sqlc.narg('tag_value') AS TEXT))
         )
     );
+
+-- name: ListRadicalsBySlugs :many
+SELECT id, slug, character
+FROM radicals
+WHERE slug IN (sqlc.slice('slugs'))
+ORDER BY id ASC;
+
+-- name: ListRadicalsByCharacters :many
+SELECT id, slug, character
+FROM radicals
+WHERE character IN (sqlc.slice('characters'))
+ORDER BY id ASC;

@@ -873,6 +873,98 @@ func (q *Queries) ListRadicals(ctx context.Context, arg ListRadicalsParams) ([]L
 	return items, nil
 }
 
+const listRadicalsByCharacters = `-- name: ListRadicalsByCharacters :many
+SELECT id, slug, character
+FROM radicals
+WHERE character IN (/*SLICE:characters*/?)
+ORDER BY id ASC
+`
+
+type ListRadicalsByCharactersRow struct {
+	ID        int64
+	Slug      string
+	Character sql.NullString
+}
+
+func (q *Queries) ListRadicalsByCharacters(ctx context.Context, characters []sql.NullString) ([]ListRadicalsByCharactersRow, error) {
+	query := listRadicalsByCharacters
+	var queryParams []interface{}
+	if len(characters) > 0 {
+		for _, v := range characters {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:characters*/?", strings.Repeat(",?", len(characters))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:characters*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRadicalsByCharactersRow{}
+	for rows.Next() {
+		var i ListRadicalsByCharactersRow
+		if err := rows.Scan(&i.ID, &i.Slug, &i.Character); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRadicalsBySlugs = `-- name: ListRadicalsBySlugs :many
+SELECT id, slug, character
+FROM radicals
+WHERE slug IN (/*SLICE:slugs*/?)
+ORDER BY id ASC
+`
+
+type ListRadicalsBySlugsRow struct {
+	ID        int64
+	Slug      string
+	Character sql.NullString
+}
+
+func (q *Queries) ListRadicalsBySlugs(ctx context.Context, slugs []string) ([]ListRadicalsBySlugsRow, error) {
+	query := listRadicalsBySlugs
+	var queryParams []interface{}
+	if len(slugs) > 0 {
+		for _, v := range slugs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:slugs*/?", strings.Repeat(",?", len(slugs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:slugs*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRadicalsBySlugsRow{}
+	for rows.Next() {
+		var i ListRadicalsBySlugsRow
+		if err := rows.Scan(&i.ID, &i.Slug, &i.Character); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRadicalsSorted = `-- name: ListRadicalsSorted :many
 WITH sort_opt AS (
     SELECT

@@ -1237,6 +1237,52 @@ func (q *Queries) ListVocabAlignmentPairsByVocabIDs(ctx context.Context, vocabId
 	return items, nil
 }
 
+const listVocabByDisplayForms = `-- name: ListVocabByDisplayForms :many
+SELECT id, display_form, primary_reading
+FROM vocab
+WHERE display_form IN (/*SLICE:display_forms*/?)
+ORDER BY id ASC
+`
+
+type ListVocabByDisplayFormsRow struct {
+	ID             int64
+	DisplayForm    string
+	PrimaryReading string
+}
+
+func (q *Queries) ListVocabByDisplayForms(ctx context.Context, displayForms []string) ([]ListVocabByDisplayFormsRow, error) {
+	query := listVocabByDisplayForms
+	var queryParams []interface{}
+	if len(displayForms) > 0 {
+		for _, v := range displayForms {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:display_forms*/?", strings.Repeat(",?", len(displayForms))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:display_forms*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVocabByDisplayFormsRow{}
+	for rows.Next() {
+		var i ListVocabByDisplayFormsRow
+		if err := rows.Scan(&i.ID, &i.DisplayForm, &i.PrimaryReading); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVocabByFrequencyAsc = `-- name: ListVocabByFrequencyAsc :many
 SELECT
     v.id,

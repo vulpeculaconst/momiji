@@ -4,17 +4,22 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/collections"
+	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/internal/server"
 	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
@@ -674,5 +679,957 @@ func TestHTTPExportCollection(t *testing.T) {
 	rec401 := doHTTP(t, h, http.MethodGet, "/api/v1/collections/"+deck.ID+"/export", "", "", "127.0.0.1:1234")
 	if rec401.Code != http.StatusUnauthorized {
 		t.Fatalf("unauth GET export status = %d, want 401", rec401.Code)
+	}
+}
+
+type seededImportLexicon struct {
+	radFireID       int64
+	radFirePub      string
+	radNoCharPub    string
+	kanjiBurnID     int64
+	kanjiBurnPub    string
+	vocabWithSrcID  int64
+	vocabWithSrcPub string
+	vocabNoSrcPub   string
+}
+
+func seedImportLexicon(t *testing.T, database *db.DB) seededImportLexicon {
+	t.Helper()
+	ctx := t.Context()
+	wq := database.WriteQueries()
+
+	radFireID, radFirePub := seedRadical(t, database, "fire", "火", "Fire")
+	_, radNoCharPub := seedRadical(t, database, "cliff-custom", "", "Cliff")
+	kanjiBurnID, kanjiBurnPub := seedKanji(t, database, "焼", "burn", &radFireID)
+	seedKanjiReading(t, database, kanjiBurnID, "on", "ショウ", "", true, true, 0)
+	seedKanjiReading(t, database, kanjiBurnID, "kun", "や", "く", false, true, 1)
+	if err := wq.InsertKanjiMeaningIgnore(ctx, sqlcgen.InsertKanjiMeaningIgnoreParams{
+		KanjiID:   kanjiBurnID,
+		Locale:    "en",
+		Meaning:   "roast",
+		IsPrimary: 0,
+		SortOrder: 1,
+	}); err != nil {
+		t.Fatalf("InsertKanjiMeaningIgnore en: %v", err)
+	}
+	if err := wq.InsertKanjiMeaningIgnore(ctx, sqlcgen.InsertKanjiMeaningIgnoreParams{
+		KanjiID:   kanjiBurnID,
+		Locale:    "de",
+		Meaning:   "brennen",
+		IsPrimary: 1,
+		SortOrder: 0,
+	}); err != nil {
+		t.Fatalf("InsertKanjiMeaningIgnore de: %v", err)
+	}
+
+	vocabWithSrcID, vocabWithSrcPub := seedVocabRich(t, database, vocabSeed{
+		displayForm:    "焼く",
+		primaryReading: "やく",
+		glossEn:        "to burn",
+		glossDe:        "brennen",
+		primaryKanji:   []int64{kanjiBurnID},
+	})
+	if err := wq.UpsertLexiconEntrySource(ctx, sqlcgen.UpsertLexiconEntrySourceParams{
+		SourceKey:  "dict_a",
+		ExternalID: "1352520",
+		EntryID:    vocabWithSrcID,
+	}); err != nil {
+		t.Fatalf("UpsertLexiconEntrySource dict_a: %v", err)
+	}
+	if err := wq.UpsertLexiconEntrySource(ctx, sqlcgen.UpsertLexiconEntrySourceParams{
+		SourceKey:  "dict_b",
+		ExternalID: "w-42",
+		EntryID:    vocabWithSrcID,
+	}); err != nil {
+		t.Fatalf("UpsertLexiconEntrySource dict_b: %v", err)
+	}
+
+	_, vocabNoSrcPub := seedVocabRich(t, database, vocabSeed{
+		displayForm:    "火事",
+		primaryReading: "かじ",
+		glossEn:        "fire",
+		glossDe:        "Brand",
+	})
+
+	return seededImportLexicon{
+		radFireID:       radFireID,
+		radFirePub:      radFirePub,
+		radNoCharPub:    radNoCharPub,
+		kanjiBurnID:     kanjiBurnID,
+		kanjiBurnPub:    kanjiBurnPub,
+		vocabWithSrcID:  vocabWithSrcID,
+		vocabWithSrcPub: vocabWithSrcPub,
+		vocabNoSrcPub:   vocabNoSrcPub,
+	}
+}
+
+func TestServiceExportImportCrossDBRoundTrip(t *testing.T) {
+	ctx := t.Context()
+
+	// DB A: source instance
+	fA := setupFixture(t)
+	lexA := seedImportLexicon(t, fA.database)
+
+	// DB B: completely separate destination instance with different random public_ids
+	fB := setupFixture(t)
+	_ = seedImportLexicon(t, fB.database)
+
+	incDirect := collections.IncludeComponentsDirect
+	skipTrue := true
+	primaryDe := "de"
+	rootA, err := fA.svc.Create(ctx, fA.owner.principal, collections.CreateInput{
+		Title:       "Roundtrip Master Deck",
+		Description: testFormattedDoc(t, "Rich formatted root description"),
+		Visibility:  authz.VisibilityPrivate,
+		Settings: &collections.CreateSettingsInput{
+			DefaultIncludeComponents: &incDirect,
+			DefaultSkipEarlierItems:  &skipTrue,
+			EnabledLocales:           []string{"en", "de"},
+			PrimaryLocale:            &primaryDe,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create rootA: %v", err)
+	}
+
+	incNone := collections.IncludeComponentsNone
+	skipFalse := false
+	roleComponent := collections.ParentRoleComponent
+	roleVocab := collections.ParentRoleVocab
+	if _, err := fA.svc.AddItems(ctx, fA.owner.principal, rootA.ID, collections.AddItemsInput{
+		IncludeComponents: &incNone,
+		SkipEarlierItems:  &skipFalse,
+		Entries: []collections.AddItemEntryInput{
+			{EntryID: lexA.kanjiBurnPub},
+			{EntryID: lexA.radFirePub, ParentEntryID: &lexA.kanjiBurnPub, ParentRole: &roleComponent},
+			{EntryID: lexA.vocabWithSrcPub, ParentEntryID: &lexA.kanjiBurnPub, ParentRole: &roleVocab},
+			{EntryID: lexA.radNoCharPub, Note: testDoc(t, "Cliff radical note")},
+			{EntryID: lexA.vocabNoSrcPub},
+		},
+	}); err != nil {
+		t.Fatalf("AddItems rootA: %v", err)
+	}
+
+	if _, err := fA.svc.PutItemOverlay(ctx, fA.owner.principal, rootA.ID, lexA.kanjiBurnPub, entryoverlay.DeckOverlay{
+		ReadingSelectionMode: entryoverlay.SelectionSelectedOnly,
+		ReadingRules: []entryoverlay.ReadingKey{
+			{ReadingType: entryoverlay.ReadingTypeKun, Reading: "や", Okurigana: "く"},
+		},
+		CustomReadings: []entryoverlay.CustomReading{
+			{ReadingType: entryoverlay.ReadingTypeKun, Reading: "や", Okurigana: "ける", IsPrimary: true, SortOrder: 0},
+		},
+		Note: testFormattedDoc(t, "Watch okurigana"),
+		Translations: map[string]entryoverlay.DeckLocaleOverlay{
+			"en": {
+				MeaningSelectionMode: entryoverlay.SelectionAllExceptHidden,
+				MeaningRules:         []string{"roast"},
+				Synonyms:             []string{"bake", "grill"},
+				MeaningMnemonic:      testFormattedDoc(t, "Fire burns brightly"),
+				ReadingMnemonic:      testDoc(t, "Show the flame"),
+			},
+			"de": {
+				MeaningSelectionMode: entryoverlay.SelectionSelectedOnly,
+				MeaningRules:         []string{"brennen"},
+				Synonyms:             []string{"backen"},
+				MeaningMnemonic:      testDoc(t, "Feuer brennt hell"),
+			},
+		},
+	}); err != nil {
+		t.Fatalf("PutItemOverlay kanjiBurn: %v", err)
+	}
+	if _, err := fA.svc.PutItemOverlay(ctx, fA.owner.principal, rootA.ID, lexA.vocabWithSrcPub, entryoverlay.DeckOverlay{
+		Note: testDoc(t, "Transitive verb"),
+	}); err != nil {
+		t.Fatalf("PutItemOverlay vocabWithSrc: %v", err)
+	}
+
+	childA, err := fA.svc.CreateChild(ctx, fA.owner.principal, rootA.ID, collections.CreateChildInput{
+		Title:       "Chapter 1",
+		Description: testDoc(t, "Chapter 1 desc"),
+		Settings: &collections.CreateSettingsInput{
+			DefaultIncludeComponents: &incNone,
+			DefaultSkipEarlierItems:  &skipFalse,
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateChild childA: %v", err)
+	}
+	grandA, err := fA.svc.CreateChild(ctx, fA.owner.principal, childA.ID, collections.CreateChildInput{
+		Title: "Section 1.1",
+	})
+	if err != nil {
+		t.Fatalf("CreateChild grandA: %v", err)
+	}
+	if _, err := fA.svc.AddItems(ctx, fA.owner.principal, grandA.ID, collections.AddItemsInput{
+		IncludeComponents: &incNone,
+		SkipEarlierItems:  &skipFalse,
+		Entries:           []collections.AddItemEntryInput{{EntryID: lexA.radFirePub}},
+	}); err != nil {
+		t.Fatalf("AddItems grandA: %v", err)
+	}
+
+	// Export from DB A
+	exportedA, err := fA.svc.Export(ctx, fA.owner.principal, rootA.ID, true)
+	if err != nil {
+		t.Fatalf("Export DB A: %v", err)
+	}
+
+	// Import into separate DB B
+	importedB, err := fB.svc.Import(ctx, fB.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicyFail,
+		Payload:               exportedA,
+	})
+	if err != nil {
+		t.Fatalf("Import DB B: %v", err)
+	}
+	if importedB.DeckCount != 3 || importedB.ImportedItemCount != 6 || importedB.SkippedDuplicateCount != 0 {
+		t.Fatalf("unexpected import counts: decks=%d items=%d dups=%d", importedB.DeckCount, importedB.ImportedItemCount, importedB.SkippedDuplicateCount)
+	}
+	if len(importedB.UnresolvedItems) != 0 || len(importedB.Warnings) != 0 {
+		t.Fatalf("expected clean round-trip, unresolved=%+v warnings=%+v", importedB.UnresolvedItems, importedB.Warnings)
+	}
+
+	// Re-export from DB B and verify exact structural and content equality with DB A's export.
+	exportedB, err := fB.svc.Export(ctx, fB.owner.principal, importedB.Collection.ID, true)
+	if err != nil {
+		t.Fatalf("Export DB B: %v", err)
+	}
+	if !reflect.DeepEqual(exportedA.Deck, exportedB.Deck) {
+		t.Fatalf("cross-DB round-trip mismatch:\nA: %#v\nB: %#v", exportedA.Deck, exportedB.Deck)
+	}
+}
+
+func TestHTTPImportMinimalAndNaturalKeys(t *testing.T) {
+	h, f := newHTTPTestEnv(t, nil)
+	wq := f.database.WriteQueries()
+	ctx := t.Context()
+
+	_, _ = seedRadical(t, f.database, "water", "水", "Water")
+	_, _ = seedKanji(t, f.database, "行", "go", nil)
+	v1ID, _ := seedVocabRich(t, f.database, vocabSeed{
+		displayForm:    "行く",
+		primaryReading: "いく",
+		glossEn:        "to go",
+	})
+	v2ID, _ := seedVocabRich(t, f.database, vocabSeed{
+		displayForm:    "行く",
+		primaryReading: "ゆく",
+		glossEn:        "to go (literary)",
+	})
+	// Attach conflicting dictionary sources to two different vocab entries.
+	if err := wq.UpsertLexiconEntrySource(ctx, sqlcgen.UpsertLexiconEntrySourceParams{
+		SourceKey:  "dict_one",
+		ExternalID: "101",
+		EntryID:    v1ID,
+	}); err != nil {
+		t.Fatalf("UpsertLexiconEntrySource dict_one: %v", err)
+	}
+	if err := wq.UpsertLexiconEntrySource(ctx, sqlcgen.UpsertLexiconEntrySourceParams{
+		SourceKey:  "dict_two",
+		ExternalID: "202",
+		EntryID:    v2ID,
+	}); err != nil {
+		t.Fatalf("UpsertLexiconEntrySource dict_two: %v", err)
+	}
+
+	// Minimal hand-authored JSON: plain-string description/note, radical by character,
+	// vocab by (displayForm, primaryReading), ambiguous vocab without reading, conflicting sources, unsupported kind.
+	rawBody := `{
+		"payload": {
+			"format": "momiji.deck.v1",
+			"deck": {
+				"title": "Hand-Authored Deck",
+				"description": "Plain string description",
+				"items": [
+					{
+						"entry": { "kind": "radical", "character": "水" },
+						"overlay": { "note": "Plain string note" }
+					},
+					{
+						"entry": { "kind": "kanji", "character": "行" },
+						"attachedItems": [
+							{
+								"entry": { "kind": "vocab", "displayForm": "行く", "primaryReading": "いく" }
+							}
+						]
+					},
+					{
+						"entry": { "kind": "vocab", "displayForm": "行く" }
+					},
+					{
+						"entry": { "kind": "vocab", "displayForm": "行く", "sources": { "dict_one": "101", "dict_two": "202" } }
+					},
+					{
+						"entry": { "kind": "grammar", "slug": "te-form" }
+					}
+				]
+			}
+		}
+	}`
+
+	rec := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", rawBody, "owner-tok", "127.0.0.1:1234")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /import status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+	}
+
+	var resp struct {
+		Collection struct {
+			ID          string `json:"id"`
+			Title       string `json:"title"`
+			Description any    `json:"description"`
+		} `json:"collection"`
+		DeckCount             int `json:"deckCount"`
+		ImportedItemCount     int `json:"importedItemCount"`
+		SkippedDuplicateCount int `json:"skippedDuplicateCount"`
+		UnresolvedItems       []struct {
+			DeckPath string `json:"deckPath"`
+			Kind     string `json:"kind"`
+			Key      string `json:"key"`
+			Reason   string `json:"reason"`
+		} `json:"unresolvedItems"`
+		Warnings []any `json:"warnings"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal import response: %v", err)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/api/v1/collections/"+resp.Collection.ID {
+		t.Fatalf("Location = %q, want /api/v1/collections/%s", loc, resp.Collection.ID)
+	}
+	if resp.DeckCount != 1 || resp.ImportedItemCount != 3 || resp.SkippedDuplicateCount != 0 {
+		t.Fatalf("counts = decks:%d items:%d dups:%d, want 1/3/0", resp.DeckCount, resp.ImportedItemCount, resp.SkippedDuplicateCount)
+	}
+	if len(resp.UnresolvedItems) != 3 {
+		t.Fatalf("len(UnresolvedItems) = %d, want 3 (%+v)", len(resp.UnresolvedItems), resp.UnresolvedItems)
+	}
+	if resp.UnresolvedItems[0].Reason != string(collections.UnresolvedReasonAmbiguous) || resp.UnresolvedItems[0].Key != "行く" {
+		t.Fatalf("unresolved[0] = %+v, want ambiguous 行く", resp.UnresolvedItems[0])
+	}
+	if resp.UnresolvedItems[1].Reason != string(collections.UnresolvedReasonAmbiguous) {
+		t.Fatalf("unresolved[1] = %+v, want ambiguous conflicting sources", resp.UnresolvedItems[1])
+	}
+	if resp.UnresolvedItems[2].Reason != string(collections.UnresolvedReasonUnsupportedKind) || resp.UnresolvedItems[2].Kind != "grammar" {
+		t.Fatalf("unresolved[2] = %+v, want unsupported_kind grammar", resp.UnresolvedItems[2])
+	}
+
+	// Verify exported deck preserved plain-string description and note as RichDoc.
+	exp, err := f.svc.Export(ctx, f.owner.principal, resp.Collection.ID, true)
+	if err != nil {
+		t.Fatalf("Export imported deck: %v", err)
+	}
+	if docText(exp.Deck.Description) != "Plain string description" {
+		t.Fatalf("Description = %q", docText(exp.Deck.Description))
+	}
+	if len(exp.Deck.Items) != 2 || docText(exp.Deck.Items[0].Overlay.Note) != "Plain string note" {
+		t.Fatalf("unexpected imported items: %+v", exp.Deck.Items)
+	}
+	if len(exp.Deck.Items[1].AttachedItems) != 1 || exp.Deck.Items[1].AttachedItems[0].Role != collections.ParentRoleVocab {
+		t.Fatalf("expected attached vocab under 行, got %+v", exp.Deck.Items[1].AttachedItems)
+	}
+}
+
+func TestServiceImportChildLocaleInheritance(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+	_ = seedImportLexicon(t, f.database)
+
+	// Parent deck only has "en" enabled.
+	primaryEn := "en"
+	parent, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+		Title:      "English Parent",
+		Visibility: authz.VisibilityPrivate,
+		Settings: &collections.CreateSettingsInput{
+			EnabledLocales: []string{"en"},
+			PrimaryLocale:  &primaryEn,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create parent: %v", err)
+	}
+
+	skipFalse := false
+	primaryDe := "de"
+	res, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		ParentID:              &parent.ID,
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicySkip,
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck: collections.DeckExportNode{
+				Title: "Bilingual Subdeck",
+				Settings: &collections.CollectionSettings{
+					DefaultSkipEarlierItems: &skipFalse,
+					EnabledLocales:          []string{"en", "de"},
+					PrimaryLocale:           &primaryDe,
+				},
+				Items: []collections.DeckExportItem{
+					{
+						Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+						Overlay: &entryoverlay.DeckOverlay{
+							Translations: map[string]entryoverlay.DeckLocaleOverlay{
+								"en": {Synonyms: []string{"scorch"}},
+								"de": {Synonyms: []string{"verbrennen"}},
+							},
+						},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("child Import: %v", err)
+	}
+	if res.Collection.ParentID == nil || *res.Collection.ParentID != parent.ID {
+		t.Fatalf("ParentID = %v, want %s", res.Collection.ParentID, parent.ID)
+	}
+	if !slices.Equal(res.Collection.EffectiveSettings.EnabledLocales, []string{"en"}) {
+		t.Fatalf("EffectiveSettings.EnabledLocales = %v, want [en]", res.Collection.EffectiveSettings.EnabledLocales)
+	}
+	if res.Collection.Settings.DefaultSkipEarlierItems == nil || *res.Collection.Settings.DefaultSkipEarlierItems != false {
+		t.Fatalf("child explicit override DefaultSkipEarlierItems lost: %+v", res.Collection.Settings)
+	}
+	if len(res.Warnings) != 1 ||
+		res.Warnings[0].Code != collections.ImportWarningOverlayLocaleDropped ||
+		res.Warnings[0].Detail != "de" {
+		t.Fatalf("Warnings = %+v, want single overlay_locale_dropped for de", res.Warnings)
+	}
+}
+
+func TestServiceImportUnresolvedPolicies(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+	_ = seedImportLexicon(t, f.database)
+
+	payload := collections.DeckExport{
+		Format: collections.DeckExportFormatV1,
+		Deck: collections.DeckExportNode{
+			Title: "Partial Resolution Deck",
+			Items: []collections.DeckExportItem{
+				{
+					Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "龍"}, // missing
+					AttachedItems: []collections.DeckExportAttachedItem{
+						{
+							Role:  collections.ParentRoleComponent,
+							Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindRadical, Slug: "fire"}, // exists
+						},
+						{
+							Role:  collections.ParentRoleVocab,
+							Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindVocab, DisplayForm: "存在しない語"}, // missing
+						},
+					},
+				},
+			},
+		},
+	}
+
+	// 1. "fail" mode rejects with ValidationError and rolls back completely.
+	_, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicyFail,
+		Payload:               payload,
+	})
+	valErr, ok := errors.AsType[*collections.ValidationError](err)
+	if !ok {
+		t.Fatalf("fail mode err = %v, want *ValidationError", err)
+	}
+	if len(valErr.Issues) != 2 || valErr.Issues[0].Code != "collection.import.entry_unresolved" {
+		t.Fatalf("fail mode issues = %+v", valErr.Issues)
+	}
+	listed, err := f.svc.List(ctx, f.owner.principal, collections.ListFilter{Scope: collections.ScopeMine})
+	if err != nil {
+		t.Fatalf("List mine after rollback: %v", err)
+	}
+	if listed.Total != 0 {
+		t.Fatalf("expected 0 collections after fail-mode rollback, got %d", listed.Total)
+	}
+
+	// 2. "skip" mode skips missing parent & missing vocab, promotes resolved radical to top-level, and emits warning.
+	res, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicySkip,
+		Payload:               payload,
+	})
+	if err != nil {
+		t.Fatalf("skip mode Import: %v", err)
+	}
+	if res.ImportedItemCount != 1 {
+		t.Fatalf("ImportedItemCount = %d, want 1", res.ImportedItemCount)
+	}
+	if len(res.UnresolvedItems) != 2 {
+		t.Fatalf("UnresolvedItems = %+v, want 2", res.UnresolvedItems)
+	}
+	if len(res.Warnings) != 1 || res.Warnings[0].Code != collections.ImportWarningDetachedChildrenPromoted {
+		t.Fatalf("Warnings = %+v, want detached_children_promoted", res.Warnings)
+	}
+	exp, err := f.svc.Export(ctx, f.owner.principal, res.Collection.ID, true)
+	if err != nil {
+		t.Fatalf("Export skipped deck: %v", err)
+	}
+	if len(exp.Deck.Items) != 1 || exp.Deck.Items[0].Entry.Slug != "fire" {
+		t.Fatalf("expected promoted top-level radical 'fire', got %+v", exp.Deck.Items)
+	}
+}
+
+func TestServiceImportStaleOverlayRulePruning(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+	_ = seedImportLexicon(t, f.database)
+
+	payload := collections.DeckExport{
+		Format: collections.DeckExportFormatV1,
+		Deck: collections.DeckExportNode{
+			Title: "Dictionary Drift Deck",
+			Items: []collections.DeckExportItem{
+				{
+					Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+					Overlay: &entryoverlay.DeckOverlay{
+						ReadingSelectionMode: entryoverlay.SelectionSelectedOnly,
+						ReadingRules: []entryoverlay.ReadingKey{
+							{ReadingType: entryoverlay.ReadingTypeKun, Reading: "や", Okurigana: "く"}, // valid
+							{ReadingType: entryoverlay.ReadingTypeOn, Reading: "ヤク", Okurigana: ""},  // stale!
+						},
+						Note: testDoc(t, "Preserve this note"),
+						Translations: map[string]entryoverlay.DeckLocaleOverlay{
+							"en": {
+								MeaningRules:    []string{"roast", "obsolete meaning"},
+								Synonyms:        []string{"char"},
+								MeaningMnemonic: testDoc(t, "Preserve this mnemonic"),
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	// 1. "fail" mode rejects stale rules with ValidationError and rolls back.
+	_, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicyFail,
+		Payload:               payload,
+	})
+	if _, ok := errors.AsType[*collections.ValidationError](err); !ok {
+		t.Fatalf("fail mode stale rule err = %v, want *ValidationError", err)
+	}
+
+	// 2. "skip" mode prunes stale rules with warning while keeping valid rules, synonyms, mnemonics, and note.
+	res, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicySkip,
+		Payload:               payload,
+	})
+	if err != nil {
+		t.Fatalf("skip mode stale rule Import: %v", err)
+	}
+	if len(res.Warnings) != 1 || res.Warnings[0].Code != collections.ImportWarningOverlayRulePruned {
+		t.Fatalf("Warnings = %+v, want overlay_rule_pruned", res.Warnings)
+	}
+
+	exp, err := f.svc.Export(ctx, f.owner.principal, res.Collection.ID, true)
+	if err != nil {
+		t.Fatalf("Export pruned deck: %v", err)
+	}
+	ov := exp.Deck.Items[0].Overlay
+	if ov == nil {
+		t.Fatalf("expected non-nil overlay")
+	}
+	if len(ov.ReadingRules) != 1 || ov.ReadingRules[0].Reading != "や" {
+		t.Fatalf("ReadingRules = %+v, want only valid や.く", ov.ReadingRules)
+	}
+	if !slices.Equal(ov.Translations["en"].MeaningRules, []string{"roast"}) {
+		t.Fatalf("MeaningRules = %v, want [roast]", ov.Translations["en"].MeaningRules)
+	}
+	if !slices.Equal(ov.Translations["en"].Synonyms, []string{"char"}) ||
+		docText(ov.Translations["en"].MeaningMnemonic) != "Preserve this mnemonic" ||
+		docText(ov.Note) != "Preserve this note" {
+		t.Fatalf("expected synonyms, mnemonic, and note to survive pruning: %+v", ov)
+	}
+}
+
+func TestServiceImportDuplicateDedupe(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+	_ = seedImportLexicon(t, f.database)
+
+	res, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicySkip,
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck: collections.DeckExportNode{
+				Title: "Dup Deck",
+				Items: []collections.DeckExportItem{
+					{
+						Entry:   collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+						Overlay: &entryoverlay.DeckOverlay{Note: testDoc(t, "First note wins")},
+						AttachedItems: []collections.DeckExportAttachedItem{
+							{Role: collections.ParentRoleComponent, Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindRadical, Slug: "fire"}},
+							{Role: collections.ParentRoleComponent, Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindRadical, Character: "火"}},
+						},
+					},
+					{
+						Entry:   collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+						Overlay: &entryoverlay.DeckOverlay{Note: testDoc(t, "Duplicate ignored")},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Import dup deck: %v", err)
+	}
+	if res.ImportedItemCount != 2 || res.SkippedDuplicateCount != 2 {
+		t.Fatalf("counts = imported:%d dups:%d, want 2/2", res.ImportedItemCount, res.SkippedDuplicateCount)
+	}
+	exp, err := f.svc.Export(ctx, f.owner.principal, res.Collection.ID, true)
+	if err != nil {
+		t.Fatalf("Export dup deck: %v", err)
+	}
+	if len(exp.Deck.Items) != 1 || docText(exp.Deck.Items[0].Overlay.Note) != "First note wins" {
+		t.Fatalf("first occurrence did not win: %+v", exp.Deck.Items)
+	}
+}
+
+type denyAllWriteLimiter struct{}
+
+func (denyAllWriteLimiter) ClientIP(remoteAddr, _ string) string { return remoteAddr }
+func (denyAllWriteLimiter) CheckUserWrite(string) (time.Duration, bool) {
+	return 3 * time.Second, false
+}
+
+func (denyAllWriteLimiter) CheckCollectionShare(string, string) (time.Duration, bool) {
+	return 3 * time.Second, false
+}
+
+func TestHTTPImportSecurityBodyLimitsAndRateLimit(t *testing.T) {
+	ctx := t.Context()
+	h, f := newHTTPTestEnv(t, nil)
+	_ = seedImportLexicon(t, f.database)
+
+	minimalPublished := `{
+		"visibility": "published",
+		"payload": {
+			"format": "momiji.deck.v1",
+			"deck": { "title": "Published Import", "items": [{ "entry": { "kind": "kanji", "character": "焼" } }] }
+		}
+	}`
+
+	// 1. visibility: "published" -> 403 for regular learner, 201 for curator.
+	rec403 := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", minimalPublished, "owner-tok", "127.0.0.1:1234")
+	if rec403.Code != http.StatusForbidden {
+		t.Fatalf("learner published import status = %d, want 403 (body: %s)", rec403.Code, rec403.Body.String())
+	}
+	recCurator := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", minimalPublished, "curator-tok", "127.0.0.1:1234")
+	if recCurator.Code != http.StatusCreated {
+		t.Fatalf("curator published import status = %d, want 201 (body: %s)", recCurator.Code, recCurator.Body.String())
+	}
+
+	// 2. parentId edit permissions & 404 concealment for unauthorized private parent.
+	privateParent, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+		Title:      "Private Parent",
+		Visibility: authz.VisibilityPrivate,
+	})
+	if err != nil {
+		t.Fatalf("Create privateParent: %v", err)
+	}
+	if _, err := f.svc.AddMember(ctx, f.owner.principal, privateParent.ID, collections.AddMemberInput{
+		Username: f.viewer.row.Username, Role: string(authz.CollectionRoleViewer),
+	}); err != nil {
+		t.Fatalf("AddMember viewer: %v", err)
+	}
+	if _, err := f.svc.AddMember(ctx, f.owner.principal, privateParent.ID, collections.AddMemberInput{
+		Username: f.editor.row.Username, Role: string(authz.CollectionRoleEditor),
+	}); err != nil {
+		t.Fatalf("AddMember editor: %v", err)
+	}
+
+	childImportBody := `{"parentId":"` + privateParent.ID + `","payload":{"format":"momiji.deck.v1","deck":{"title":"Imported Child"}}}`
+	// Stranger -> strict 404 concealment
+	recStranger := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", childImportBody, "stranger-tok", "127.0.0.1:1234")
+	if recStranger.Code != http.StatusNotFound {
+		t.Fatalf("stranger child import status = %d, want 404 (body: %s)", recStranger.Code, recStranger.Body.String())
+	}
+	// Viewer -> 403 forbidden
+	recViewer := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", childImportBody, "viewer-tok", "127.0.0.1:1234")
+	if recViewer.Code != http.StatusForbidden {
+		t.Fatalf("viewer child import status = %d, want 403 (body: %s)", recViewer.Code, recViewer.Body.String())
+	}
+	// Editor -> 201 Created
+	recEditor := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", childImportBody, "editor-tok", "127.0.0.1:1234")
+	if recEditor.Code != http.StatusCreated {
+		t.Fatalf("editor child import status = %d, want 201 (body: %s)", recEditor.Code, recEditor.Body.String())
+	}
+
+	// 3. Body size limits: > 1 MiB succeeds on /import, > 5 MiB returns 413 on /import, > 1 MiB returns 413 on /collections.
+	over1MiBImport := `{"payload":{"format":"momiji.deck.v1","deck":{"title":"Large Import"}}` + strings.Repeat(" ", (1<<20)+1024) + `}`
+	recLargeOK := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", over1MiBImport, "owner-tok", "127.0.0.1:1234")
+	if recLargeOK.Code != http.StatusCreated {
+		t.Fatalf(">1MiB POST /import status = %d, want 201 (body: %s)", recLargeOK.Code, recLargeOK.Body.String())
+	}
+
+	over5MiBImport := `{"payload":{"format":"momiji.deck.v1","deck":{"title":"Too Large"}}` + strings.Repeat(" ", int(collections.MaxImportBodyBytes)+1024) + `}`
+	recTooLarge := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", over5MiBImport, "owner-tok", "127.0.0.1:1234")
+	if recTooLarge.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf(">5MiB POST /import status = %d, want 413", recTooLarge.Code)
+	}
+
+	over1MiBCreate := `{"title":"Regular Create"` + strings.Repeat(" ", (1<<20)+1024) + `}`
+	recCreate413 := doHTTP(t, h, http.MethodPost, "/api/v1/collections", over1MiBCreate, "owner-tok", "127.0.0.1:1234")
+	if recCreate413.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf(">1MiB POST /collections status = %d, want 413", recCreate413.Code)
+	}
+
+	// 4. Rate limit returns 429 + Retry-After + rate_limited code.
+	rlHandler := collections.NewHandler(f.svc, denyAllWriteLimiter{}, slog.New(slog.DiscardHandler))
+	rlSrv, err := server.NewServer(server.Options{
+		Health:            f.database,
+		Logger:            slog.New(slog.DiscardHandler),
+		Authenticator:     tokenAuth{"owner-tok": f.owner.principal},
+		RouteMaxBodyBytes: collections.ImportRouteMaxBodyBytes(),
+		RegisterAPI:       rlHandler.Register,
+	})
+	if err != nil {
+		t.Fatalf("server.NewServer(rl): %v", err)
+	}
+	rec429 := doHTTP(t, rlSrv, http.MethodPost, "/api/v1/collections/import", `{"payload":{"format":"momiji.deck.v1","deck":{"title":"Throttled"}}}`, "owner-tok", "127.0.0.1:1234")
+	if rec429.Code != http.StatusTooManyRequests {
+		t.Fatalf("throttled import status = %d, want 429 (body: %s)", rec429.Code, rec429.Body.String())
+	}
+	if rec429.Header().Get("Retry-After") == "" {
+		t.Fatalf("expected Retry-After header on 429")
+	}
+	var rlErr apiErrorResp
+	if err := json.Unmarshal(rec429.Body.Bytes(), &rlErr); err != nil {
+		t.Fatalf("unmarshal 429: %v", err)
+	}
+	if rlErr.Code != "rate_limited" {
+		t.Fatalf("429 code = %q, want rate_limited", rlErr.Code)
+	}
+
+	// 5. Pre-body auth & rate-limit guard: unauthenticated request with malformed >5 MiB body
+	// returns 401 auth.unauthorized BEFORE body decoding/413, and rate-limited malformed body returns 429.
+	hugeMalformed := "not-valid-json{" + strings.Repeat("x", int(collections.MaxImportBodyBytes)+1024)
+	recUnauthHuge := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", hugeMalformed, "", "127.0.0.1:1234")
+	if recUnauthHuge.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth huge malformed POST /import status = %d, want 401 (body: %s)", recUnauthHuge.Code, recUnauthHuge.Body.String())
+	}
+	var unauthErr apiErrorResp
+	if err := json.Unmarshal(recUnauthHuge.Body.Bytes(), &unauthErr); err != nil {
+		t.Fatalf("unmarshal 401: %v", err)
+	}
+	if unauthErr.Code != "auth.unauthorized" {
+		t.Fatalf("401 code = %q, want auth.unauthorized", unauthErr.Code)
+	}
+
+	recRLMalformed := doHTTP(t, rlSrv, http.MethodPost, "/api/v1/collections/import", hugeMalformed, "owner-tok", "127.0.0.1:1234")
+	if recRLMalformed.Code != http.StatusTooManyRequests {
+		t.Fatalf("rate-limited huge malformed POST /import status = %d, want 429 (body: %s)", recRLMalformed.Code, recRLMalformed.Body.String())
+	}
+}
+
+func TestServiceImportReviewRegressions(t *testing.T) {
+	ctx := t.Context()
+	f := setupFixture(t)
+	lex := seedImportLexicon(t, f.database)
+	_, kanjiOuterPub := seedKanji(t, f.database, "熱", "heat", nil)
+	_, vocabEatPub := seedVocabRich(t, f.database, vocabSeed{
+		displayForm:    "食べる",
+		primaryReading: "たべる",
+		glossEn:        "to eat",
+	})
+	_ = kanjiOuterPub
+	_ = vocabEatPub
+
+	// 1. Contiguous group order on duplicate top-level kanji [A(V1), X, A(V2)] -> [A(0), V1(1), V2(2), X(3)]
+	// and ReorderItems succeeds afterward without ErrInvalidGroupOrder.
+	resGroup, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicySkip,
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck: collections.DeckExportNode{
+				Title: "Contiguous Group Regression",
+				Items: []collections.DeckExportItem{
+					{
+						Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+						AttachedItems: []collections.DeckExportAttachedItem{
+							{Role: collections.ParentRoleVocab, Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindVocab, DisplayForm: "焼く", PrimaryReading: "やく"}},
+						},
+					},
+					{
+						Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindRadical, Slug: "cliff-custom"},
+					},
+					{
+						Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+						AttachedItems: []collections.DeckExportAttachedItem{
+							{Role: collections.ParentRoleVocab, Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindVocab, DisplayForm: "火事", PrimaryReading: "かじ"}},
+						},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Import contiguous group: %v", err)
+	}
+	if resGroup.ImportedItemCount != 4 || resGroup.SkippedDuplicateCount != 1 {
+		t.Fatalf("counts = imported:%d dups:%d, want 4/1", resGroup.ImportedItemCount, resGroup.SkippedDuplicateCount)
+	}
+	listedItems, err := f.svc.ListItems(ctx, f.owner.principal, resGroup.Collection.ID, collections.ListItemsFilter{Limit: 10})
+	if err != nil {
+		t.Fatalf("ListItems: %v", err)
+	}
+	wantOrder := []string{lex.kanjiBurnPub, lex.vocabWithSrcPub, lex.vocabNoSrcPub, lex.radNoCharPub}
+	if len(listedItems.Items) != len(wantOrder) {
+		t.Fatalf("len(listedItems) = %d, want %d", len(listedItems.Items), len(wantOrder))
+	}
+	for i, wantID := range wantOrder {
+		if listedItems.Items[i].Entry.ID != wantID || listedItems.Items[i].Position != i {
+			t.Fatalf("item[%d] = (id:%s pos:%d), want (id:%s pos:%d)", i, listedItems.Items[i].Entry.ID, listedItems.Items[i].Position, wantID, i)
+		}
+	}
+	// Reorder moving cliff-custom before the kanji group must pass checkLiveGroupOrder.
+	if _, err := f.svc.ReorderItems(ctx, f.owner.principal, resGroup.Collection.ID, []string{
+		lex.radNoCharPub, lex.kanjiBurnPub, lex.vocabWithSrcPub, lex.vocabNoSrcPub,
+	}); err != nil {
+		t.Fatalf("ReorderItems after duplicate-kanji import failed: %v", err)
+	}
+
+	// 2. Duplicate kanji whose first occurrence was attached as a component promotes its own
+	// children to top-level AND emits detached_children_promoted warning.
+	resCompDup, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicySkip,
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck: collections.DeckExportNode{
+				Title: "Component Duplicate Promotion",
+				Items: []collections.DeckExportItem{
+					{
+						Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "熱"},
+						AttachedItems: []collections.DeckExportAttachedItem{
+							{Role: collections.ParentRoleComponent, Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"}},
+						},
+					},
+					{
+						Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+						AttachedItems: []collections.DeckExportAttachedItem{
+							{Role: collections.ParentRoleVocab, Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindVocab, DisplayForm: "焼く", PrimaryReading: "やく"}},
+						},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Import component dup: %v", err)
+	}
+	if len(resCompDup.Warnings) != 1 || resCompDup.Warnings[0].Code != collections.ImportWarningDetachedChildrenPromoted {
+		t.Fatalf("Warnings = %+v, want detached_children_promoted", resCompDup.Warnings)
+	}
+
+	// 3. Unicode NFC normalization: NFD-encoded Japanese ("食へ\u3099る" / "たへ\u3099る") resolves "食べる" / "たべる".
+	resNFC, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicyFail,
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck: collections.DeckExportNode{
+				Title: "NFD Vocab Resolution",
+				Items: []collections.DeckExportItem{
+					{
+						Entry: collections.DeckExportEntryRef{
+							Kind:           collections.EntryKindVocab,
+							DisplayForm:    "食へ\u3099る",
+							PrimaryReading: "たへ\u3099る",
+						},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("NFD Import failed: %v", err)
+	}
+	if resNFC.ImportedItemCount != 1 {
+		t.Fatalf("NFD ImportedItemCount = %d, want 1", resNFC.ImportedItemCount)
+	}
+
+	// 4. Explicit empty/whitespace parentId is rejected with collection.invalid_id (never silently falls back to root).
+	emptyParent := "   "
+	_, err = f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		ParentID: &emptyParent,
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck:   collections.DeckExportNode{Title: "Bad Parent"},
+		},
+	})
+	if valErr, ok := errors.AsType[*collections.ValidationError](err); !ok || len(valErr.Issues) == 0 || valErr.Issues[0].Field != "parentId" || valErr.Issues[0].Code != "collection.invalid_id" {
+		t.Fatalf("whitespace parentId err = %v, want parentId collection.invalid_id", err)
+	}
+
+	// 5. Invalid source key/value and translation key rejected with collection.text.invalid.
+	_, err = f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck: collections.DeckExportNode{
+				Title: "Bad Sources",
+				Items: []collections.DeckExportItem{
+					{
+						Entry: collections.DeckExportEntryRef{
+							Kind:      collections.EntryKindKanji,
+							Character: "焼",
+							Sources:   map[string]string{strings.Repeat("k", 65): "1"},
+						},
+						Overlay: &entryoverlay.DeckOverlay{
+							Translations: map[string]entryoverlay.DeckLocaleOverlay{
+								strings.Repeat("x", 20): {Synonyms: []string{"test"}},
+							},
+						},
+					},
+				},
+			},
+		},
+	})
+	if valErr, ok := errors.AsType[*collections.ValidationError](err); !ok || len(valErr.Issues) < 2 {
+		t.Fatalf("bad sources/translations err = %v, want >=2 validation issues", err)
+	}
+
+	// 6. Duplicate sibling titles both emit their own overlay_locale_dropped warning (keyed by node index, not title).
+	resSiblings, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicySkip,
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck: collections.DeckExportNode{
+				Title: "Root EN Only",
+				Children: []collections.DeckExportNode{
+					{
+						Title: "Same Title",
+						Items: []collections.DeckExportItem{{
+							Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+							Overlay: &entryoverlay.DeckOverlay{
+								Translations: map[string]entryoverlay.DeckLocaleOverlay{"de": {Synonyms: []string{"a"}}},
+							},
+						}},
+					},
+					{
+						Title: "Same Title",
+						Items: []collections.DeckExportItem{{
+							Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+							Overlay: &entryoverlay.DeckOverlay{
+								Translations: map[string]entryoverlay.DeckLocaleOverlay{"de": {Synonyms: []string{"b"}}},
+							},
+						}},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("sibling dropped-locale import: %v", err)
+	}
+	if len(resSiblings.Warnings) != 2 {
+		t.Fatalf("expected 2 overlay_locale_dropped warnings (one per sibling), got %+v", resSiblings.Warnings)
 	}
 }

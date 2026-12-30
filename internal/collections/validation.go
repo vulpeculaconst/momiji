@@ -364,7 +364,7 @@ func validatePreviewComponentsInput(in PreviewComponentsInput, eff EffectiveColl
 }
 
 func validateTitle(raw string) (string, []ValidationIssue) {
-	if !utf8.ValidString(raw) || hasUnsafeTextRunes(raw, false) {
+	if !utf8.ValidString(raw) || hasUnsafeTextRunes(raw) {
 		return "", []ValidationIssue{{Field: "title", Code: "collection.text.invalid"}}
 	}
 	clean := norm.NFC.String(strings.TrimSpace(raw))
@@ -412,7 +412,7 @@ func validateRichDoc(field string, doc *richtext.Document, limits richtext.Limit
 }
 
 func validateQueryString(raw string) (string, []ValidationIssue) {
-	if !utf8.ValidString(raw) || hasUnsafeTextRunes(raw, false) {
+	if !utf8.ValidString(raw) || hasUnsafeTextRunes(raw) {
 		return "", []ValidationIssue{{Field: "q", Code: "collection.text.invalid"}}
 	}
 	clean := norm.NFC.String(strings.TrimSpace(raw))
@@ -426,11 +426,8 @@ func validateQueryString(raw string) (string, []ValidationIssue) {
 	return clean, nil
 }
 
-func hasUnsafeTextRunes(s string, allowNewlineTab bool) bool {
+func hasUnsafeTextRunes(s string) bool {
 	for _, r := range s {
-		if allowNewlineTab && (r == '\n' || r == '\t') {
-			continue
-		}
 		if unicode.IsControl(r) || isBidiFormatRune(r) {
 			return true
 		}
@@ -528,7 +525,7 @@ func validateVocabSuggestionsFilter(f VocabSuggestionsFilter) (normalizedVocabSu
 	reading := strings.TrimSpace(norm.NFC.String(f.Reading))
 	if reading != "" {
 		switch {
-		case !utf8.ValidString(reading) || hasUnsafeTextRunes(reading, false) || utf8.RuneCountInString(reading) > MaxVocabSuggestionReadingRune:
+		case !utf8.ValidString(reading) || hasUnsafeTextRunes(reading) || utf8.RuneCountInString(reading) > MaxVocabSuggestionReadingRune:
 			issues = append(issues, ValidationIssue{Field: "reading", Code: "collection.vocab_suggestions.reading_invalid"})
 		case strings.Count(reading, ".") > 1 || strings.HasPrefix(reading, ".") || strings.HasSuffix(reading, "."):
 			issues = append(issues, ValidationIssue{Field: "reading", Code: "collection.vocab_suggestions.reading_invalid"})
