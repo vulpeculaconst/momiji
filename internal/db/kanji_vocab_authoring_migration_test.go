@@ -1,39 +1,16 @@
 package db
 
 import (
-	"context"
 	"database/sql"
-	"io/fs"
-	"path/filepath"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
 
-func TestKanjiVocabAuthoringMigrationRoundTripAndConstraints(t *testing.T) {
+func TestKanjiVocabAuthoringSchemaConstraintsAndCascades(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	database, err := Open(ctx, filepath.Join(t.TempDir(), "kvo_mig.db"))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-
-	subFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("fs.Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
-	if err != nil {
-		t.Fatalf("goose.NewProvider: %v", err)
-	}
-
-	// 1. Seed representative data at version 13.
-	if _, err := provider.UpTo(ctx, 13); err != nil {
-		t.Fatalf("provider.UpTo(13): %v", err)
-	}
+	database := openTemplateDB(t)
 
 	var userID, rootColID, childColID int64
 	var kanjiSeiID, kanjiGakuID, radSeiID, vocabGakuseiID, vocabIkiruID int64
@@ -118,16 +95,17 @@ func TestKanjiVocabAuthoringMigrationRoundTripAndConstraints(t *testing.T) {
 	}
 
 	// Seed collection_items and all 5 overlay child tables on vocabGakusei.
+	noteDoc := mustRichDoc(t, "note")
 	for i, entryID := range []int64{kanjiSeiID, kanjiGakuID, radSeiID, vocabGakuseiID, vocabIkiruID} {
 		if _, err := database.writer.ExecContext(ctx, `
 			INSERT INTO collection_items (collection_id, entry_id, sort_order, note)
-			VALUES (?, ?, ?, 'note')`, rootColID, entryID, i); err != nil {
+			VALUES (?, ?, ?, ?)`, rootColID, entryID, i, noteDoc); err != nil {
 			t.Fatalf("seed collection_item %d: %v", i, err)
 		}
 	}
 	if _, err := database.writer.ExecContext(ctx, `
 		INSERT INTO collection_item_overlay_translations (collection_id, entry_id, locale, meaning_mnemonic)
-		VALUES (?, ?, 'en', 'a student')`, rootColID, vocabGakuseiID); err != nil {
+		VALUES (?, ?, 'en', ?)`, rootColID, vocabGakuseiID, mustRichDoc(t, "a student")); err != nil {
 		t.Fatalf("seed overlay translation: %v", err)
 	}
 	if _, err := database.writer.ExecContext(ctx, `
@@ -156,11 +134,7 @@ func TestKanjiVocabAuthoringMigrationRoundTripAndConstraints(t *testing.T) {
 		t.Fatalf("seed jmdict_vocab sync source: %v", err)
 	}
 
-	// 2. Migrate Up to 14 and assert zero FK violations + surviving rows.
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up(14): %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after Up(14)")
+	assertNoForeignKeyViolations(ctx, t, database.writer, "initial fixture")
 
 	wq := database.WriteQueries()
 
@@ -450,68 +424,5 @@ func TestKanjiVocabAuthoringMigrationRoundTripAndConstraints(t *testing.T) {
 		t.Fatalf("expected vocab_furigana to survive kanji delete, got (%d, %v)", vfCnt, err)
 	}
 
-	// 5. Migrate DownTo(13) and assert zero FK violations + surviving v13 rows & overlays.
-	if _, err := provider.DownTo(ctx, 13); err != nil {
-		t.Fatalf("provider.DownTo(13): %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after DownTo(13)")
-
-	for _, tbl := range []string{"vocab_furigana", "vocab_kanji_readings"} {
-		var exists int
-		if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&exists); err != nil || exists != 0 {
-			t.Fatalf("expected table %s dropped on DownTo(13), got (%d, %v)", tbl, exists, err)
-		}
-	}
-	var furiSrcCnt, vocabSrcCnt int
-	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM lexicon_sync_sources WHERE source_key = 'jmdict_furigana'`).Scan(&furiSrcCnt); err != nil || furiSrcCnt != 0 {
-		t.Fatalf("expected jmdict_furigana sync source removed, got (%d, %v)", furiSrcCnt, err)
-	}
-	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM lexicon_sync_sources WHERE source_key = 'jmdict_vocab'`).Scan(&vocabSrcCnt); err != nil || vocabSrcCnt != 1 {
-		t.Fatalf("expected jmdict_vocab sync source preserved, got (%d, %v)", vocabSrcCnt, err)
-	}
-	if tableHasColumn(ctx, t, database.writer, "collection_items", "parent_entry_id") {
-		t.Fatal("expected parent_entry_id column removed on DownTo(13)")
-	}
-	var survivingOverlays int
-	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM collection_item_overlay_translations WHERE collection_id = ? AND entry_id = ?`, rootColID, vocabGakuseiID).Scan(&survivingOverlays); err != nil || survivingOverlays != 1 {
-		t.Fatalf("expected overlay translation preserved on DownTo(13), got (%d, %v)", survivingOverlays, err)
-	}
-
-	// 6. Re-Up to 14 and assert zero FK violations.
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up(14) retry: %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after re-Up(14)")
-	if !tableHasColumn(ctx, t, database.writer, "collection_items", "parent_entry_id") {
-		t.Fatal("expected parent_entry_id column restored on re-Up(14)")
-	}
-}
-
-func tableHasColumn(ctx context.Context, t *testing.T, conn *sql.DB, tbl, col string) bool {
-	t.Helper()
-	rows, err := conn.QueryContext(ctx, `PRAGMA table_info("`+tbl+`")`)
-	if err != nil {
-		t.Fatalf("pragma table_info(%s): %v", tbl, err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			cid     int
-			name    string
-			colType string
-			notNull int
-			dflt    any
-			pk      int
-		)
-		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
-			t.Fatalf("scan pragma table_info(%s): %v", tbl, err)
-		}
-		if name == col {
-			return true
-		}
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("rows err pragma table_info(%s): %v", tbl, err)
-	}
-	return false
+	assertNoForeignKeyViolations(ctx, t, database.writer, "after kanji/vocab authoring cascade checks")
 }

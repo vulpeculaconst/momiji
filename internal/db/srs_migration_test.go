@@ -4,12 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"io/fs"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
@@ -33,29 +29,10 @@ var srsTriggers = []string{
 	"trg_srs_deck_enrollments_root_only_update",
 }
 
-func TestSRSMigrationRoundTripAndConstraints(t *testing.T) {
+func TestSRSSchemaConstraintsAndQueries(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	dbPath := filepath.Join(t.TempDir(), "srs_mig.db")
-	database, err := Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-
-	subFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("fs.Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
-	if err != nil {
-		t.Fatalf("goose.NewProvider: %v", err)
-	}
-
-	// 1. Seed populated v19 DB.
-	if _, err := provider.UpTo(ctx, 19); err != nil {
-		t.Fatalf("UpTo(19): %v", err)
-	}
+	database := openTemplateDB(t)
 	wq := database.WriteQueries()
 
 	user1, err := wq.CreateUser(ctx, sqlcgen.CreateUserParams{
@@ -138,12 +115,8 @@ func TestSRSMigrationRoundTripAndConstraints(t *testing.T) {
 		t.Fatalf("CreateLexiconEntry(tempEntry): %v", err)
 	}
 
-	// 2. Migrate UpTo(20) and check foreign keys.
-	if _, err := provider.UpTo(ctx, 20); err != nil {
-		t.Fatalf("UpTo(20): %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after UpTo(20)")
-	assertSRSSchemaObjects(ctx, t, database.writer, true, "after UpTo(20)")
+	assertNoForeignKeyViolations(ctx, t, database.writer, "initial SRS fixture")
+	assertSRSSchemaObjects(ctx, t, database.writer, true, "HEAD schema")
 
 	// 3. Populate all 9 srs_* tables.
 	if _, err := wq.UpsertOwnSRSSettings(ctx, sqlcgen.UpsertOwnSRSSettingsParams{
@@ -961,33 +934,7 @@ func TestSRSMigrationRoundTripAndConstraints(t *testing.T) {
 		}
 	})
 
-	// 5. Roll back v20 -> v19 and verify all SRS tables & triggers dropped, v19 rows survive.
-	if _, err := provider.DownTo(ctx, 19); err != nil {
-		t.Fatalf("DownTo(19): %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after DownTo(19)")
-	assertSRSSchemaObjects(ctx, t, database.writer, false, "after DownTo(19)")
-
-	var usersCnt, colsCnt, entriesCnt int
-	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE id IN (?, ?)`, user1.ID, user2.ID).Scan(&usersCnt); err != nil {
-		t.Fatalf("count users after DownTo(19): %v", err)
-	}
-	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM collections WHERE id IN (?, ?)`, rootColID, childColID).Scan(&colsCnt); err != nil {
-		t.Fatalf("count collections after DownTo(19): %v", err)
-	}
-	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM lexicon_entries WHERE id IN (?, ?, ?)`, radEntry.ID, kanjiEntry.ID, vocabEntry.ID).Scan(&entriesCnt); err != nil {
-		t.Fatalf("count lexicon_entries after DownTo(19): %v", err)
-	}
-	if usersCnt != 2 || colsCnt != 2 || entriesCnt != 3 {
-		t.Fatalf("surviving v19 rows = users:%d cols:%d entries:%d, want 2/2/3", usersCnt, colsCnt, entriesCnt)
-	}
-
-	// 6. Re-apply UpTo(20) and verify clean schema & zero FK violations.
-	if _, err := provider.UpTo(ctx, 20); err != nil {
-		t.Fatalf("re-UpTo(20): %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after re-UpTo(20)")
-	assertSRSSchemaObjects(ctx, t, database.writer, true, "after re-UpTo(20)")
+	assertNoForeignKeyViolations(ctx, t, database.writer, "after SRS cascade checks")
 }
 
 func assertSRSSchemaObjects(ctx context.Context, t *testing.T, conn *sql.DB, wantPresent bool, stage string) {

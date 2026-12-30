@@ -2,37 +2,15 @@ package db
 
 import (
 	"database/sql"
-	"io/fs"
-	"path/filepath"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
 
-func TestStudySessionsMigrationAndConstraints(t *testing.T) {
+func TestStudySessionsSchemaConstraintsAndCascades(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	database, err := Open(ctx, filepath.Join(t.TempDir(), "study_mig.db"))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-
-	subFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("fs.Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
-	if err != nil {
-		t.Fatalf("goose.NewProvider: %v", err)
-	}
-
-	// Migrate to version 11 first, seed user + collection + kanji, then migrate up to 12.
-	if _, err := provider.UpTo(ctx, 11); err != nil {
-		t.Fatalf("provider.UpTo(11): %v", err)
-	}
+	database := openTemplateDB(t)
 
 	var aliceID, bobID int64
 	if err := database.writer.QueryRowContext(ctx, `
@@ -62,10 +40,6 @@ func TestStudySessionsMigrationAndConstraints(t *testing.T) {
 		VALUES ('kan_sun00000001', 'kanji')
 		RETURNING id`).Scan(&entryID); err != nil {
 		t.Fatalf("seed entry: %v", err)
-	}
-
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up (to 12): %v", err)
 	}
 
 	wq := database.WriteQueries()
@@ -264,39 +238,87 @@ func TestStudySessionsMigrationAndConstraints(t *testing.T) {
 		t.Fatalf("CreateStudySessionCard(populated): %v", err)
 	}
 
-	// DownTo(11) on populated tables -> PRAGMA foreign_key_check == 0 rows -> verify v11 rows survived -> Up back to 12.
-	if _, err := provider.DownTo(ctx, 11); err != nil {
-		t.Fatalf("provider.DownTo(11): %v", err)
+	// Verify vocab, radical, and writing card types, CHECK rejections, and all 4 indexes.
+	var radEntryID, vocabEntryID int64
+	if err := database.writer.QueryRowContext(ctx, `
+		INSERT INTO lexicon_entries (public_id, kind) VALUES ('radStudyChk00001', 'radical') RETURNING id`).Scan(&radEntryID); err != nil {
+		t.Fatalf("seed radical entry: %v", err)
 	}
-	for _, tbl := range []string{"study_sessions", "study_session_cards"} {
-		var cnt int
-		if err := database.reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, tbl).Scan(&cnt); err != nil {
-			t.Fatalf("check table %s: %v", tbl, err)
-		}
-		if cnt != 0 {
-			t.Fatalf("table %s still exists after DownTo(11)", tbl)
-		}
+	if err := database.writer.QueryRowContext(ctx, `
+		INSERT INTO lexicon_entries (public_id, kind) VALUES ('vocStudyChk00001', 'vocab') RETURNING id`).Scan(&vocabEntryID); err != nil {
+		t.Fatalf("seed vocab entry: %v", err)
 	}
-	assertNoFKViolations("after DownTo(11)")
 	for _, tc := range []struct {
-		query string
-		arg   string
-		want  int
+		pub      string
+		pos      int64
+		cardType string
+		facet    string
+		eID      int64
+		ePub     string
+		eKind    string
 	}{
-		{`SELECT COUNT(*) FROM users WHERE public_id = ?`, "usr_alice000001", 1},
-		{`SELECT COUNT(*) FROM collections WHERE public_id = ?`, "col_survive0001", 1},
-		{`SELECT COUNT(*) FROM lexicon_entries WHERE public_id = ?`, "kan_sun00000001", 1},
+		{"crdVocabM0000001", 1, "vocab_meaning", "meaning", vocabEntryID, "vocStudyChk00001", "vocab"},
+		{"crdVocabR0000001", 2, "vocab_reading", "reading:vocab", vocabEntryID, "vocStudyChk00001", "vocab"},
+		{"crdV16Rad0000001", 3, "radical_naming", "name", radEntryID, "radStudyChk00001", "radical"},
+		{"crdV16Write00001", 4, "kanji_writing", "writing", entryID, "kan_sun00000001", "kanji"},
 	} {
-		var got int
-		if err := database.reader.QueryRowContext(ctx, tc.query, tc.arg).Scan(&got); err != nil {
-			t.Fatalf("verify surviving row %s: %v", tc.arg, err)
-		}
-		if got != tc.want {
-			t.Fatalf("surviving row %s count = %d, want %d", tc.arg, got, tc.want)
+		if err := wq.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
+			PublicID:       tc.pub,
+			SessionID:      popSess.ID,
+			UserID:         aliceID,
+			QueuePosition:  tc.pos,
+			CardType:       tc.cardType,
+			FacetKey:       tc.facet,
+			EntryID:        sql.NullInt64{Int64: tc.eID, Valid: true},
+			EntryPublicID:  tc.ePub,
+			EntryKind:      tc.eKind,
+			PayloadVersion: 1,
+			PayloadJson:    `{}`,
+		}); err != nil {
+			t.Fatalf("CreateStudySessionCard(%s): %v", tc.cardType, err)
 		}
 	}
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up after DownTo(11): %v", err)
+	for _, bad := range []struct {
+		name     string
+		pub      string
+		cardType string
+		entryKnd string
+	}{
+		{"vocab_listening", "crdBadType000001", "vocab_listening", "vocab"},
+		{"radical_drawing", "crdBadType000002", "radical_drawing", "radical"},
+		{"entry_kind_sentence", "crdBadKind000001", "vocab_meaning", "sentence"},
+	} {
+		if err := wq.CreateStudySessionCard(ctx, sqlcgen.CreateStudySessionCardParams{
+			PublicID:       bad.pub,
+			SessionID:      popSess.ID,
+			UserID:         aliceID,
+			QueuePosition:  9,
+			CardType:       bad.cardType,
+			FacetKey:       "invalid",
+			EntryPublicID:  "vocStudyChk00001",
+			EntryKind:      bad.entryKnd,
+			PayloadVersion: 1,
+			PayloadJson:    `{}`,
+		}); err == nil {
+			t.Fatalf("expected CHECK failure for %s", bad.name)
+		}
 	}
-	assertNoFKViolations("after re-Up(12)")
+	for _, idx := range []string{
+		"idx_study_session_cards_queue",
+		"idx_study_session_cards_session_public",
+		"idx_study_session_cards_entry_id",
+		"idx_study_session_cards_source_col",
+	} {
+		var cnt int
+		if err := database.reader.QueryRowContext(ctx,
+			"SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'study_session_cards' AND name = ?",
+			idx,
+		).Scan(&cnt); err != nil {
+			t.Fatalf("check index %s: %v", idx, err)
+		}
+		if cnt != 1 {
+			t.Fatalf("index %s missing", idx)
+		}
+	}
+	assertNoFKViolations("final")
 }

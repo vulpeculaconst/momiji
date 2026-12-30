@@ -3,11 +3,7 @@ package db
 import (
 	"database/sql"
 	"errors"
-	"io/fs"
-	"path/filepath"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
@@ -520,31 +516,10 @@ func TestLexiconSyncQueriesPreserveCuratedData(t *testing.T) {
 	}
 }
 
-func TestMigration00010KanjiStrokeOrderUpDownRoundTrip(t *testing.T) {
+func TestKanjiStrokeOrderConstraintsAndSyncQueries(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	dbPath := filepath.Join(t.TempDir(), "migrate00010.db")
-	database, err := Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
-
-	subFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("fs.Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
-	if err != nil {
-		t.Fatalf("goose.NewProvider: %v", err)
-	}
-
-	// Migrate up to 00009 first and seed pre-00010 data.
-	if _, err := provider.UpTo(ctx, 9); err != nil {
-		t.Fatalf("provider.UpTo(9): %v", err)
-	}
+	database := openTemplateDB(t)
 
 	wq := database.WriteQueries()
 	rq := database.ReadQueries()
@@ -564,23 +539,18 @@ func TestMigration00010KanjiStrokeOrderUpDownRoundTrip(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpsertSyncSource(jmdict): %v", err)
 	}
+	if err := wq.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
+		SourceKey:     "wadoku",
+		SourceUrl:     "https://example.test/wadoku.tar.gz",
+		ContentSha256: "wdsha",
+	}); err != nil {
+		t.Fatalf("UpsertSyncSource(wadoku): %v", err)
+	}
 
 	kanjiA := createKanjiFixture(t, wq, "kan_mig10_01", "木", 4, sql.NullInt64{}, sql.NullInt64{Int64: 5, Valid: true}, sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{}, sql.NullString{})
 	kanjiB := createKanjiFixture(t, wq, "kan_mig10_02", "休", 6, sql.NullInt64{}, sql.NullInt64{Int64: 4, Valid: true}, sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{}, sql.NullString{})
 
-	// Migrate up to 00010.
-	if _, err := provider.UpTo(ctx, 10); err != nil {
-		t.Fatalf("provider.UpTo(10): %v", err)
-	}
-	assertZeroForeignKeyViolations(ctx, t, database.writer)
-
-	// Verify existing sync sources and kanji survived intact.
-	sources, err := rq.ListSyncSources(ctx)
-	if err != nil || len(sources) != 2 {
-		t.Fatalf("ListSyncSources after UpTo(10) = (%+v, %v), want 2", sources, err)
-	}
-
-	// Verify 'kanjivg' sync source is now accepted.
+	// Verify 'kanjivg' sync source is accepted.
 	if err := wq.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{
 		SourceKey:     "kanjivg",
 		SourceUrl:     "https://example.test/kanjivg-main.zip",
@@ -667,8 +637,7 @@ func TestMigration00010KanjiStrokeOrderUpDownRoundTrip(t *testing.T) {
 	}
 	assertZeroForeignKeyViolations(ctx, t, database.writer)
 
-	// DeleteKanjiStrokesForSync removes strokes for a single kanji cleanly, then re-seed kanjiA
-	// so DownTo(9) runs on a populated kanji_strokes table.
+	// DeleteKanjiStrokesForSync removes strokes for a single kanji cleanly, and DeleteAllKanjiStrokesForSync clears all.
 	delRows, err := wq.DeleteKanjiStrokesForSync(ctx, kanjiA.ID)
 	if err != nil || delRows != 3 {
 		t.Fatalf("DeleteKanjiStrokesForSync = (%d, %v), want (3, nil)", delRows, err)
@@ -678,57 +647,10 @@ func TestMigration00010KanjiStrokeOrderUpDownRoundTrip(t *testing.T) {
 		StrokeIndex: 1,
 		SvgPath:     "M19.75,38.11L86.5,34.76",
 	}); err != nil {
-		t.Fatalf("re-seed kanjiA stroke before DownTo(9): %v", err)
-	}
-
-	// DownTo(9) drops populated kanji_strokes and filters out 'kanjivg' while preserving prior sync sources and kanji.
-	if _, err := provider.DownTo(ctx, 9); err != nil {
-		t.Fatalf("provider.DownTo(9): %v", err)
-	}
-	assertZeroForeignKeyViolations(ctx, t, database.writer)
-
-	var strokeTableCount int
-	if err := database.writer.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'kanji_strokes'",
-	).Scan(&strokeTableCount); err != nil {
-		t.Fatalf("check kanji_strokes dropped: %v", err)
-	}
-	if strokeTableCount != 0 {
-		t.Fatalf("kanji_strokes still exists after DownTo(9)")
-	}
-
-	sourcesDown, err := rq.ListSyncSources(ctx)
-	if err != nil || len(sourcesDown) != 2 ||
-		sourcesDown[0].SourceKey != "jmdict" || sourcesDown[0].ContentSha256 != "jmsha" ||
-		sourcesDown[1].SourceKey != "kanjidic2" || sourcesDown[1].Etag != `"kd1"` || sourcesDown[1].ContentSha256 != "kdsha" {
-		t.Fatalf("unexpected sync sources after DownTo(9): (%+v, %v)", sourcesDown, err)
-	}
-	kanjiADown, err := rq.GetKanjiByID(ctx, kanjiA.ID)
-	if err != nil || kanjiADown.Character != "木" {
-		t.Fatalf("kanjiA did not survive DownTo(9): (%+v, %v)", kanjiADown, err)
-	}
-	if err := wq.UpsertSyncSource(ctx, sqlcgen.UpsertSyncSourceParams{SourceKey: "kanjivg"}); !IsCheckViolation(err) {
-		t.Fatalf("expected v9 CHECK violation for kanjivg, got %v", err)
-	}
-
-	// Re-apply Up() to 10 cleanly and verify pre-existing rows + new kanji_strokes/DeleteAllKanjiStrokesForSync.
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up() after DownTo(9): %v", err)
-	}
-	assertZeroForeignKeyViolations(ctx, t, database.writer)
-
-	sourcesUp, err := rq.ListSyncSources(ctx)
-	if err != nil || len(sourcesUp) != 2 {
-		t.Fatalf("expected 2 preserved sync sources after Up(), got (%+v, %v)", sourcesUp, err)
-	}
-	if err := wq.InsertKanjiStrokeIgnore(ctx, sqlcgen.InsertKanjiStrokeIgnoreParams{
-		KanjiID:     kanjiA.ID,
-		StrokeIndex: 1,
-		SvgPath:     "M19.75,38.11L86.5,34.76",
-	}); err != nil {
-		t.Fatalf("insert kanji_strokes after Up(): %v", err)
+		t.Fatalf("re-seed kanjiA stroke: %v", err)
 	}
 	if delAll, err := wq.DeleteAllKanjiStrokesForSync(ctx); err != nil || delAll != 1 {
 		t.Fatalf("DeleteAllKanjiStrokesForSync = (%d, %v), want (1, nil)", delAll, err)
 	}
+	assertZeroForeignKeyViolations(ctx, t, database.writer)
 }

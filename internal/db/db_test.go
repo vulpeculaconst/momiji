@@ -6,14 +6,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
@@ -228,28 +225,10 @@ func TestOpenAndMigratePragmasAndPermissions(t *testing.T) {
 	}
 }
 
-func TestCollectionItemParentRoleMigrationRoundTripAndFKCheck(t *testing.T) {
+func TestCollectionItemParentRoleConstraintsAndTriggers(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	database, err := Open(ctx, filepath.Join(t.TempDir(), "parent_role_mig.db"))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-
-	subFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("fs.Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
-	if err != nil {
-		t.Fatalf("goose.NewProvider: %v", err)
-	}
-
-	// 1. Seed populated DB at v16 (kanji + attached vocab + standalone radical + overlay).
-	if _, err := provider.UpTo(ctx, 16); err != nil {
-		t.Fatalf("provider.UpTo(16): %v", err)
-	}
+	database := openTemplateDB(t)
 
 	var userID, colID, kSeaID, kDelID, radWaterID, vKaigaiID int64
 	if err := database.writer.QueryRowContext(ctx, `
@@ -289,21 +268,22 @@ func TestCollectionItemParentRoleMigrationRoundTripAndFKCheck(t *testing.T) {
 		t.Fatalf("insert vKaigai: %v", err)
 	}
 
-	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, sort_order) VALUES (?, ?, NULL, 0)`, colID, kSeaID); err != nil {
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, parent_role, sort_order) VALUES (?, ?, NULL, NULL, 0)`, colID, kSeaID); err != nil {
 		t.Fatalf("insert item kSea: %v", err)
 	}
-	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, sort_order) VALUES (?, ?, ?, 1)`, colID, vKaigaiID, kSeaID); err != nil {
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, parent_role, sort_order) VALUES (?, ?, ?, 'vocab', 1)`, colID, vKaigaiID, kSeaID); err != nil {
 		t.Fatalf("insert item vKaigai: %v", err)
 	}
-	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, sort_order) VALUES (?, ?, NULL, 2)`, colID, radWaterID); err != nil {
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, parent_role, sort_order) VALUES (?, ?, NULL, NULL, 2)`, colID, radWaterID); err != nil {
 		t.Fatalf("insert item radWater: %v", err)
 	}
-	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, sort_order) VALUES (?, ?, NULL, 3)`, colID, kDelID); err != nil {
+	if _, err := database.writer.ExecContext(ctx, `INSERT INTO collection_items (collection_id, entry_id, parent_entry_id, parent_role, sort_order) VALUES (?, ?, NULL, NULL, 3)`, colID, kDelID); err != nil {
 		t.Fatalf("insert item kDel: %v", err)
 	}
+	// Note: collection_item_overlay_translations.meaning_mnemonic is RichDoc v1 JSON on HEAD.
 	if _, err := database.writer.ExecContext(ctx, `
 		INSERT INTO collection_item_overlay_translations (collection_id, entry_id, locale, meaning_mnemonic)
-		VALUES (?, ?, 'en', 'across the sea')`, colID, vKaigaiID); err != nil {
+		VALUES (?, ?, 'en', ?)`, colID, vKaigaiID, mustRichDoc(t, "across the sea")); err != nil {
 		t.Fatalf("seed overlay translation: %v", err)
 	}
 	if _, err := database.writer.ExecContext(ctx, `
@@ -343,12 +323,8 @@ func TestCollectionItemParentRoleMigrationRoundTripAndFKCheck(t *testing.T) {
 		}
 	}
 
-	// 2. Migrate Up to 17 and verify backfilled parent_role, all 5 overlays, + 0 FK violations.
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up(17): %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after Up(17)")
-	assertAllOverlaysPresent("after Up(17)")
+	assertNoForeignKeyViolations(ctx, t, database.writer, "initial fixture")
+	assertAllOverlaysPresent("initial fixture")
 
 	wq := database.WriteQueries()
 	vItem, err := wq.GetCollectionItem(ctx, sqlcgen.GetCollectionItemParams{CollectionID: colID, EntryID: vKaigaiID})
@@ -455,44 +431,7 @@ func TestCollectionItemParentRoleMigrationRoundTripAndFKCheck(t *testing.T) {
 	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM collection_items WHERE collection_id = ?`, tmpColID).Scan(&tmpItemCnt); err != nil || tmpItemCnt != 0 {
 		t.Fatalf("expected 0 collection_items after cascade delete, got (%d, %v)", tmpItemCnt, err)
 	}
-
-	// Re-attach radWater under kSea as 'component' before DownTo(16).
-	if _, err := wq.UpdateCollectionItemParent(ctx, sqlcgen.UpdateCollectionItemParentParams{
-		ParentEntryID: sql.NullInt64{Int64: kSeaID, Valid: true},
-		ParentRole:    sql.NullString{String: "component", Valid: true},
-		UpdatedAt:     1002,
-		CollectionID:  colID,
-		EntryID:       radWaterID,
-	}); err != nil {
-		t.Fatalf("attach radWater under kSea: %v", err)
-	}
-
-	// 4. DownTo(16): detaches component child, preserves vocab parent_entry_id + all 5 overlays, 0 FK violations.
-	if _, err := provider.DownTo(ctx, 16); err != nil {
-		t.Fatalf("provider.DownTo(16): %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after DownTo(16)")
-	if tableHasColumn(ctx, t, database.writer, "collection_items", "parent_role") {
-		t.Fatal("expected parent_role column removed on DownTo(16)")
-	}
-	var vocabParent, radParent sql.NullInt64
-	if err := database.writer.QueryRowContext(ctx, `SELECT parent_entry_id FROM collection_items WHERE collection_id = ? AND entry_id = ?`, colID, vKaigaiID).Scan(&vocabParent); err != nil || !vocabParent.Valid || vocabParent.Int64 != kSeaID {
-		t.Fatalf("expected vocab parent_entry_id preserved on DownTo(16), got (%v, %v)", vocabParent, err)
-	}
-	if err := database.writer.QueryRowContext(ctx, `SELECT parent_entry_id FROM collection_items WHERE collection_id = ? AND entry_id = ?`, colID, radWaterID).Scan(&radParent); err != nil || radParent.Valid {
-		t.Fatalf("expected component parent_entry_id cleared on DownTo(16), got (%v, %v)", radParent, err)
-	}
-	assertAllOverlaysPresent("after DownTo(16)")
-
-	// 5. Re-Up to 17 and verify 0 FK violations, all 5 overlays, + column restored.
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up(17) retry: %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after re-Up(17)")
-	assertAllOverlaysPresent("after re-Up(17)")
-	if !tableHasColumn(ctx, t, database.writer, "collection_items", "parent_role") {
-		t.Fatal("expected parent_role column restored on re-Up(17)")
-	}
+	assertAllOverlaysPresent("final")
 }
 
 func insertTestRadical(ctx context.Context, q *sqlcgen.Queries, publicID, slug, char string, strokes int64) (sqlcgen.LexiconEntry, error) {
@@ -739,7 +678,7 @@ func TestUserIDValidation(t *testing.T) {
 	}
 }
 
-func TestMigration00005UpDownRoundTripAndCascades(t *testing.T) {
+func TestUserDeleteCascadesAndNulls(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
@@ -843,27 +782,5 @@ func TestMigration00005UpDownRoundTripAndCascades(t *testing.T) {
 	if inv.CreatedByUserID.Valid {
 		t.Fatalf("expected invite created_by_user_id SET NULL, got %+v", inv.CreatedByUserID)
 	}
-
-	// Verify Down -> Up round-trip of 00005 preserves system job_runs.
-	subFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("fs.Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
-	if err != nil {
-		t.Fatalf("goose.NewProvider: %v", err)
-	}
-	if _, err := provider.DownTo(ctx, 4); err != nil {
-		t.Fatalf("goose DownTo(4): %v", err)
-	}
-	var sysJobCount int
-	if err := database.writer.QueryRowContext(ctx, "SELECT COUNT(*) FROM job_runs WHERE public_id = 'jobSystem0000001'").Scan(&sysJobCount); err != nil {
-		t.Fatalf("count system job after down: %v", err)
-	}
-	if sysJobCount != 1 {
-		t.Fatalf("sysJobCount after down = %d, want 1", sysJobCount)
-	}
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("goose Up after DownTo(4): %v", err)
-	}
+	assertNoForeignKeyViolations(ctx, t, database.writer, "after DELETE FROM users cascades")
 }

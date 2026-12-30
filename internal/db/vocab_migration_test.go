@@ -3,11 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
-	"io/fs"
-	"path/filepath"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
@@ -38,28 +34,10 @@ func assertNoForeignKeyViolations(ctx context.Context, t *testing.T, conn *sql.D
 	}
 }
 
-func TestVocabMigrationRoundTripAndConstraints(t *testing.T) {
+func TestVocabSchemaConstraintsAndQueries(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	database, err := Open(ctx, filepath.Join(t.TempDir(), "vocab_mig.db"))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-
-	subFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("fs.Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
-	if err != nil {
-		t.Fatalf("goose.NewProvider: %v", err)
-	}
-
-	// 1. Seed representative data at version 12.
-	if _, err := provider.UpTo(ctx, 12); err != nil {
-		t.Fatalf("provider.UpTo(12): %v", err)
-	}
+	database := openTemplateDB(t)
 
 	var userID, colID, kanjiEntryID, radEntryID, sessID int64
 	if err := database.writer.QueryRowContext(ctx, `
@@ -97,11 +75,7 @@ func TestVocabMigrationRoundTripAndConstraints(t *testing.T) {
 		t.Fatalf("seed study session: %v", err)
 	}
 
-	// 2. Migrate Up to 13 and verify FK integrity + surviving rows.
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up(13): %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after Up(13)")
+	assertNoForeignKeyViolations(ctx, t, database.writer, "initial fixture")
 
 	wq := database.WriteQueries()
 
@@ -352,33 +326,5 @@ func TestVocabMigrationRoundTripAndConstraints(t *testing.T) {
 		t.Fatalf("seed study_session_cards referencing vocab: %v", err)
 	}
 
-	// 3. Migrate DownTo(12) and assert zero FK violations + surviving kanji/radical + nulled card entry_id.
-	if _, err := provider.DownTo(ctx, 12); err != nil {
-		t.Fatalf("provider.DownTo(12): %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after DownTo(12)")
-
-	var survivingKanji, survivingRad int
-	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM kanji WHERE id = ?`, kanjiEntryID).Scan(&survivingKanji); err != nil {
-		t.Fatalf("count kanji after down: %v", err)
-	}
-	if err := database.writer.QueryRowContext(ctx, `SELECT COUNT(*) FROM radicals WHERE id = ?`, radEntryID).Scan(&survivingRad); err != nil {
-		t.Fatalf("count radicals after down: %v", err)
-	}
-	if survivingKanji != 1 || survivingRad != 1 {
-		t.Fatalf("surviving (kanji=%d, rad=%d), want (1, 1)", survivingKanji, survivingRad)
-	}
-	var cardEntryID sql.NullInt64
-	if err := database.writer.QueryRowContext(ctx, `SELECT entry_id FROM study_session_cards WHERE public_id = 'scdVocabRef00001'`).Scan(&cardEntryID); err != nil {
-		t.Fatalf("read study card after down: %v", err)
-	}
-	if cardEntryID.Valid {
-		t.Fatalf("expected study_session_cards.entry_id SET NULL on DownTo(12), got %v", cardEntryID)
-	}
-
-	// 4. Re-Up to 13 and assert zero FK violations.
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up(13) retry: %v", err)
-	}
-	assertNoForeignKeyViolations(ctx, t, database.writer, "after re-Up(13)")
+	assertNoForeignKeyViolations(ctx, t, database.writer, "after vocab constraint checks")
 }

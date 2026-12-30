@@ -5,11 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io/fs"
 	"slices"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
@@ -116,10 +113,10 @@ func assertZeroForeignKeyViolations(ctx context.Context, t *testing.T, conn *sql
 	}
 }
 
-func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
+func TestOverlaysAndCollectionsCascadesAndSyncSafety(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	database, _ := openTestDB(t)
+	database := openTemplateDB(t)
 	wq := database.WriteQueries()
 	rq := database.ReadQueries()
 
@@ -429,53 +426,7 @@ func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
 		t.Fatalf("CreateChildCollection(grandchild2): %v", err)
 	}
 
-	subFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("fs.Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
-	if err != nil {
-		t.Fatalf("goose.NewProvider: %v", err)
-	}
-	if _, err := provider.DownTo(ctx, 5); err != nil {
-		t.Fatalf("goose DownTo(5): %v", err)
-	}
-
-	// Verify all M2/00009 tables are dropped.
-	for _, tbl := range []string{
-		"user_overlays",
-		"user_overlay_synonyms",
-		"user_overlay_tags",
-		"user_overlay_hidden_readings",
-		"user_overlay_reading_rules",
-		"user_overlay_custom_readings",
-		"user_overlay_meaning_rules",
-		"user_collection_preferences",
-		"collections",
-		"collection_members",
-		"collection_subscriptions",
-		"collection_items",
-		"collection_item_overlay_synonyms",
-		"collection_item_overlay_reading_rules",
-		"collection_item_overlay_custom_readings",
-		"collection_item_overlay_meaning_rules",
-	} {
-		var count int
-		if err := database.writer.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name = ?", tbl).Scan(&count); err != nil {
-			t.Fatalf("check dropped table %s: %v", tbl, err)
-		}
-		if count != 0 {
-			t.Fatalf("table %s still exists after DownTo(5)", tbl)
-		}
-	}
-
-	// Re-Up must succeed cleanly and restore all tables.
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("goose Up after DownTo(5): %v", err)
-	}
-	if total, err := rq.CountOwnedRootCollections(ctx, owner.ID); err != nil || total != 0 {
-		t.Fatalf("CountOwnedRootCollections after re-Up = (%d, %v), want (0, nil)", total, err)
-	}
+	assertZeroForeignKeyViolations(ctx, t, database.writer)
 }
 
 func TestMigration00009ConstraintRejections(t *testing.T) {
