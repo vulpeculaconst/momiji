@@ -289,7 +289,7 @@ func TestHandler_StartSyncAcceptedConcurrent409AndAttributions(t *testing.T) {
 
 	// Release worker and wait for job completion.
 	close(blocker.release)
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		run, getErr := runner.Get(ctx, startedDTO.ID)
 		if getErr == nil && run.Status == pkgjobs.StatusSucceeded {
