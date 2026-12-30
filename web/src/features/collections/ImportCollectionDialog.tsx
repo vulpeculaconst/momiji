@@ -13,6 +13,7 @@ import {
   MAX_DECK_IMPORT_BYTES,
   parseDeckImportJson,
 } from "@momiji/core/collections";
+import type { EntityKind } from "@momiji/core/lexicon";
 import { useApiFieldError } from "@momiji/react";
 import { useImportCollection } from "@momiji/react/collections";
 import {
@@ -20,7 +21,6 @@ import {
   type DragEvent,
   type FormEvent,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -33,6 +33,7 @@ import {
   ApiErrorBanner,
   Button,
   Divider,
+  EntityStamp,
   FormField,
   Icon,
   ModalDialog,
@@ -45,6 +46,7 @@ import { useAuth } from "../auth";
 import { SegmentedFieldGroup } from "./CollectionPolicyFields";
 
 type ImportSourceTab = "upload" | "paste";
+type DragKind = "file" | "text" | null;
 type ClientParseError = DeckImportParseErrorCode | "read_failed";
 type UploadParseState = DeckImportParseResult | { ok: false; errorCode: ClientParseError };
 
@@ -66,6 +68,38 @@ function withUniqueKeys<T>(
     seen.set(base, count);
     return { key: count === 1 ? base : `${base}#${count}`, item };
   });
+}
+
+function isKnownEntityKind(kind: string): kind is EntityKind {
+  return kind === "radical" || kind === "kanji" || kind === "vocab";
+}
+
+function getTransferTypes(dataTransfer: DataTransfer | null): string[] {
+  return dataTransfer ? Array.from(dataTransfer.types ?? []) : [];
+}
+
+function isTextInputTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  return Boolean(target.closest("textarea, input[type='text'], input[type='search']"));
+}
+
+function resolveDragKind(event: DragEvent<HTMLElement>, sourceTab: ImportSourceTab): DragKind {
+  const types = getTransferTypes(event.dataTransfer);
+  if (types.includes("Files")) {
+    return "file";
+  }
+  if (types.includes("text/plain")) {
+    if (sourceTab === "paste" && isTextInputTarget(event.target)) {
+      return null;
+    }
+    if (isTextInputTarget(event.target)) {
+      return null;
+    }
+    return "text";
+  }
+  return null;
 }
 
 async function readFileAsText(file: File): Promise<string> {
@@ -92,11 +126,12 @@ export function ImportCollectionDialog({
   const toast = useToast();
   const fieldError = useApiFieldError("collections");
 
-  const fileInputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const reportFocusRef = useRef<HTMLDivElement>(null);
   const readSeqRef = useRef(0);
   const dragDepthRef = useRef(0);
   const wasOpenRef = useRef(false);
+  const hadReportRef = useRef(false);
 
   const importMutation = useImportCollection(apiClient);
   const resetImport = importMutation.reset;
@@ -106,7 +141,8 @@ export function ImportCollectionDialog({
   const [uploadState, setUploadState] = useState<UploadParseState | null>(null);
   const [pasteText, setPasteText] = useState("");
   const [isReadingFile, setIsReadingFile] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
+  const [dragKind, setDragKind] = useState<DragKind>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [titleOverride, setTitleOverride] = useState("");
   const [visibility, setVisibility] = useState<CollectionVisibility>("private");
   const [includeNotes, setIncludeNotes] = useState(true);
@@ -114,6 +150,11 @@ export function ImportCollectionDialog({
   const [report, setReport] = useState<DeckImportResultDTO | null>(null);
 
   const allowPublish = !parentId && canPublishCollections(user);
+
+  const titleOverrideError = fieldError(importMutation.error, "titleOverride");
+  const visibilityError = allowPublish ? fieldError(importMutation.error, "visibility") : undefined;
+  const policyError = fieldError(importMutation.error, "unresolvedEntryPolicy");
+  const hasOptionFieldError = Boolean(titleOverrideError || visibilityError || policyError);
 
   useEffect(() => {
     const wasOpen = wasOpenRef.current;
@@ -135,7 +176,8 @@ export function ImportCollectionDialog({
     setUploadState(null);
     setPasteText("");
     setIsReadingFile(false);
-    setIsDragging(false);
+    setDragKind(null);
+    setOptionsOpen(false);
     setTitleOverride("");
     setVisibility("private");
     setIncludeNotes(true);
@@ -145,6 +187,20 @@ export function ImportCollectionDialog({
       fileInputRef.current.value = "";
     }
   }, [open, resetImport]);
+
+  useEffect(() => {
+    const hasReport = Boolean(open && report);
+    if (hasReport && !hadReportRef.current) {
+      reportFocusRef.current?.focus({ preventScroll: true });
+    }
+    hadReportRef.current = hasReport;
+  }, [open, report]);
+
+  useEffect(() => {
+    if (hasOptionFieldError) {
+      setOptionsOpen(true);
+    }
+  }, [hasOptionFieldError]);
 
   const pasteResult = useMemo<DeckImportParseResult | null>(() => {
     if (pasteText.trim().length === 0) {
@@ -226,37 +282,66 @@ export function ImportCollectionDialog({
     }
   };
 
-  const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
+  const handleFormDragEnter = (event: DragEvent<HTMLFormElement>) => {
+    const kind = resolveDragKind(event, sourceTab);
+    if (!kind) {
+      return;
+    }
     event.preventDefault();
+    event.dataTransfer.dropEffect = isBusy ? "none" : "copy";
     if (isBusy) {
       return;
     }
     dragDepthRef.current += 1;
-    setIsDragging(true);
+    setDragKind(kind);
   };
 
-  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+  const handleFormDragOver = (event: DragEvent<HTMLFormElement>) => {
+    const kind = resolveDragKind(event, sourceTab);
+    if (!kind) {
+      return;
+    }
     event.preventDefault();
+    event.dataTransfer.dropEffect = isBusy ? "none" : "copy";
   };
 
-  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+  const handleFormDragLeave = (event: DragEvent<HTMLFormElement>) => {
+    if (dragDepthRef.current === 0 && dragKind === null) {
+      return;
+    }
     event.preventDefault();
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
     if (dragDepthRef.current === 0) {
-      setIsDragging(false);
+      setDragKind(null);
     }
   };
 
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+  const handleFormDrop = (event: DragEvent<HTMLFormElement>) => {
+    const kind = resolveDragKind(event, sourceTab);
+    if (!kind) {
+      return;
+    }
     event.preventDefault();
     dragDepthRef.current = 0;
-    setIsDragging(false);
+    setDragKind(null);
     if (isBusy) {
       return;
     }
-    const file = event.dataTransfer?.files?.[0];
-    if (file) {
-      void handleFileSelected(file);
+
+    if (kind === "file") {
+      const file = event.dataTransfer.files?.[0];
+      if (file) {
+        setSourceTab("upload");
+        void handleFileSelected(file);
+      }
+      return;
+    }
+
+    const droppedText = event.dataTransfer.getData("text/plain");
+    if (droppedText.trim().length > 0) {
+      resetImport();
+      setPasteText(droppedText);
+      setSourceTab("paste");
     }
   };
 
@@ -308,21 +393,30 @@ export function ImportCollectionDialog({
     void navigate(destination);
   };
 
+  const parseErrorMessage = parseErrorCode
+    ? t(`collections:import_dialog.parse_errors.${parseErrorCode}`)
+    : undefined;
+
   const dialogTitle =
     parentId && parentTitle
       ? t("collections:import_dialog.title_subdeck", { parentTitle })
       : t("collections:import_dialog.title");
 
-  const dialogDescription = report
-    ? undefined
-    : parentId && parentTitle
+  const dialogDescription =
+    !report && parentId && parentTitle
       ? t("collections:import_dialog.subtitle_subdeck", { parentTitle })
-      : t("collections:import_dialog.subtitle");
+      : undefined;
+
+  const dragCueMessage =
+    dragKind === "file"
+      ? t("collections:import_dialog.drag_hint_file")
+      : dragKind === "text"
+        ? t("collections:import_dialog.drag_hint_text")
+        : null;
 
   const dropzoneClasses = [
     "deck-import-dropzone",
-    isDragging ? "deck-import-dropzone--dragging" : undefined,
-    uploadFilename && parsedSummary ? "deck-import-dropzone--loaded" : undefined,
+    dragKind !== null ? "deck-import-dropzone--dragging" : undefined,
     isBusy ? "deck-import-dropzone--disabled" : undefined,
   ]
     .filter(Boolean)
@@ -331,6 +425,24 @@ export function ImportCollectionDialog({
   const highlightedFields = allowPublish
     ? ["titleOverride", "visibility", "unresolvedEntryPolicy"]
     : ["titleOverride", "unresolvedEntryPolicy"];
+
+  const reportSummaryLine = useMemo(() => {
+    if (!report) {
+      return "";
+    }
+    const parts = [
+      t("collections:counts.decks", { count: report.deckCount }),
+      t("collections:import_dialog.report.items_imported", { count: report.importedItemCount }),
+    ];
+    if (report.skippedDuplicateCount > 0) {
+      parts.push(
+        t("collections:import_dialog.report.duplicates_skipped", {
+          count: report.skippedDuplicateCount,
+        }),
+      );
+    }
+    return parts.join(" · ");
+  }, [report, t]);
 
   return (
     <ModalDialog
@@ -346,32 +458,20 @@ export function ImportCollectionDialog({
         (report ? (
           <>
             <ModalDialog.Body className="collection-dialog-form">
-              <AlertBanner
-                tone="success"
-                title={t("collections:import_dialog.report.heading_with_issues")}
-              >
-                {report.collection.title}
-              </AlertBanner>
-
-              <div className="deck-import-report-metrics">
-                <span className="chip collection-tabular-meta">
-                  {t("collections:import_dialog.report.decks_created", {
-                    count: report.deckCount,
-                  })}
-                </span>
-                <span className="chip collection-tabular-meta">
-                  {t("collections:import_dialog.report.items_imported", {
-                    count: report.importedItemCount,
-                  })}
-                </span>
-                {report.skippedDuplicateCount > 0 && (
-                  <span className="badge collection-tabular-meta">
-                    {t("collections:import_dialog.report.duplicates_skipped", {
-                      count: report.skippedDuplicateCount,
-                    })}
-                  </span>
-                )}
+              <div ref={reportFocusRef} tabIndex={-1} className="deck-import-report-focus">
+                <AlertBanner
+                  tone={report.unresolvedItems.length > 0 ? "info" : "success"}
+                  surface="recessed"
+                  icon={report.unresolvedItems.length > 0 ? "info" : undefined}
+                  title={t("collections:import_dialog.report.heading_with_issues")}
+                >
+                  {report.collection.title}
+                </AlertBanner>
               </div>
+
+              <p className="deck-import-report-summary collection-tabular-meta">
+                {reportSummaryLine}
+              </p>
 
               {report.unresolvedItems.length > 0 && (
                 <section className="deck-import-report-section">
@@ -380,30 +480,41 @@ export function ImportCollectionDialog({
                       count: report.unresolvedItems.length,
                     })}
                   </h3>
-                  <ul className="deck-import-issue-list">
-                    {withUniqueKeys(
-                      report.unresolvedItems,
-                      (item) => `${item.deckPath}|${item.kind}|${item.key}|${item.reason}`,
-                    ).map(({ key, item }) => (
-                      <li key={key} className="deck-import-issue-row">
-                        <div className="deck-import-issue-top">
-                          <span className="badge">{item.kind}</span>
-                          <span className="deck-import-issue-label">{item.label || item.key}</span>
-                          {item.key && item.label && item.key !== item.label && (
-                            <code className="deck-import-issue-key">{item.key}</code>
-                          )}
-                        </div>
-                        <div className="deck-import-issue-meta">
-                          <span className="deck-import-issue-path">{item.deckPath}</span>
-                          <span className="deck-import-issue-reason">
-                            {t(
-                              `collections:import_dialog.report.unresolved_reasons.${item.reason}`,
-                            )}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                  <Surface variant="well" tone="recessed" padding="sm" radius="squircle-sm">
+                    <ul className="deck-import-issue-list">
+                      {withUniqueKeys(
+                        report.unresolvedItems,
+                        (item) => `${item.deckPath}|${item.kind}|${item.key}|${item.reason}`,
+                      ).map(({ key, item }, index) => (
+                        <li key={key} className="deck-import-issue-row">
+                          {index > 0 && <Divider variant="subtle" spacing="none" />}
+                          <div className="deck-import-issue-body">
+                            <div className="deck-import-issue-top">
+                              {isKnownEntityKind(item.kind) ? (
+                                <EntityStamp kind={item.kind} size="sm" />
+                              ) : (
+                                <span className="badge">{item.kind}</span>
+                              )}
+                              <span className="deck-import-issue-label">
+                                {item.label || item.key}
+                              </span>
+                              {item.key && item.label && item.key !== item.label && (
+                                <code className="deck-import-issue-key">{item.key}</code>
+                              )}
+                            </div>
+                            <div className="deck-import-issue-meta">
+                              <span className="deck-import-issue-path">{item.deckPath}</span>
+                              <span className="deck-import-issue-reason">
+                                {t(
+                                  `collections:import_dialog.report.unresolved_reasons.${item.reason}`,
+                                )}
+                              </span>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </Surface>
                 </section>
               )}
 
@@ -414,19 +525,24 @@ export function ImportCollectionDialog({
                       count: report.warnings.length,
                     })}
                   </h3>
-                  <ul className="deck-import-warning-list">
-                    {withUniqueKeys(
-                      report.warnings,
-                      (warning) => `${warning.code}|${warning.deckPath}|${warning.detail}`,
-                    ).map(({ key, item: warning }) => (
-                      <li key={key} className="deck-import-warning-row">
-                        {t(`collections:import_dialog.report.warnings.${warning.code}`, {
-                          deckPath: warning.deckPath,
-                          detail: warning.detail,
-                        })}
-                      </li>
-                    ))}
-                  </ul>
+                  <Surface variant="well" tone="recessed" padding="sm" radius="squircle-sm">
+                    <ul className="deck-import-warning-list">
+                      {withUniqueKeys(
+                        report.warnings,
+                        (warning) => `${warning.code}|${warning.deckPath}|${warning.detail}`,
+                      ).map(({ key, item: warning }, index) => (
+                        <li key={key} className="deck-import-warning-row">
+                          {index > 0 && <Divider variant="subtle" spacing="none" />}
+                          <p className="deck-import-warning-body">
+                            {t(`collections:import_dialog.report.warnings.${warning.code}`, {
+                              deckPath: warning.deckPath,
+                              detail: warning.detail,
+                            })}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </Surface>
                 </section>
               )}
             </ModalDialog.Body>
@@ -441,7 +557,13 @@ export function ImportCollectionDialog({
             </ModalDialog.Footer>
           </>
         ) : (
-          <form onSubmit={(event) => void handleSubmit(event)}>
+          <form
+            onSubmit={(event) => void handleSubmit(event)}
+            onDragEnter={handleFormDragEnter}
+            onDragOver={handleFormDragOver}
+            onDragLeave={handleFormDragLeave}
+            onDrop={handleFormDrop}
+          >
             <ModalDialog.Body className="collection-dialog-form">
               <SegmentedControl
                 mode="toggle"
@@ -450,6 +572,8 @@ export function ImportCollectionDialog({
                 options={sourceTabOptions}
                 disabled={isBusy}
                 onChange={(nextTab) => {
+                  dragDepthRef.current = 0;
+                  setDragKind(null);
                   resetImport();
                   setSourceTab(nextTab);
                 }}
@@ -457,31 +581,25 @@ export function ImportCollectionDialog({
 
               {sourceTab === "upload" ? (
                 <div className="deck-import-source-block">
-                  <section
-                    className={dropzoneClasses}
-                    aria-label={t("collections:import_dialog.tab_upload")}
-                    onDragEnter={handleDragEnter}
-                    onDragOver={handleDragOver}
-                    onDragLeave={handleDragLeave}
-                    onDrop={handleDrop}
-                  >
+                  <div className={dropzoneClasses}>
                     <input
                       ref={fileInputRef}
-                      id={fileInputId}
                       type="file"
                       accept=".json,application/json"
                       className="visually-hidden"
-                      aria-label={t("collections:import_dialog.dropzone_browse")}
+                      tabIndex={-1}
+                      aria-hidden="true"
                       disabled={isBusy}
                       onChange={handleFileInputChange}
                     />
-                    <Icon name="upload" className="icon-md deck-import-dropzone-icon" />
                     <p className="deck-import-dropzone-prompt">
-                      {uploadFilename
-                        ? t("collections:import_dialog.selected_file_label", {
-                            filename: uploadFilename,
-                          })
-                        : t("collections:import_dialog.dropzone_prompt")}
+                      {dragCueMessage
+                        ? dragCueMessage
+                        : uploadFilename
+                          ? t("collections:import_dialog.selected_file_label", {
+                              filename: uploadFilename,
+                            })
+                          : t("collections:import_dialog.dropzone_prompt")}
                     </p>
                     <Button
                       variant="secondary"
@@ -493,22 +611,38 @@ export function ImportCollectionDialog({
                         : t("collections:import_dialog.dropzone_browse")}
                     </Button>
                     <p className="field-hint">{t("collections:import_dialog.file_limit_hint")}</p>
-                  </section>
+                  </div>
                 </div>
               ) : (
-                <FormField disabled={isBusy} invalid={Boolean(parseErrorCode)}>
-                  <FormField.Label>{t("collections:import_dialog.paste_label")}</FormField.Label>
-                  <FormField.Textarea
-                    className="deck-import-textarea"
-                    rows={6}
-                    placeholder={t("collections:import_dialog.paste_placeholder")}
-                    value={pasteText}
-                    onChange={(event) => {
-                      resetImport();
-                      setPasteText(event.target.value);
-                    }}
-                  />
-                </FormField>
+                <div className="deck-import-source-block">
+                  {dragCueMessage && (
+                    <div className="deck-import-drag-cue" role="status" aria-live="polite">
+                      {dragCueMessage}
+                    </div>
+                  )}
+                  <FormField disabled={isBusy} error={parseErrorMessage}>
+                    <FormField.Label>{t("collections:import_dialog.paste_label")}</FormField.Label>
+                    <FormField.Textarea
+                      className="deck-import-textarea"
+                      rows={5}
+                      spellCheck={false}
+                      autoCorrect="off"
+                      autoCapitalize="off"
+                      placeholder={t("collections:import_dialog.paste_placeholder")}
+                      value={pasteText}
+                      onChange={(event) => {
+                        resetImport();
+                        setPasteText(event.target.value);
+                      }}
+                      onClear={() => {
+                        resetImport();
+                        setPasteText("");
+                      }}
+                      clearLabel={t("collections:import_dialog.clear_paste")}
+                    />
+                    <FormField.Error />
+                  </FormField>
+                </div>
               )}
 
               {isReadingFile && (
@@ -518,10 +652,8 @@ export function ImportCollectionDialog({
                 </div>
               )}
 
-              {parseErrorCode && (
-                <AlertBanner tone="error">
-                  {t(`collections:import_dialog.parse_errors.${parseErrorCode}`)}
-                </AlertBanner>
+              {sourceTab === "upload" && parseErrorMessage && (
+                <AlertBanner tone="error">{parseErrorMessage}</AlertBanner>
               )}
 
               {parsedSummary && (
@@ -550,68 +682,75 @@ export function ImportCollectionDialog({
                 </Surface>
               )}
 
-              <Divider variant="inset" spacing="none" />
+              <Surface variant="well" tone="recessed" padding="none" radius="squircle-sm">
+                <details
+                  className="collections-details"
+                  open={optionsOpen}
+                  onToggle={(event) => setOptionsOpen(event.currentTarget.open)}
+                >
+                  <summary className="collections-details-summary">
+                    <Icon name="sliders" className="icon-sm" />
+                    <span>{t("collections:import_dialog.options_heading")}</span>
+                  </summary>
+                  <Divider variant="inset" spacing="none" />
+                  <div className="collections-details-body">
+                    <FormField disabled={isBusy} error={titleOverrideError}>
+                      <FormField.Label>
+                        {t("collections:import_dialog.title_override_label")}
+                      </FormField.Label>
+                      <FormField.Input
+                        type="text"
+                        maxLength={COLLECTION_LIMITS.maxTitle}
+                        placeholder={
+                          parsedSummary
+                            ? t("collections:import_dialog.title_override_placeholder", {
+                                title: parsedSummary.title,
+                              })
+                            : t("collections:import_dialog.title_override_placeholder_empty")
+                        }
+                        value={titleOverride}
+                        onChange={(event) => setTitleOverride(event.target.value)}
+                        onClear={() => setTitleOverride("")}
+                        clearLabel={t("collections:import_dialog.clear_title_override")}
+                      />
+                      <FormField.Error />
+                    </FormField>
 
-              <FormField
-                disabled={isBusy}
-                error={fieldError(importMutation.error, "titleOverride")}
-              >
-                <FormField.Label>
-                  {t("collections:import_dialog.title_override_label")}
-                </FormField.Label>
-                <FormField.Input
-                  type="text"
-                  maxLength={COLLECTION_LIMITS.maxTitle}
-                  placeholder={
-                    parsedSummary
-                      ? t("collections:import_dialog.title_override_placeholder", {
-                          title: parsedSummary.title,
-                        })
-                      : t("collections:import_dialog.title_override_placeholder_empty")
-                  }
-                  value={titleOverride}
-                  onChange={(event) => setTitleOverride(event.target.value)}
-                />
-                <FormField.Error />
-              </FormField>
+                    {allowPublish && (
+                      <SegmentedFieldGroup
+                        label={t("collections:form.visibility_label")}
+                        value={visibility}
+                        options={visibilityOptions}
+                        error={visibilityError}
+                        disabled={isBusy}
+                        onChange={setVisibility}
+                      />
+                    )}
 
-              {allowPublish && (
-                <div className="deck-import-option-stack">
-                  <SegmentedFieldGroup
-                    label={t("collections:form.visibility_label")}
-                    value={visibility}
-                    options={visibilityOptions}
-                    error={fieldError(importMutation.error, "visibility")}
-                    disabled={isBusy}
-                    onChange={setVisibility}
-                  />
-                  <p className="field-hint">{t("collections:import_dialog.visibility_hint")}</p>
-                </div>
-              )}
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={includeNotes}
+                        disabled={isBusy}
+                        onChange={(event) => setIncludeNotes(event.target.checked)}
+                      />
+                      <span>{t("collections:import_dialog.include_notes_label")}</span>
+                    </label>
 
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={includeNotes}
-                  disabled={isBusy}
-                  onChange={(event) => setIncludeNotes(event.target.checked)}
-                />
-                <span>{t("collections:import_dialog.include_notes_label")}</span>
-              </label>
-
-              <div className="deck-import-policy-group">
-                <SegmentedFieldGroup
-                  label={t("collections:import_dialog.policy_label")}
-                  value={policy}
-                  options={policyOptions}
-                  error={fieldError(importMutation.error, "unresolvedEntryPolicy")}
-                  disabled={isBusy}
-                  onChange={(nextPolicy) => {
-                    resetImport();
-                    setPolicy(nextPolicy);
-                  }}
-                />
-              </div>
+                    <SegmentedFieldGroup
+                      label={t("collections:import_dialog.policy_label")}
+                      value={policy}
+                      options={policyOptions}
+                      error={policyError}
+                      disabled={isBusy}
+                      onChange={(nextPolicy) => {
+                        resetImport();
+                        setPolicy(nextPolicy);
+                      }}
+                    />
+                  </div>
+                </details>
+              </Surface>
 
               {importMutation.isPending && (
                 <div className="deck-import-status" role="status" aria-live="polite">

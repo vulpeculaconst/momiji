@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
@@ -25,12 +26,23 @@ import (
 const (
 	exportSQLChunkSize           = 400
 	maxImportSourcesPerEntry     = 16
+	maxImportDistinctSourceKeys  = 64
 	maxImportSourceKeyBytes      = 64
 	maxImportSourceValueBytes    = 256
 	maxImportLocaleKeyBytes      = 16
+	maxImportValidationIssues    = 100
 	maxImportUnresolvedTextRunes = 160
 	maxImportWarningDetailRunes  = 256
 )
+
+func appendCappedIssues(dst *[]ValidationIssue, src ...ValidationIssue) {
+	for _, iss := range src {
+		if len(*dst) >= maxImportValidationIssues {
+			return
+		}
+		*dst = append(*dst, iss)
+	}
+}
 
 // ImportRouteMaxBodyBytes returns the exact route body-size override map for
 // server.Options.RouteMaxBodyBytes so POST /api/v1/collections/import permits
@@ -573,9 +585,7 @@ type plannedImportNode struct {
 }
 
 type importPlan struct {
-	parentRes             *resolvedCollection
 	visibility            authz.CollectionVisibility
-	ownerUserID           int64
 	targetEnabledLocales  []string
 	root                  plannedImportNode
 	deckCount             int
@@ -587,6 +597,9 @@ type importPlan struct {
 
 // Import validates, resolves, and atomically creates a collection subtree from a portable
 // momiji.deck.v1 payload, either as a new root collection or as a child of input.ParentID.
+// Bulk lexicon resolution, attachment invariant checks, and overlay normalization run inside
+// a preceding ReadTx so the SQLite WriteTx holds the write lock only for final authorization,
+// mutable limit checks, and inserts.
 func (s *Service) Import(ctx context.Context, actor authz.Principal, input DeckImportInput) (DeckImportResult, error) {
 	if err := authz.RequireAuthenticated(actor); err != nil {
 		return DeckImportResult{}, err
@@ -603,11 +616,64 @@ func (s *Service) Import(ctx context.Context, actor authz.Principal, input DeckI
 		}
 	}
 
+	// Phase 1 (ReadTx): bulk entry resolution, attachment invariant checks, and overlay normalization.
+	var plan importPlan
+	if err := s.db.ReadTx(ctx, func(q *sqlcgen.Queries) error {
+		var planErr error
+		plan, planErr = s.planImport(ctx, q, actor, validated)
+		return planErr
+	}); err != nil {
+		return DeckImportResult{}, err
+	}
+
+	// Phase 2 (WriteTx): re-verify authz & mutable caps, then perform inserts only.
 	var result DeckImportResult
 	err = s.db.WriteTx(ctx, func(q *sqlcgen.Queries) error {
-		plan, err := s.planImport(ctx, q, actor, validated)
-		if err != nil {
-			return err
+		var (
+			parentRes   *resolvedCollection
+			ownerUserID int64
+		)
+
+		if !validated.hasParentID {
+			if err := authz.CanCreateCollection(actor, validated.visibility); err != nil {
+				return err
+			}
+			ownedCount, err := q.CountOwnedRootCollections(ctx, actor.UserID.Int64())
+			if err != nil {
+				return fmt.Errorf("collections: count owned root collections for import: %w", err)
+			}
+			if ownedCount >= MaxOwnedRootCollectionsPerUser {
+				return ErrCollectionLimitReached
+			}
+			ownerUserID = actor.UserID.Int64()
+		} else {
+			pRes, err := resolveCollectionAccess(ctx, q, actor, validated.parentPubID)
+			if err != nil {
+				return err
+			}
+			if err := authz.CanEditCollection(actor, pRes.access); err != nil {
+				return err
+			}
+			if pRes.depth+1+validated.maxSubtreeDepth > MaxCollectionDepth {
+				return ErrMaxDepthExceeded
+			}
+			childCount, err := q.CountChildCollections(ctx, pRes.target.ID)
+			if err != nil {
+				return fmt.Errorf("collections: count child collections for import: %w", err)
+			}
+			if childCount >= MaxChildrenPerCollection {
+				return ErrChildrenLimitReached
+			}
+			if !slices.Equal(pRes.effective.EnabledLocales, plan.targetEnabledLocales) {
+				// Rare concurrent parent locale edit between ReadTx and WriteTx: re-plan cleanly.
+				var planErr error
+				plan, planErr = s.planImport(ctx, q, actor, validated)
+				if planErr != nil {
+					return planErr
+				}
+			}
+			parentRes = &pRes
+			ownerUserID = pRes.target.OwnerUserID
 		}
 
 		nowUnix := s.nowFn().UTC().Unix()
@@ -619,7 +685,7 @@ func (s *Service) Import(ctx context.Context, actor authz.Principal, input DeckI
 		var rootPubID string
 		var rootInternalID int64
 
-		if plan.parentRes == nil {
+		if parentRes == nil {
 			pubID, err := publicid.New()
 			if err != nil {
 				return fmt.Errorf("collections: generate imported root public id: %w", err)
@@ -630,7 +696,7 @@ func (s *Service) Import(ctx context.Context, actor authz.Principal, input DeckI
 			}
 			created, err := q.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
 				PublicID:                 pubID,
-				OwnerUserID:              plan.ownerUserID,
+				OwnerUserID:              ownerUserID,
 				Title:                    plan.root.title,
 				Description:              plan.root.description.MarshalCanonical(),
 				Visibility:               sql.NullString{String: string(plan.visibility), Valid: true},
@@ -656,7 +722,7 @@ func (s *Service) Import(ctx context.Context, actor authz.Principal, input DeckI
 			rootPubID = created.PublicID
 			rootInternalID = created.ID
 		} else {
-			maxSort, err := q.GetMaxChildCollectionSortOrder(ctx, plan.parentRes.target.ID)
+			maxSort, err := q.GetMaxChildCollectionSortOrder(ctx, parentRes.target.ID)
 			if err != nil {
 				return fmt.Errorf("collections: get max child sort_order for import: %w", err)
 			}
@@ -666,8 +732,8 @@ func (s *Service) Import(ctx context.Context, actor authz.Principal, input DeckI
 			}
 			created, err := q.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
 				PublicID:                 pubID,
-				OwnerUserID:              plan.ownerUserID,
-				ParentCollectionID:       plan.parentRes.target.ID,
+				OwnerUserID:              ownerUserID,
+				ParentCollectionID:       parentRes.target.ID,
 				SortOrder:                maxSort + 1,
 				Title:                    plan.root.title,
 				Description:              plan.root.description.MarshalCanonical(),
@@ -696,7 +762,7 @@ func (s *Service) Import(ctx context.Context, actor authz.Principal, input DeckI
 				}
 				created, err := q.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
 					PublicID:                 pubID,
-					OwnerUserID:              plan.ownerUserID,
+					OwnerUserID:              ownerUserID,
 					ParentCollectionID:       parentID,
 					SortOrder:                int64(idx),
 					Title:                    ch.title,
@@ -723,8 +789,8 @@ func (s *Service) Import(ctx context.Context, actor authz.Principal, input DeckI
 			return err
 		}
 
-		if plan.parentRes != nil {
-			if err := touchAncestorsUpdatedAt(ctx, q, plan.parentRes.chain, nowUnix); err != nil {
+		if parentRes != nil {
+			if err := touchAncestorsUpdatedAt(ctx, q, parentRes.chain, nowUnix); err != nil {
 				return err
 			}
 		}
@@ -845,12 +911,22 @@ func validateImportStructure(input DeckImportInput) (validatedImport, error) {
 		return key
 	}
 
-	validateEntryRefSources := func(ref DeckExportEntryRef, fieldPrefix string) {
+	distinctSourceKeys := make(map[string]struct{})
+	validateEntryRef := func(ref DeckExportEntryRef, fieldPrefix string) error {
+		for _, fieldVal := range []string{string(ref.Kind), ref.Slug, ref.Character, ref.DisplayForm, ref.PrimaryReading} {
+			if !utf8.ValidString(fieldVal) || hasUnsafeTextRunes(fieldVal) {
+				appendCappedIssues(&issues, ValidationIssue{
+					Field: fieldPrefix + ".entry",
+					Code:  "collection.text.invalid",
+				})
+				break
+			}
+		}
 		if len(ref.Sources) == 0 {
-			return
+			return nil
 		}
 		if len(ref.Sources) > maxImportSourcesPerEntry {
-			issues = append(issues, ValidationIssue{
+			appendCappedIssues(&issues, ValidationIssue{
 				Field: fieldPrefix + ".entry.sources",
 				Code:  "collection.text.invalid",
 			})
@@ -864,20 +940,25 @@ func validateImportStructure(input DeckImportInput) (validatedImport, error) {
 			v := ref.Sources[k]
 			cleanK := normalizeImportLookupText(k)
 			if !utf8.ValidString(k) || hasUnsafeTextRunes(k) || cleanK == "" || len(cleanK) > maxImportSourceKeyBytes {
-				issues = append(issues, ValidationIssue{
+				appendCappedIssues(&issues, ValidationIssue{
 					Field: fieldPrefix + ".entry.sources",
 					Code:  "collection.text.invalid",
 				})
 				continue
 			}
+			distinctSourceKeys[cleanK] = struct{}{}
+			if len(distinctSourceKeys) > maxImportDistinctSourceKeys {
+				return ErrImportLimitExceeded
+			}
 			cleanV := normalizeImportLookupText(v)
 			if !utf8.ValidString(v) || hasUnsafeTextRunes(v) || cleanV == "" || len(cleanV) > maxImportSourceValueBytes {
-				issues = append(issues, ValidationIssue{
+				appendCappedIssues(&issues, ValidationIssue{
 					Field: fieldPrefix + ".entry.sources." + clampRunes(cleanK, maxImportSourceKeyBytes),
 					Code:  "collection.text.invalid",
 				})
 			}
 		}
+		return nil
 	}
 
 	validateOverlayTranslationKeys := func(ov *entryoverlay.DeckOverlay, fieldPrefix string) {
@@ -892,7 +973,7 @@ func validateImportStructure(input DeckImportInput) (validatedImport, error) {
 		for _, loc := range locs {
 			cleanLoc := strings.TrimSpace(loc)
 			if !utf8.ValidString(loc) || hasUnsafeTextRunes(loc) || cleanLoc == "" || len(loc) > maxImportLocaleKeyBytes {
-				issues = append(issues, ValidationIssue{
+				appendCappedIssues(&issues, ValidationIssue{
 					Field: fieldPrefix + ".overlay.translations",
 					Code:  "collection.text.invalid",
 				})
@@ -929,7 +1010,7 @@ func validateImportStructure(input DeckImportInput) (validatedImport, error) {
 			title, tIssues = validateTitle(n.Title)
 			for _, iss := range tIssues {
 				iss.Field = fieldPrefix + ".title"
-				issues = append(issues, iss)
+				appendCappedIssues(&issues, iss)
 			}
 		}
 
@@ -942,7 +1023,7 @@ func validateImportStructure(input DeckImportInput) (validatedImport, error) {
 		}
 
 		desc, dIssues := validateRichDoc(fieldPrefix+".description", n.Description, richtext.LimitsDescription)
-		issues = append(issues, dIssues...)
+		appendCappedIssues(&issues, dIssues...)
 
 		if len(n.Children) > MaxChildrenPerCollection {
 			return validatedImportNode{}, ErrChildrenLimitReached
@@ -974,18 +1055,20 @@ func validateImportStructure(input DeckImportInput) (validatedImport, error) {
 		}
 		for _, iss := range settingsIssues {
 			iss.Field = fieldPrefix + "." + iss.Field
-			issues = append(issues, iss)
+			appendCappedIssues(&issues, iss)
 		}
 
 		items := make([]validatedImportItem, 0, len(n.Items))
 		for idx, it := range n.Items {
 			itemPrefix := fmt.Sprintf("%s.items[%d]", fieldPrefix, idx)
-			validateEntryRefSources(it.Entry, itemPrefix)
+			if err := validateEntryRef(it.Entry, itemPrefix); err != nil {
+				return validatedImportNode{}, err
+			}
 			validateOverlayTranslationKeys(it.Overlay, itemPrefix)
 			refKey := registerRef(it.Entry, it.Overlay != nil)
 
 			if len(it.AttachedItems) > 0 && it.Entry.Kind != EntryKindKanji {
-				issues = append(issues, ValidationIssue{
+				appendCappedIssues(&issues, ValidationIssue{
 					Field: itemPrefix + ".attachedItems",
 					Code:  "collection.item.parent_must_be_kanji",
 				})
@@ -994,7 +1077,9 @@ func validateImportStructure(input DeckImportInput) (validatedImport, error) {
 			attached := make([]validatedImportAttachedItem, 0, len(it.AttachedItems))
 			for aIdx, att := range it.AttachedItems {
 				attPrefix := fmt.Sprintf("%s.attachedItems[%d]", itemPrefix, aIdx)
-				validateEntryRefSources(att.Entry, attPrefix)
+				if err := validateEntryRef(att.Entry, attPrefix); err != nil {
+					return validatedImportNode{}, err
+				}
 				validateOverlayTranslationKeys(att.Overlay, attPrefix)
 				attRefKey := registerRef(att.Entry, att.Overlay != nil)
 
@@ -1004,7 +1089,7 @@ func validateImportStructure(input DeckImportInput) (validatedImport, error) {
 					if role == "" {
 						role = ParentRoleVocab
 					} else if role != ParentRoleVocab {
-						issues = append(issues, ValidationIssue{
+						appendCappedIssues(&issues, ValidationIssue{
 							Field: attPrefix + ".role",
 							Code:  "collection.item.parent_role_invalid",
 						})
@@ -1014,19 +1099,19 @@ func validateImportStructure(input DeckImportInput) (validatedImport, error) {
 					case role == "":
 						role = ParentRoleComponent
 					case role == ParentRoleVocab:
-						issues = append(issues, ValidationIssue{
+						appendCappedIssues(&issues, ValidationIssue{
 							Field: attPrefix + ".role",
 							Code:  "collection.item.parent_vocab_only",
 						})
 					case role != ParentRoleComponent:
-						issues = append(issues, ValidationIssue{
+						appendCappedIssues(&issues, ValidationIssue{
 							Field: attPrefix + ".role",
 							Code:  "collection.item.parent_role_invalid",
 						})
 					}
 				default:
 					if role != "" && !role.Valid() {
-						issues = append(issues, ValidationIssue{
+						appendCappedIssues(&issues, ValidationIssue{
 							Field: attPrefix + ".role",
 							Code:  "collection.item.parent_role_invalid",
 						})
@@ -1164,6 +1249,23 @@ func canonicalEntryRefKey(ref DeckExportEntryRef) string {
 	return b.String()
 }
 
+func sanitizeImportDisplayText(s string, maxRunes int) string {
+	var b strings.Builder
+	b.Grow(min(len(s), maxRunes*4))
+	count := 0
+	for _, r := range s {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+			continue
+		}
+		if count >= maxRunes {
+			break
+		}
+		b.WriteRune(r)
+		count++
+	}
+	return strings.TrimSpace(b.String())
+}
+
 func importEntryRefKeyAndLabel(ref DeckExportEntryRef) (string, string) {
 	firstSource := func() string {
 		if len(ref.Sources) == 0 {
@@ -1205,13 +1307,13 @@ func importEntryRefKeyAndLabel(ref DeckExportEntryRef) (string, string) {
 		if label == "" {
 			label = key
 		}
-		return clampRunes(key, maxImportUnresolvedTextRunes), clampRunes(label, maxImportUnresolvedTextRunes)
+		return sanitizeImportDisplayText(key, maxImportUnresolvedTextRunes), sanitizeImportDisplayText(label, maxImportUnresolvedTextRunes)
 	case EntryKindKanji:
 		key := char
 		if key == "" {
 			key = firstSource()
 		}
-		clamped := clampRunes(key, maxImportUnresolvedTextRunes)
+		clamped := sanitizeImportDisplayText(key, maxImportUnresolvedTextRunes)
 		return clamped, clamped
 	case EntryKindVocab:
 		label := form
@@ -1227,7 +1329,7 @@ func importEntryRefKeyAndLabel(ref DeckExportEntryRef) (string, string) {
 		if label == "" {
 			label = key
 		}
-		return clampRunes(key, maxImportUnresolvedTextRunes), clampRunes(label, maxImportUnresolvedTextRunes)
+		return sanitizeImportDisplayText(key, maxImportUnresolvedTextRunes), sanitizeImportDisplayText(label, maxImportUnresolvedTextRunes)
 	default:
 		key := firstSource()
 		for _, candidate := range []string{char, slug, form, string(ref.Kind)} {
@@ -1235,7 +1337,7 @@ func importEntryRefKeyAndLabel(ref DeckExportEntryRef) (string, string) {
 				key = candidate
 			}
 		}
-		clamped := clampRunes(key, maxImportUnresolvedTextRunes)
+		clamped := sanitizeImportDisplayText(key, maxImportUnresolvedTextRunes)
 		return clamped, clamped
 	}
 }
@@ -1713,11 +1815,7 @@ func (s *Service) planImport(
 	actor authz.Principal,
 	validated validatedImport,
 ) (importPlan, error) {
-	var (
-		parentRes            *resolvedCollection
-		ownerUserID          int64
-		targetEnabledLocales []string
-	)
+	var targetEnabledLocales []string
 
 	if !validated.hasParentID {
 		if err := authz.CanCreateCollection(actor, validated.visibility); err != nil {
@@ -1730,7 +1828,6 @@ func (s *Service) planImport(
 		if ownedCount >= MaxOwnedRootCollectionsPerUser {
 			return importPlan{}, ErrCollectionLimitReached
 		}
-		ownerUserID = actor.UserID.Int64()
 		targetEnabledLocales = slices.Clone(validated.root.settings.enabledLocales)
 	} else {
 		pRes, err := resolveCollectionAccess(ctx, q, actor, validated.parentPubID)
@@ -1750,8 +1847,6 @@ func (s *Service) planImport(
 		if childCount >= MaxChildrenPerCollection {
 			return importPlan{}, ErrChildrenLimitReached
 		}
-		parentRes = &pRes
-		ownerUserID = pRes.target.OwnerUserID
 		targetEnabledLocales = slices.Clone(pRes.effective.EnabledLocales)
 	}
 
@@ -1761,6 +1856,64 @@ func (s *Service) planImport(
 	}
 
 	canonicalByEntryID, err := loadCanonicalEntriesForImport(ctx, q, resolvedByRef, validated.overlayRefKeys)
+	if err != nil {
+		return importPlan{}, err
+	}
+
+	// Batch-load parent-child lexicon link sets for attachment invariant verification.
+	var (
+		attachedVocabIDs   []int64
+		compParentKanjiIDs []int64
+		compRadicalIDs     []int64
+	)
+	seenAttVocab := make(map[int64]struct{})
+	seenCompParent := make(map[int64]struct{})
+	seenCompRad := make(map[int64]struct{})
+	var collectAttachmentChecks func(vNode validatedImportNode)
+	collectAttachmentChecks = func(vNode validatedImportNode) {
+		for _, it := range vNode.items {
+			pMatch := resolvedByRef[it.refKey]
+			if !pMatch.found || pMatch.kind != EntryKindKanji {
+				continue
+			}
+			for _, att := range it.attachedItems {
+				aMatch := resolvedByRef[att.refKey]
+				if !aMatch.found {
+					continue
+				}
+				switch att.role {
+				case ParentRoleVocab:
+					if aMatch.kind == EntryKindVocab {
+						if _, dup := seenAttVocab[aMatch.entryID]; !dup {
+							seenAttVocab[aMatch.entryID] = struct{}{}
+							attachedVocabIDs = append(attachedVocabIDs, aMatch.entryID)
+						}
+					}
+				case ParentRoleComponent:
+					if _, dup := seenCompParent[pMatch.entryID]; !dup {
+						seenCompParent[pMatch.entryID] = struct{}{}
+						compParentKanjiIDs = append(compParentKanjiIDs, pMatch.entryID)
+					}
+					if aMatch.kind == EntryKindRadical {
+						if _, dup := seenCompRad[aMatch.entryID]; !dup {
+							seenCompRad[aMatch.entryID] = struct{}{}
+							compRadicalIDs = append(compRadicalIDs, aMatch.entryID)
+						}
+					}
+				}
+			}
+		}
+		for _, ch := range vNode.children {
+			collectAttachmentChecks(ch)
+		}
+	}
+	collectAttachmentChecks(validated.root)
+
+	vkSetByVocab, err := loadVocabKanjiIDSet(ctx, q, attachedVocabIDs)
+	if err != nil {
+		return importPlan{}, err
+	}
+	validCompsByParent, eqKanjiByRad, err := loadKanjiValidComponentIDSet(ctx, q, compParentKanjiIDs, compRadicalIDs)
 	if err != nil {
 		return importPlan{}, err
 	}
@@ -1806,14 +1959,14 @@ func (s *Service) planImport(
 			for _, loc := range locs {
 				tr := ov.Translations[loc]
 				if !slices.Contains(targetEnabledLocales, loc) {
-					if !tr.IsEmpty() {
+					if !tr.IsEmpty() || !entryoverlay.SupportedLocale(strings.ToLower(strings.TrimSpace(loc))) {
 						wk := droppedLocaleKey{nodeKey: nodeKey, locale: loc}
 						if !warnedDroppedLocales[wk] {
 							warnedDroppedLocales[wk] = true
 							warnings = append(warnings, DeckImportWarning{
 								Code:     ImportWarningOverlayLocaleDropped,
 								DeckPath: deckPath,
-								Detail:   clampRunes(loc, maxImportWarningDetailRunes),
+								Detail:   sanitizeImportDisplayText(loc, maxImportWarningDetailRunes),
 							})
 						}
 					}
@@ -1833,7 +1986,7 @@ func (s *Service) planImport(
 				warnings = append(warnings, DeckImportWarning{
 					Code:     ImportWarningOverlayRulePruned,
 					DeckPath: deckPath,
-					Detail:   clampRunes(itemLabel, maxImportWarningDetailRunes),
+					Detail:   sanitizeImportDisplayText(itemLabel, maxImportWarningDetailRunes),
 				})
 			}
 		}
@@ -1852,7 +2005,7 @@ func (s *Service) planImport(
 					if iss.Field != "" {
 						field += "." + iss.Field
 					}
-					validationIssues = append(validationIssues, ValidationIssue{
+					appendCappedIssues(&validationIssues, ValidationIssue{
 						Field:  field,
 						Code:   iss.Code,
 						Params: iss.Params,
@@ -1895,7 +2048,7 @@ func (s *Service) planImport(
 				Reason:   reason,
 			})
 			if validated.policy == UnresolvedEntryPolicyFail {
-				validationIssues = append(validationIssues, ValidationIssue{
+				appendCappedIssues(&validationIssues, ValidationIssue{
 					Field: field,
 					Code:  "collection.import.entry_unresolved",
 					Params: map[string]any{
@@ -1944,7 +2097,7 @@ func (s *Service) planImport(
 					warnings = append(warnings, DeckImportWarning{
 						Code:     ImportWarningDetachedChildrenPromoted,
 						DeckPath: vNode.deckPath,
-						Detail:   clampRunes(parentLabel, maxImportWarningDetailRunes),
+						Detail:   sanitizeImportDisplayText(parentLabel, maxImportWarningDetailRunes),
 					})
 				}
 				continue
@@ -1969,7 +2122,7 @@ func (s *Service) planImport(
 				importedItemCount++
 			}
 
-			promotedFromNonTopParent := 0
+			promotedChildren := 0
 			for _, att := range it.attachedItems {
 				attMatch := resolvedByRef[att.refKey]
 				if !attMatch.found {
@@ -1989,6 +2142,38 @@ func (s *Service) planImport(
 				}
 
 				if topLevelInNode[parentEntryID] {
+					linkOK := true
+					mismatchCode := ""
+					switch att.role {
+					case ParentRoleVocab:
+						if !vkSetByVocab[attMatch.entryID][parentEntryID] {
+							linkOK = false
+							mismatchCode = "collection.item.parent_kanji_not_in_vocab"
+						}
+					case ParentRoleComponent:
+						if !isValidComponentOfKanji(attMatch.entryID, attMatch.kind, parentEntryID, validCompsByParent, eqKanjiByRad) {
+							linkOK = false
+							mismatchCode = "collection.item.parent_component_mismatch"
+						}
+					}
+					if !linkOK {
+						if validated.policy == UnresolvedEntryPolicyFail {
+							appendCappedIssues(&validationIssues, ValidationIssue{
+								Field: att.fieldPrefix + ".entry",
+								Code:  mismatchCode,
+							})
+							continue
+						}
+						addTopLevel(plannedImportItem{
+							entryID:    attMatch.entryID,
+							overlay:    ov,
+							hasOverlay: hasOv,
+						})
+						promotedChildren++
+						importedItemCount++
+						continue
+					}
+
 					attachedByParent[parentEntryID] = append(attachedByParent[parentEntryID], plannedImportItem{
 						entryID:       attMatch.entryID,
 						parentEntryID: sql.NullInt64{Int64: parentEntryID, Valid: true},
@@ -2002,12 +2187,12 @@ func (s *Service) planImport(
 						overlay:    ov,
 						hasOverlay: hasOv,
 					})
-					promotedFromNonTopParent++
+					promotedChildren++
 				}
 				importedItemCount++
 			}
 
-			if promotedFromNonTopParent > 0 && validated.policy == UnresolvedEntryPolicySkip {
+			if promotedChildren > 0 && validated.policy == UnresolvedEntryPolicySkip {
 				_, parentLabel := importEntryRefKeyAndLabel(it.entry)
 				warnings = append(warnings, DeckImportWarning{
 					Code:     ImportWarningDetachedChildrenPromoted,
@@ -2058,9 +2243,7 @@ func (s *Service) planImport(
 	}
 
 	return importPlan{
-		parentRes:             parentRes,
 		visibility:            validated.visibility,
-		ownerUserID:           ownerUserID,
 		targetEnabledLocales:  targetEnabledLocales,
 		root:                  plannedRoot,
 		deckCount:             validated.deckCount,
@@ -2074,7 +2257,21 @@ func (s *Service) planImport(
 func pruneStaleOverlayRules(ov entryoverlay.DeckOverlay, canonical entryoverlay.CanonicalEntry) (entryoverlay.DeckOverlay, bool) {
 	pruned := false
 
-	if len(ov.ReadingRules) > 0 {
+	if canonical.Kind == entryoverlay.EntryKindRadical {
+		if ov.ReadingSelectionMode != "" && ov.ReadingSelectionMode != entryoverlay.SelectionAllExceptHidden {
+			ov.ReadingSelectionMode = entryoverlay.SelectionAllExceptHidden
+			pruned = true
+		}
+		if len(ov.ReadingRules) > 0 {
+			ov.ReadingRules = nil
+			pruned = true
+		}
+		if len(ov.CustomReadings) > 0 {
+			ov.CustomReadings = nil
+			pruned = true
+		}
+	} else if len(ov.ReadingRules) > 0 {
+		hadReadingRules := true
 		knownReadings := make(map[entryoverlay.ReadingKey]struct{}, len(canonical.Readings))
 		for _, r := range canonical.Readings {
 			knownReadings[entryoverlay.ReadingKey{
@@ -2090,10 +2287,6 @@ func pruneStaleOverlayRules(ov entryoverlay.DeckOverlay, canonical entryoverlay.
 				Reading:     norm.NFC.String(strings.TrimSpace(rr.Reading)),
 				Okurigana:   norm.NFC.String(strings.TrimSpace(rr.Okurigana)),
 			}
-			if canonical.Kind == entryoverlay.EntryKindRadical {
-				pruned = true
-				continue
-			}
 			if _, ok := knownReadings[key]; !ok {
 				pruned = true
 				continue
@@ -2101,6 +2294,9 @@ func pruneStaleOverlayRules(ov entryoverlay.DeckOverlay, canonical entryoverlay.
 			kept = append(kept, rr)
 		}
 		ov.ReadingRules = kept
+		if ov.ReadingSelectionMode == entryoverlay.SelectionSelectedOnly && hadReadingRules && len(ov.ReadingRules) == 0 && len(ov.CustomReadings) == 0 {
+			ov.ReadingSelectionMode = entryoverlay.SelectionAllExceptHidden
+		}
 	}
 
 	if len(ov.Translations) > 0 {
@@ -2116,6 +2312,7 @@ func pruneStaleOverlayRules(ov entryoverlay.DeckOverlay, canonical entryoverlay.
 		nextTranslations := make(map[string]entryoverlay.DeckLocaleOverlay, len(ov.Translations))
 		for loc, tr := range ov.Translations {
 			if len(tr.MeaningRules) > 0 {
+				hadMeaningRules := true
 				known := knownMeaningsByLocale[loc]
 				kept := make([]string, 0, len(tr.MeaningRules))
 				for _, mr := range tr.MeaningRules {
@@ -2126,6 +2323,9 @@ func pruneStaleOverlayRules(ov entryoverlay.DeckOverlay, canonical entryoverlay.
 					kept = append(kept, mr)
 				}
 				tr.MeaningRules = kept
+				if tr.MeaningSelectionMode == entryoverlay.SelectionSelectedOnly && hadMeaningRules && len(tr.MeaningRules) == 0 && len(tr.Synonyms) == 0 {
+					tr.MeaningSelectionMode = entryoverlay.SelectionAllExceptHidden
+				}
 			}
 			nextTranslations[loc] = tr
 		}

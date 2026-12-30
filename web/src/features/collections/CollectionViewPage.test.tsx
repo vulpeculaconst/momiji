@@ -847,9 +847,15 @@ describe("CollectionViewPage accessibility & security", () => {
       .spyOn(URL, "createObjectURL")
       .mockReturnValue("blob:https://example.test/exported");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
-    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    let clickedDownload = "";
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clickedDownload = this.download;
+    });
 
     let exportedRequests = 0;
+    let shouldFailExport = false;
     server.use(
       ...mswAuthHandlers(),
       http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
@@ -871,6 +877,9 @@ describe("CollectionViewPage accessibility & security", () => {
       ),
       http.get("*/api/v1/collections/col_export/export", () => {
         exportedRequests += 1;
+        if (shouldFailExport) {
+          return HttpResponse.json({ code: "internal_error", message: "Boom" }, { status: 500 });
+        }
         return HttpResponse.json({
           format: "momiji.deck.v1",
           exportedAt: "2026-12-30T00:00:00Z",
@@ -892,8 +901,15 @@ describe("CollectionViewPage accessibility & security", () => {
     });
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(anchorClick).toHaveBeenCalledTimes(1);
+    expect(clickedDownload).toBe("JLPT-N5-Core.momiji-deck.json");
     const toastRegion = screen.getByRole("region", { name: "Notifications" });
     expect(await within(toastRegion).findByText('Exported "JLPT N5: Core".')).toBeInTheDocument();
+
+    // Failed export surfaces export_failed_toast.
+    shouldFailExport = true;
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Export JSON" }));
+    expect(await within(toastRegion).findByText("Could not export deck.")).toBeInTheDocument();
 
     // Opening Import nested deck launches sub-deck ImportCollectionDialog.
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
@@ -927,6 +943,79 @@ describe("CollectionViewPage accessibility & security", () => {
 
     await renderDecksRoutes("/decks/col_deep");
     expect(await screen.findByRole("heading", { name: "Deep Leaf" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Export JSON" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Import nested deck" })).not.toBeInTheDocument();
+
+    // Permission gating: canClone=false hides Export JSON; canEdit=false hides Import nested deck.
+    cleanup();
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/collections/col_no_clone", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_no_clone",
+            title: "Editor No Clone",
+            depth: 0,
+            itemCount: 0,
+            totalItemCount: 0,
+            childCount: 0,
+            children: [],
+            permissions: {
+              canEdit: true,
+              canDelete: false,
+              canManageMembers: false,
+              canChangeVisibility: false,
+              canSubscribe: false,
+              canClone: false,
+            },
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_no_clone/items", () =>
+        HttpResponse.json({ items: [], total: 0 }),
+      ),
+    );
+
+    await renderDecksRoutes("/decks/col_no_clone");
+    expect(await screen.findByRole("heading", { name: "Editor No Clone" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Import nested deck" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Export JSON" })).not.toBeInTheDocument();
+
+    cleanup();
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/collections/col_clone_only", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_clone_only",
+            title: "Viewer Clone Only",
+            depth: 0,
+            itemCount: 0,
+            totalItemCount: 0,
+            childCount: 0,
+            children: [],
+            permissions: {
+              canEdit: false,
+              canDelete: false,
+              canManageMembers: false,
+              canChangeVisibility: false,
+              canSubscribe: true,
+              canClone: true,
+            },
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_clone_only/items", () =>
+        HttpResponse.json({ items: [], total: 0 }),
+      ),
+    );
+
+    await renderDecksRoutes("/decks/col_clone_only");
+    expect(await screen.findByRole("heading", { name: "Viewer Clone Only" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     expect(await screen.findByRole("menuitem", { name: "Export JSON" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Import nested deck" })).not.toBeInTheDocument();

@@ -158,7 +158,7 @@ describe("@momiji/react/collections useDeckImportExport", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.lists() });
   });
 
-  it("imports a nested sub-deck and invalidates both collection lists and parent detail", async () => {
+  it("imports a nested sub-deck and invalidates lists, parent detail, and deduplicated ancestor details", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const { url, method } = requestInfo(input, init);
       expect(method).toBe("POST");
@@ -169,7 +169,11 @@ describe("@momiji/react/collections useDeckImportExport", () => {
           collection: {
             ...SAMPLE_IMPORT_RESULT.collection,
             parentId: "col_parent",
-            depth: 1,
+            depth: 2,
+            ancestors: [
+              { id: "col_root", title: "Root Deck", depth: 0 },
+              { id: "col_parent", title: "Parent Deck", depth: 1 },
+            ],
           },
         },
         201,
@@ -189,14 +193,34 @@ describe("@momiji/react/collections useDeckImportExport", () => {
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(invalidateSpy).toHaveBeenCalledTimes(2);
-    expect(invalidateSpy).toHaveBeenNthCalledWith(1, { queryKey: collectionKeys.lists() });
-    expect(invalidateSpy).toHaveBeenNthCalledWith(2, {
-      queryKey: collectionKeys.detail("col_parent"),
-    });
+    expect(invalidateSpy).toHaveBeenCalledTimes(3);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.lists() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.detail("col_parent") });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.detail("col_root") });
   });
 
-  it("falls back to ApiClientProvider when apiClient is omitted", async () => {
+  it("does not invalidate any caches when import fails", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ code: "collection.import.limit_exceeded", message: "Too large" }, 422),
+    );
+    const { client, queryClient, wrapper } = setup(fetchMock);
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => useImportCollection(client), { wrapper });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          parentId: "col_parent",
+          payload: SAMPLE_EXPORT,
+          unresolvedEntryPolicy: "skip",
+        }),
+      ).rejects.toThrow();
+    });
+
+    expect(invalidateSpy).not.toHaveBeenCalled();
+  });
+
+  it("falls back to ApiClientProvider when apiClient is omitted and throws without a provider", async () => {
     const fetchMock = vi.fn(async () => jsonResponse(SAMPLE_EXPORT, 200));
     const { wrapper } = setup(fetchMock, true);
     const { result } = renderHook(() => useExportCollection(), { wrapper });
@@ -209,5 +233,12 @@ describe("@momiji/react/collections useDeckImportExport", () => {
       expect(data.format).toBe(DECK_EXPORT_FORMAT_V1);
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const { wrapper: noProviderWrapper } = setup(fetchMock, false);
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => renderHook(() => useImportCollection(), { wrapper: noProviderWrapper })).toThrow(
+      "useApiClient must be used inside ApiClientProvider",
+    );
+    consoleErrorSpy.mockRestore();
   });
 });

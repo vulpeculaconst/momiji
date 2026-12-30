@@ -680,6 +680,9 @@ func TestMaxBodyBytesWithOverrides(t *testing.T) {
 	if code := send(http.MethodPost, "/api/v1/large", 48); code != http.StatusOK {
 		t.Fatalf("POST /api/v1/large 48B status = %d, want 200", code)
 	}
+	if code := send(http.MethodPost, "/api/v1/large?foo=1", 48); code != http.StatusOK {
+		t.Fatalf("POST /api/v1/large?foo=1 48B status = %d, want 200", code)
+	}
 	if code := send(http.MethodPost, "/api/v1/large", 65); code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("POST /api/v1/large 65B status = %d, want 413", code)
 	}

@@ -389,7 +389,6 @@
   "import_dialog": {
     "title": "Stapel importieren",
     "title_subdeck": "Stapel in „{{parentTitle}}“ importieren",
-    "subtitle": "Lade eine portable .momiji-deck.json-Datei hoch oder füge JSON direkt ein.",
     "subtitle_subdeck": "Der importierte Stapel wird als Unterstapel in „{{parentTitle}}“ hinzugefügt.",
     "source_tabs_label": "Importquelle",
     "tab_upload": "Datei hochladen",
@@ -397,9 +396,11 @@
     "dropzone_prompt": "Eine .json-Stapeldatei hier ablegen",
     "dropzone_browse": "Datei auswählen",
     "dropzone_replace": "Andere Datei wählen",
-    "file_limit_hint": "Portables momiji.deck.v1-JSON · Bis zu 5 MB",
+    "file_limit_hint": ".json · Bis zu 5 MB",
+    "drag_hint_file": "JSON-Datei zum Laden ablegen",
+    "drag_hint_text": "JSON-Text zum Einfügen ablegen",
     "selected_file_label": "Ausgewählte Datei: {{filename}}",
-    "summary_title": "Stapelvorschau: {{title}}",
+    "summary_title": "{{title}}",
     "summary_decks_one": "{{count}} Stapel",
     "summary_decks_other": "{{count}} Stapel",
     "summary_items_one": "{{count}} Eintrag",
@@ -407,6 +408,7 @@
     "summary_counts": "{{decks}} · {{items}}",
     "paste_label": "Stapel-JSON",
     "paste_placeholder": "Exportiertes momiji.deck.v1-JSON hier einfügen…",
+    "clear_paste": "JSON leeren",
     "parse_errors": {
       "too_large": "Diese Datei überschreitet das Importlimit von 5 MB.",
       "invalid_json": "JSON konnte nicht gelesen werden. Prüfe, ob die Eingabe gültiges JSON ist.",
@@ -414,41 +416,38 @@
       "missing_title": "Im Stapel-JSON fehlt ein gültiger Titel.",
       "read_failed": "Die ausgewählte Datei konnte nicht gelesen werden."
     },
+    "options_heading": "Importoptionen",
     "title_override_label": "Titel überschreiben (optional)",
     "title_override_placeholder": "Leer lassen, um „{{title}}“ beizubehalten",
-    "title_override_placeholder_empty": "Leer lassen, um den ursprünglichen Titel beizubehalten",
-    "visibility_hint": "Legt fest, wer diesen importierten Stapel sehen kann.",
+    "title_override_placeholder_empty": "Originaltitel behalten",
+    "clear_title_override": "Titelüberschreibung leeren",
     "include_notes_label": "Gemeinsame Eintragsnotizen importieren",
     "policy_label": "Wenn ein Eintrag im lokalen Lexikon fehlt",
-    "policy_skip": "Fehlende Einträge überspringen und melden",
-    "policy_fail": "Import abbrechen, falls ein Eintrag fehlt",
+    "policy_skip": "Überspringen",
+    "policy_fail": "Abbrechen",
     "progress": {
       "reading": "Datei wird gelesen…",
-      "validating": "JSON wird geprüft…",
       "importing": "Stapel wird importiert…"
     },
     "report": {
-      "heading": "Import abgeschlossen",
       "heading_with_issues": "Mit Hinweisen importiert",
-      "decks_created_one": "{{count}} Stapel erstellt",
-      "decks_created_other": "{{count}} Stapel erstellt",
       "items_imported_one": "{{count}} Eintrag importiert",
       "items_imported_other": "{{count}} Einträge importiert",
       "duplicates_skipped_one": "{{count}} Duplikat übersprungen",
       "duplicates_skipped_other": "{{count}} Duplikate übersprungen",
       "unresolved_heading_one": "{{count}} nicht aufgelöster Eintrag",
       "unresolved_heading_other": "{{count}} nicht aufgelöste Einträge",
-      "warnings_heading_one": "{{count}} Hinweis zur Normalisierung",
-      "warnings_heading_other": "{{count}} Hinweise zur Normalisierung",
+      "warnings_heading_one": "{{count}} Hinweis zur Anpassung",
+      "warnings_heading_other": "{{count}} Hinweise zur Anpassung",
       "unresolved_reasons": {
         "not_found": "Im lokalen Lexikon nicht gefunden",
         "ambiguous": "Mehrdeutiger Treffer im Lexikon",
         "unsupported_kind": "Nicht unterstützte Eintragsart"
       },
       "warnings": {
-        "detached_children_promoted": "Zugeordnete Einträge wurden in {{deckPath}} auf die oberste Ebene verschoben ({{detail}}).",
-        "overlay_locale_dropped": "Nicht unterstützte Overlay-Sprache in {{deckPath}} verworfen ({{detail}}).",
-        "overlay_rule_pruned": "Unvereinbare Overlay-Regel in {{deckPath}} entfernt ({{detail}})."
+        "detached_children_promoted": "Zugeordnete Einträge wurden in {{deckPath}} als eigenständige Einträge übernommen ({{detail}}).",
+        "overlay_locale_dropped": "Nicht unterstützte Deck-Sprache in {{deckPath}} übersprungen ({{detail}}).",
+        "overlay_rule_pruned": "Kartenanpassung in {{deckPath}} bereinigt ({{detail}})."
       }
     },
     "submit": "Stapel importieren",
@@ -579,7 +578,7 @@
       "import": {
         "limit_exceeded": "Der importierte Stapel überschreitet die maximale Anzahl an Stapeln oder Einträgen.",
         "unsupported_format": "Nicht unterstütztes Stapelformat. Erwartet wird eine momiji.deck.v1-Exportdatei.",
-        "invalid_policy": "Die Richtlinie für nicht gefundene Einträge muss Überspringen oder Abbrechen sein.",
+        "invalid_policy": "Wähle aus, wie fehlende Einträge beim Import behandelt werden sollen.",
         "entry_unresolved": "Eintrag „{{key}}“ konnte im lokalen Lexikon nicht aufgelöst werden."
       }
     }

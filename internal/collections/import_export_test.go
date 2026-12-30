@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"slices"
@@ -906,11 +908,12 @@ func TestHTTPImportMinimalAndNaturalKeys(t *testing.T) {
 	ctx := t.Context()
 
 	_, _ = seedRadical(t, f.database, "water", "水", "Water")
-	_, _ = seedKanji(t, f.database, "行", "go", nil)
+	kanjiGoID, _ := seedKanji(t, f.database, "行", "go", nil)
 	v1ID, _ := seedVocabRich(t, f.database, vocabSeed{
 		displayForm:    "行く",
 		primaryReading: "いく",
 		glossEn:        "to go",
+		primaryKanji:   []int64{kanjiGoID},
 	})
 	v2ID, _ := seedVocabRich(t, f.database, vocabSeed{
 		displayForm:    "行く",
@@ -1425,19 +1428,133 @@ func TestHTTPImportSecurityBodyLimitsAndRateLimit(t *testing.T) {
 	if recRLMalformed.Code != http.StatusTooManyRequests {
 		t.Fatalf("rate-limited huge malformed POST /import status = %d, want 429 (body: %s)", recRLMalformed.Code, recRLMalformed.Body.String())
 	}
+
+	// 6. Pre-body 403 auth.password_change_required on oversized malformed /import.
+	recRotate := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", hugeMalformed, "rotate-tok", "127.0.0.1:1234")
+	if recRotate.Code != http.StatusForbidden {
+		t.Fatalf("rotate-tok huge malformed POST /import status = %d, want 403 (body: %s)", recRotate.Code, recRotate.Body.String())
+	}
+	var rotErr apiErrorResp
+	if err := json.Unmarshal(recRotate.Body.Bytes(), &rotErr); err != nil {
+		t.Fatalf("unmarshal 403: %v", err)
+	}
+	if rotErr.Code != "auth.password_change_required" {
+		t.Fatalf("403 code = %q, want auth.password_change_required", rotErr.Code)
+	}
+
+	// 7. 415 Unsupported Media Type on non-JSON Content-Type.
+	req415 := httptest.NewRequest(http.MethodPost, "/api/v1/collections/import", strings.NewReader("plain text"))
+	req415.Header.Set("Content-Type", "text/plain")
+	req415.Header.Set("Sec-Fetch-Site", "same-origin")
+	req415.Header.Set("Authorization", "Bearer owner-tok")
+	rec415 := httptest.NewRecorder()
+	h.ServeHTTP(rec415, req415)
+	if rec415.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("text/plain POST /import status = %d, want 415 (body: %s)", rec415.Code, rec415.Body.String())
+	}
+
+	// 8. 422 APIError JSON shape with issues[].field, issues[].code, issues[].params (fail mode unresolved).
+	failUnresolvedBody := `{
+		"unresolvedEntryPolicy": "fail",
+		"payload": {
+			"format": "momiji.deck.v1",
+			"deck": {
+				"title": "Unresolved Fail Shape",
+				"items": [{ "entry": { "kind": "kanji", "character": "龍" } }]
+			}
+		}
+	}`
+	rec422 := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", failUnresolvedBody, "owner-tok", "127.0.0.1:1234")
+	if rec422.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("fail unresolved POST /import status = %d, want 422 (body: %s)", rec422.Code, rec422.Body.String())
+	}
+	var err422 apiErrorResp
+	if err := json.Unmarshal(rec422.Body.Bytes(), &err422); err != nil {
+		t.Fatalf("unmarshal 422: %v", err)
+	}
+	if err422.Code != "validation.failed" || len(err422.Issues) != 1 ||
+		err422.Issues[0].Field != "payload.deck.items[0].entry" ||
+		err422.Issues[0].Code != "collection.import.entry_unresolved" ||
+		err422.Issues[0].Params["kind"] != "kanji" ||
+		err422.Issues[0].Params["key"] != "龍" ||
+		err422.Issues[0].Params["reason"] != "not_found" {
+		t.Fatalf("unexpected 422 APIError shape: %+v", err422)
+	}
+
+	// 9. visibility: "published" + parentId -> 422 collection.visibility.root_only.
+	pubChildBody := `{"parentId":"` + privateParent.ID + `","visibility":"published","payload":{"format":"momiji.deck.v1","deck":{"title":"Bad Child Vis"}}}`
+	recPubChild := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", pubChildBody, "curator-tok", "127.0.0.1:1234")
+	if recPubChild.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("published+parentId status = %d, want 422 (body: %s)", recPubChild.Code, recPubChild.Body.String())
+	}
+	var pubChildErr apiErrorResp
+	if err := json.Unmarshal(recPubChild.Body.Bytes(), &pubChildErr); err != nil {
+		t.Fatalf("unmarshal pubChildErr: %v", err)
+	}
+	if len(pubChildErr.Issues) != 1 || pubChildErr.Issues[0].Code != "collection.visibility.root_only" {
+		t.Fatalf("published+parentId issues = %+v", pubChildErr.Issues)
+	}
+
+	// 10. Unsupported locale ("fr") skips RichDoc AST parsing (even >4000-char string that would fail LimitsMnemonic) and emits overlay_locale_dropped.
+	unsupportedLocBody := `{
+		"payload": {
+			"format": "momiji.deck.v1",
+			"deck": {
+				"title": "Unsupported Locale Skip",
+				"items": [{
+					"entry": { "kind": "kanji", "character": "焼" },
+					"overlay": {
+						"translations": {
+							"fr": { "meaningMnemonic": "` + strings.Repeat("x", 5000) + `" }
+						}
+					}
+				}]
+			}
+		}
+	}`
+	recUnsupportedLoc := doHTTP(t, h, http.MethodPost, "/api/v1/collections/import", unsupportedLocBody, "owner-tok", "127.0.0.1:1234")
+	if recUnsupportedLoc.Code != http.StatusCreated {
+		t.Fatalf("unsupported locale POST /import status = %d, want 201 (body: %s)", recUnsupportedLoc.Code, recUnsupportedLoc.Body.String())
+	}
+	var unsupResp struct {
+		Warnings []struct {
+			Code   string `json:"code"`
+			Detail string `json:"detail"`
+		} `json:"warnings"`
+	}
+	if err := json.Unmarshal(recUnsupportedLoc.Body.Bytes(), &unsupResp); err != nil {
+		t.Fatalf("unmarshal unsupResp: %v", err)
+	}
+	if len(unsupResp.Warnings) != 1 || unsupResp.Warnings[0].Code != string(collections.ImportWarningOverlayLocaleDropped) || unsupResp.Warnings[0].Detail != "fr" {
+		t.Fatalf("expected overlay_locale_dropped for fr, got %+v", unsupResp.Warnings)
+	}
 }
 
 func TestServiceImportReviewRegressions(t *testing.T) {
 	ctx := t.Context()
 	f := setupFixture(t)
+	wq := f.database.WriteQueries()
 	lex := seedImportLexicon(t, f.database)
-	_, kanjiOuterPub := seedKanji(t, f.database, "熱", "heat", nil)
+	kanjiOuterID, kanjiOuterPub := seedKanji(t, f.database, "熱", "heat", nil)
+	if err := wq.InsertKanjiComponentIgnore(ctx, sqlcgen.InsertKanjiComponentIgnoreParams{
+		KanjiID:     kanjiOuterID,
+		ComponentID: lex.kanjiBurnID,
+		Role:        "component",
+		SortOrder:   0,
+	}); err != nil {
+		t.Fatalf("InsertKanjiComponentIgnore 熱->焼: %v", err)
+	}
+	_, vocabBurn2Pub := seedVocabRich(t, f.database, vocabSeed{
+		displayForm:    "焼ける",
+		primaryReading: "やける",
+		glossEn:        "to be burned",
+		primaryKanji:   []int64{lex.kanjiBurnID},
+	})
 	_, vocabEatPub := seedVocabRich(t, f.database, vocabSeed{
 		displayForm:    "食べる",
 		primaryReading: "たべる",
 		glossEn:        "to eat",
 	})
-	_ = kanjiOuterPub
 	_ = vocabEatPub
 
 	// 1. Contiguous group order on duplicate top-level kanji [A(V1), X, A(V2)] -> [A(0), V1(1), V2(2), X(3)]
@@ -1462,7 +1579,7 @@ func TestServiceImportReviewRegressions(t *testing.T) {
 					{
 						Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
 						AttachedItems: []collections.DeckExportAttachedItem{
-							{Role: collections.ParentRoleVocab, Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindVocab, DisplayForm: "火事", PrimaryReading: "かじ"}},
+							{Role: collections.ParentRoleVocab, Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindVocab, DisplayForm: "焼ける", PrimaryReading: "やける"}},
 						},
 					},
 				},
@@ -1479,7 +1596,7 @@ func TestServiceImportReviewRegressions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListItems: %v", err)
 	}
-	wantOrder := []string{lex.kanjiBurnPub, lex.vocabWithSrcPub, lex.vocabNoSrcPub, lex.radNoCharPub}
+	wantOrder := []string{lex.kanjiBurnPub, lex.vocabWithSrcPub, vocabBurn2Pub, lex.radNoCharPub}
 	if len(listedItems.Items) != len(wantOrder) {
 		t.Fatalf("len(listedItems) = %d, want %d", len(listedItems.Items), len(wantOrder))
 	}
@@ -1490,7 +1607,7 @@ func TestServiceImportReviewRegressions(t *testing.T) {
 	}
 	// Reorder moving cliff-custom before the kanji group must pass checkLiveGroupOrder.
 	if _, err := f.svc.ReorderItems(ctx, f.owner.principal, resGroup.Collection.ID, []string{
-		lex.radNoCharPub, lex.kanjiBurnPub, lex.vocabWithSrcPub, lex.vocabNoSrcPub,
+		lex.radNoCharPub, lex.kanjiBurnPub, lex.vocabWithSrcPub, vocabBurn2Pub,
 	}); err != nil {
 		t.Fatalf("ReorderItems after duplicate-kanji import failed: %v", err)
 	}
@@ -1527,8 +1644,220 @@ func TestServiceImportReviewRegressions(t *testing.T) {
 	if len(resCompDup.Warnings) != 1 || resCompDup.Warnings[0].Code != collections.ImportWarningDetachedChildrenPromoted {
 		t.Fatalf("Warnings = %+v, want detached_children_promoted", resCompDup.Warnings)
 	}
+	compDupItems, err := f.svc.ListItems(ctx, f.owner.principal, resCompDup.Collection.ID, collections.ListItemsFilter{Limit: 10})
+	if err != nil {
+		t.Fatalf("ListItems compDup: %v", err)
+	}
+	if len(compDupItems.Items) != 3 ||
+		compDupItems.Items[0].Entry.ID != kanjiOuterPub || compDupItems.Items[0].Position != 0 || compDupItems.Items[0].ParentEntryID != nil ||
+		compDupItems.Items[1].Entry.ID != lex.kanjiBurnPub || compDupItems.Items[1].Position != 1 || compDupItems.Items[1].ParentEntryID == nil || *compDupItems.Items[1].ParentEntryID != kanjiOuterPub ||
+		compDupItems.Items[2].Entry.ID != lex.vocabWithSrcPub || compDupItems.Items[2].Position != 2 || compDupItems.Items[2].ParentEntryID != nil {
+		t.Fatalf("unexpected compDup items layout: %+v", compDupItems.Items)
+	}
 
-	// 3. Unicode NFC normalization: NFD-encoded Japanese ("食へ\u3099る" / "たへ\u3099る") resolves "食べる" / "たべる".
+	// 3. Attachment invariants: mismatched vocab & component fail in "fail" mode and promote in "skip" mode.
+	mismatchPayload := collections.DeckExport{
+		Format: collections.DeckExportFormatV1,
+		Deck: collections.DeckExportNode{
+			Title: "Mismatched Attachments",
+			Items: []collections.DeckExportItem{
+				{
+					Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+					AttachedItems: []collections.DeckExportAttachedItem{
+						{Role: collections.ParentRoleVocab, Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindVocab, DisplayForm: "火事", PrimaryReading: "かじ"}},
+						{Role: collections.ParentRoleComponent, Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindRadical, Slug: "cliff-custom"}},
+					},
+				},
+			},
+		},
+	}
+	_, err = f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicyFail,
+		Payload:               mismatchPayload,
+	})
+	if valErr, ok := errors.AsType[*collections.ValidationError](err); !ok || len(valErr.Issues) != 2 ||
+		valErr.Issues[0].Code != "collection.item.parent_kanji_not_in_vocab" ||
+		valErr.Issues[1].Code != "collection.item.parent_component_mismatch" {
+		t.Fatalf("fail mode attachment mismatch err = %v", err)
+	}
+	resMismatchSkip, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicySkip,
+		Payload:               mismatchPayload,
+	})
+	if err != nil {
+		t.Fatalf("skip mode attachment mismatch err = %v", err)
+	}
+	if len(resMismatchSkip.Warnings) != 1 || resMismatchSkip.Warnings[0].Code != collections.ImportWarningDetachedChildrenPromoted {
+		t.Fatalf("skip mode mismatch warnings = %+v", resMismatchSkip.Warnings)
+	}
+	mismatchItems, err := f.svc.ListItems(ctx, f.owner.principal, resMismatchSkip.Collection.ID, collections.ListItemsFilter{Limit: 10})
+	if err != nil {
+		t.Fatalf("ListItems mismatchSkip: %v", err)
+	}
+	if len(mismatchItems.Items) != 3 {
+		t.Fatalf("expected 3 top-level items after promotion, got %d", len(mismatchItems.Items))
+	}
+	for i, it := range mismatchItems.Items {
+		if it.ParentEntryID != nil {
+			t.Fatalf("expected promoted item[%d] to be top-level, got parent %v", i, *it.ParentEntryID)
+		}
+	}
+
+	// 4. Hardened pruneStaleOverlayRules in skip mode:
+	//    - Radical with crafted readingSelectionMode/readingRules/customReadings resets cleanly
+	//    - Kanji with selected_only where ALL readingRules and ALL meaningRules are stale falls back to all_except_hidden
+	resPruneHarden, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicySkip,
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck: collections.DeckExportNode{
+				Title: "Prune Hardening",
+				Items: []collections.DeckExportItem{
+					{
+						Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindRadical, Slug: "fire"},
+						Overlay: &entryoverlay.DeckOverlay{
+							ReadingSelectionMode: entryoverlay.SelectionSelectedOnly,
+							ReadingRules:         []entryoverlay.ReadingKey{{ReadingType: entryoverlay.ReadingTypeOn, Reading: "カ"}},
+							CustomReadings:       []entryoverlay.CustomReading{{ReadingType: entryoverlay.ReadingTypeOn, Reading: "ヒ", SortOrder: 0}},
+							Note:                 testDoc(t, "Radical note preserved"),
+						},
+					},
+					{
+						Entry: collections.DeckExportEntryRef{Kind: collections.EntryKindKanji, Character: "焼"},
+						Overlay: &entryoverlay.DeckOverlay{
+							ReadingSelectionMode: entryoverlay.SelectionSelectedOnly,
+							ReadingRules:         []entryoverlay.ReadingKey{{ReadingType: entryoverlay.ReadingTypeOn, Reading: "ドク"}}, // all stale, 0 custom readings
+							Note:                 testDoc(t, "Kanji note preserved"),
+							Translations: map[string]entryoverlay.DeckLocaleOverlay{
+								"en": {
+									MeaningSelectionMode: entryoverlay.SelectionSelectedOnly,
+									MeaningRules:         []string{"nonexistent meaning"}, // all stale, 0 synonyms
+									MeaningMnemonic:      testDoc(t, "Kanji mnemonic preserved"),
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("prune hardening import failed: %v", err)
+	}
+	if len(resPruneHarden.Warnings) != 2 {
+		t.Fatalf("expected 2 overlay_rule_pruned warnings, got %+v", resPruneHarden.Warnings)
+	}
+	expPruned, err := f.svc.Export(ctx, f.owner.principal, resPruneHarden.Collection.ID, true)
+	if err != nil {
+		t.Fatalf("export prune hardening: %v", err)
+	}
+	radOv := expPruned.Deck.Items[0].Overlay
+	if radOv == nil || radOv.ReadingSelectionMode != entryoverlay.SelectionAllExceptHidden || len(radOv.ReadingRules) != 0 || len(radOv.CustomReadings) != 0 || docText(radOv.Note) != "Radical note preserved" {
+		t.Fatalf("unexpected pruned radical overlay: %+v", radOv)
+	}
+	kanjiOv := expPruned.Deck.Items[1].Overlay
+	if kanjiOv == nil || kanjiOv.ReadingSelectionMode != entryoverlay.SelectionAllExceptHidden ||
+		kanjiOv.Translations["en"].MeaningSelectionMode != entryoverlay.SelectionAllExceptHidden ||
+		docText(kanjiOv.Translations["en"].MeaningMnemonic) != "Kanji mnemonic preserved" {
+		t.Fatalf("expected selected_only fallback to all_except_hidden when all rules pruned: %+v", kanjiOv)
+	}
+
+	// 5. Child-deck export + standalone re-import preserves effective locales and explicit child overrides.
+	primaryDe := "de"
+	incDirect := collections.IncludeComponentsDirect
+	skipFalse := false
+	bilingualRoot, err := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{
+		Title:      "Bilingual Root",
+		Visibility: authz.VisibilityPrivate,
+		Settings: &collections.CreateSettingsInput{
+			EnabledLocales: []string{"en", "de"},
+			PrimaryLocale:  &primaryDe,
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create bilingualRoot: %v", err)
+	}
+	bilingualChild, err := f.svc.CreateChild(ctx, f.owner.principal, bilingualRoot.ID, collections.CreateChildInput{
+		Title: "Exported Child Subdeck",
+		Settings: &collections.CreateSettingsInput{
+			DefaultIncludeComponents: &incDirect,
+			DefaultSkipEarlierItems:  &skipFalse,
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateChild bilingualChild: %v", err)
+	}
+	exportedChild, err := f.svc.Export(ctx, f.owner.principal, bilingualChild.ID, true)
+	if err != nil {
+		t.Fatalf("Export bilingualChild: %v", err)
+	}
+	reimportedStandalone, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		IncludeNotes:          true,
+		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicyFail,
+		Payload:               exportedChild,
+	})
+	if err != nil {
+		t.Fatalf("standalone re-import of exported child failed: %v", err)
+	}
+	if !slices.Equal(reimportedStandalone.Collection.EffectiveSettings.EnabledLocales, []string{"de", "en"}) ||
+		reimportedStandalone.Collection.EffectiveSettings.PrimaryLocale != "de" ||
+		reimportedStandalone.Collection.EffectiveSettings.DefaultIncludeComponents != collections.IncludeComponentsDirect ||
+		reimportedStandalone.Collection.EffectiveSettings.DefaultSkipEarlierItems != false {
+		t.Fatalf("reimported standalone child settings mismatch: %+v", reimportedStandalone.Collection.EffectiveSettings)
+	}
+
+	// 6. MaxCollectionDepth enforcement when parentDepth + 1 + maxSubtreeDepth > MaxCollectionDepth (5).
+	curParentID := bilingualRoot.ID
+	for d := 1; d <= 4; d++ {
+		ch, err := f.svc.CreateChild(ctx, f.owner.principal, curParentID, collections.CreateChildInput{
+			Title: fmt.Sprintf("Depth %d", d),
+		})
+		if err != nil {
+			t.Fatalf("CreateChild depth %d: %v", d, err)
+		}
+		curParentID = ch.ID
+	}
+	// curParentID is at depth 4; importing a 2-level tree (maxSubtreeDepth=1) -> 4+1+1 = 6 > 5 -> ErrMaxDepthExceeded.
+	_, err = f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		ParentID: &curParentID,
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck: collections.DeckExportNode{
+				Title:    "Level 5",
+				Children: []collections.DeckExportNode{{Title: "Level 6 Too Deep"}},
+			},
+		},
+	})
+	if !errors.Is(err, collections.ErrMaxDepthExceeded) {
+		t.Fatalf("parentDepth+1+maxSubtreeDepth>5 err = %v, want ErrMaxDepthExceeded", err)
+	}
+
+	// 7. Distinct source_key cap (> 64 distinct source keys across payload -> ErrImportLimitExceeded).
+	tooManySourceItems := make([]collections.DeckExportItem, 0, 65)
+	for i := range 65 {
+		tooManySourceItems = append(tooManySourceItems, collections.DeckExportItem{
+			Entry: collections.DeckExportEntryRef{
+				Kind:      collections.EntryKindKanji,
+				Character: "焼",
+				Sources:   map[string]string{fmt.Sprintf("src_%02d", i): "1"},
+			},
+		})
+	}
+	_, err = f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
+		Payload: collections.DeckExport{
+			Format: collections.DeckExportFormatV1,
+			Deck: collections.DeckExportNode{
+				Title: "Too Many Distinct Source Keys",
+				Items: tooManySourceItems,
+			},
+		},
+	})
+	if !errors.Is(err, collections.ErrImportLimitExceeded) {
+		t.Fatalf(">64 distinct source keys err = %v, want ErrImportLimitExceeded", err)
+	}
+
+	// 8. Unicode NFC normalization: NFD-encoded Japanese ("食へ\u3099る" / "たへ\u3099る") resolves "食べる" / "たべる".
 	resNFC, err := f.svc.Import(ctx, f.owner.principal, collections.DeckImportInput{
 		IncludeNotes:          true,
 		UnresolvedEntryPolicy: collections.UnresolvedEntryPolicyFail,

@@ -40,7 +40,7 @@ export function useExportCollection(apiClient?: MomijiApiClient) {
 
 /**
  * Mutation hook importing a portable `momiji.deck.v1` deck payload as a new root or nested deck.
- * Invalidates collection lists and, when `parentId` is provided, the parent collection detail.
+ * Invalidates collection lists and, for nested imports, parent and ancestor collection details.
  */
 export function useImportCollection(apiClient?: MomijiApiClient) {
   const client = useResolvedApiClient(apiClient);
@@ -48,13 +48,22 @@ export function useImportCollection(apiClient?: MomijiApiClient) {
 
   return useMutation<DeckImportResultDTO, Error, ImportCollectionInput>({
     mutationFn: (body) => client.collections.import(body),
-    onSuccess: async (_result, variables) => {
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
+    onSuccess: async (result, variables) => {
+      const detailIds = new Set<string>();
       if (variables.parentId) {
-        await queryClient.invalidateQueries({
-          queryKey: collectionKeys.detail(variables.parentId),
-        });
+        detailIds.add(variables.parentId);
       }
+      for (const ancestor of result.collection.ancestors) {
+        if (ancestor.id) {
+          detailIds.add(ancestor.id);
+        }
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: collectionKeys.lists() }),
+        ...Array.from(detailIds, (id) =>
+          queryClient.invalidateQueries({ queryKey: collectionKeys.detail(id) }),
+        ),
+      ]);
     },
   });
 }

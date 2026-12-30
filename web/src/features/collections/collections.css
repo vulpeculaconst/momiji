@@ -763,6 +763,10 @@
       min-block-size: 2.75rem;
       padding-inline: var(--space-3);
     }
+
+    .deck-import-textarea {
+      font-size: 1rem;
+    }
   }
 
   @media (max-width: 36rem) {
@@ -864,13 +868,9 @@
       background-color: Canvas;
     }
 
-    .deck-import-dropzone--dragging {
+    .deck-import-dropzone--dragging,
+    .deck-import-drag-cue {
       border-color: Highlight;
-    }
-
-    .deck-import-issue-row,
-    .deck-import-warning-row {
-      border: 1px solid CanvasText;
       background-color: Canvas;
     }
 
@@ -905,8 +905,7 @@
   }
 
   /* Deck import dialog */
-  .deck-import-source-block,
-  .deck-import-option-stack {
+  .deck-import-source-block {
     display: grid;
     gap: var(--space-2);
   }
@@ -915,9 +914,9 @@
     display: grid;
     justify-items: center;
     gap: var(--space-2);
-    padding: var(--space-5) var(--space-4);
+    padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-squircle);
-    border: var(--border-disabled) dashed var(--color-border-strong);
+    border: var(--border-hairline) solid var(--color-border);
     background-color: var(--color-surface-recessed);
     text-align: center;
     transition:
@@ -926,23 +925,13 @@
   }
 
   .deck-import-dropzone--dragging {
+    border: 2px solid var(--color-accent-fill);
     background-color: var(--color-accent-subtle);
-    border-color: var(--color-accent-fill);
-  }
-
-  .deck-import-dropzone--loaded {
-    border-style: solid;
-    border-width: var(--border-hairline);
-    border-color: var(--color-border);
   }
 
   .deck-import-dropzone--disabled {
     opacity: 1;
     cursor: not-allowed;
-  }
-
-  .deck-import-dropzone-icon {
-    color: var(--color-text-secondary);
   }
 
   .deck-import-dropzone-prompt {
@@ -952,10 +941,21 @@
     overflow-wrap: anywhere;
   }
 
+  .deck-import-drag-cue {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    border: 2px solid var(--color-accent-fill);
+    background-color: var(--color-accent-subtle);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-accent);
+    text-align: center;
+  }
+
   .deck-import-textarea {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    min-block-size: 9rem;
+    min-block-size: 7.5rem;
     resize: vertical;
   }
 
@@ -976,17 +976,6 @@
     color: var(--color-text-secondary);
   }
 
-  .deck-import-policy-group .btn-strip {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
-  .deck-import-policy-group .btn-strip > button {
-    flex: 1 1 12rem;
-    white-space: normal;
-    text-align: center;
-  }
-
   .deck-import-status {
     display: inline-flex;
     align-items: center;
@@ -1001,20 +990,25 @@
     border-radius: var(--radius-full);
     border: 2px solid var(--color-border);
     border-block-start-color: var(--color-accent-fill);
-    animation: deck-import-spin 700ms linear infinite;
+    animation: collection-quick-spin 700ms linear infinite;
   }
 
-  @keyframes deck-import-spin {
-    to {
-      transform: rotate(360deg);
+  .deck-import-report-focus {
+    border-radius: var(--radius-squircle);
+
+    &:focus {
+      outline: none;
+    }
+
+    &:focus-visible {
+      outline: 2.5px solid var(--color-focus);
+      outline-offset: 2px;
     }
   }
 
-  .deck-import-report-metrics {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
+  .deck-import-report-summary {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
   }
 
   .deck-import-report-section {
@@ -1042,12 +1036,18 @@
   .deck-import-issue-row,
   .deck-import-warning-row {
     display: grid;
-    gap: var(--space-1);
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-squircle-sm);
-    background-color: var(--color-surface-recessed);
+    gap: var(--space-2);
     font-size: var(--text-sm);
     color: var(--color-text);
+  }
+
+  .deck-import-issue-body {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .deck-import-warning-body {
+    margin: 0;
   }
 
   .deck-import-issue-top {

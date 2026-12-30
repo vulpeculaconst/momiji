@@ -20,7 +20,7 @@ import {
 import { useSRSDeckSummaryQuery, useSRSEnrollmentsQuery } from "@momiji/react/srs";
 import { useActiveStudySessionsQuery } from "@momiji/react/study";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useId, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { apiClient } from "../../lib/api";
@@ -80,6 +80,14 @@ export function CollectionViewPage() {
   const [importSubdeckOpen, setImportSubdeckOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [openKanjiIds, setOpenKanjiIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  const prevCollectionIdRef = useRef(collectionId);
+  useEffect(() => {
+    if (prevCollectionIdRef.current !== collectionId) {
+      prevCollectionIdRef.current = collectionId;
+      setImportSubdeckOpen(false);
+    }
+  }, [collectionId]);
 
   const search = useDebouncedSearch(
     debouncedQuery,
@@ -688,6 +696,7 @@ export function CollectionViewPage() {
 
       {canImportSubdeck && (
         <ImportCollectionDialog
+          key={collection.id}
           open={importSubdeckOpen}
           onClose={() => setImportSubdeckOpen(false)}
           parentId={collection.id}

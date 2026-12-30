@@ -7,9 +7,11 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
+	"github.com/vulpeculaconst/momiji/pkg/publicid"
 	"github.com/vulpeculaconst/momiji/pkg/richtext"
 	"github.com/vulpeculaconst/momiji/pkg/richtext/humarichtext"
 )
@@ -471,12 +473,49 @@ func toDomainImportInput(b ImportCollectionBody) (DeckImportInput, error) {
 		totalItems int
 	)
 
+	// Cheap early envelope checks before walking nodes or parsing any RichDoc ASTs.
+	if b.Payload.Format != DeckExportFormatV1 {
+		appendCappedIssues(&issues, ValidationIssue{
+			Field: "payload.format",
+			Code:  "collection.import.unsupported_format",
+		})
+	}
+	policy := UnresolvedEntryPolicy(b.UnresolvedEntryPolicy)
+	if policy != "" && !policy.Valid() {
+		appendCappedIssues(&issues, ValidationIssue{
+			Field: "unresolvedEntryPolicy",
+			Code:  "collection.import.invalid_policy",
+		})
+	}
+	if b.ParentID != nil {
+		if !publicid.IsValid(strings.TrimSpace(*b.ParentID)) {
+			appendCappedIssues(&issues, ValidationIssue{
+				Field: "parentId",
+				Code:  "collection.invalid_id",
+			})
+		}
+		if b.Visibility != "" {
+			appendCappedIssues(&issues, ValidationIssue{
+				Field: "visibility",
+				Code:  "collection.visibility.root_only",
+			})
+		}
+	} else if b.Visibility != "" && !authz.CollectionVisibility(b.Visibility).Valid() {
+		appendCappedIssues(&issues, ValidationIssue{
+			Field: "visibility",
+			Code:  "collection.visibility.invalid",
+		})
+	}
+	if len(issues) > 0 {
+		return DeckImportInput{}, &ValidationError{Issues: issues}
+	}
+
 	convertOverlay := func(ov *DeckImportOverlayBody, fieldPrefix string) *entryoverlay.DeckOverlay {
 		if ov == nil {
 			return nil
 		}
 		noteDoc, noteIssues := parseOptionalRichDoc(fieldPrefix+".note", ov.Note, richtext.LimitsNote)
-		issues = append(issues, noteIssues...)
+		appendCappedIssues(&issues, noteIssues...)
 
 		readingRules := make([]entryoverlay.ReadingKey, 0, len(ov.ReadingRules))
 		for _, rr := range ov.ReadingRules {
@@ -507,11 +546,32 @@ func toDomainImportInput(b ImportCollectionBody) (DeckImportInput, error) {
 			slices.Sort(locs)
 			for _, loc := range locs {
 				tr := ov.Translations[loc]
+				cleanLoc := strings.TrimSpace(loc)
+				if !utf8.ValidString(loc) || hasUnsafeTextRunes(loc) || cleanLoc == "" || len(loc) > maxImportLocaleKeyBytes {
+					appendCappedIssues(&issues, ValidationIssue{
+						Field: fieldPrefix + ".translations",
+						Code:  "collection.text.invalid",
+					})
+					continue
+				}
+				if !entryoverlay.SupportedLocale(strings.ToLower(cleanLoc)) {
+					// Skip RichDoc AST parsing on unsupported locales; retain a marker when
+					// non-empty input was supplied so planImport emits overlay_locale_dropped.
+					hasAny := (tr.MeaningSelectionMode != "" && tr.MeaningSelectionMode != string(entryoverlay.SelectionAllExceptHidden)) ||
+						len(tr.MeaningRules) > 0 ||
+						len(tr.Synonyms) > 0 ||
+						(tr.MeaningMnemonic.Set && !tr.MeaningMnemonic.Null) ||
+						(tr.ReadingMnemonic.Set && !tr.ReadingMnemonic.Null)
+					if hasAny {
+						translations[loc] = entryoverlay.DeckLocaleOverlay{}
+					}
+					continue
+				}
 				trPrefix := fieldPrefix + ".translations." + loc
 				mm, mmIssues := parseOptionalRichDoc(trPrefix+".meaningMnemonic", tr.MeaningMnemonic, richtext.LimitsMnemonic)
-				issues = append(issues, mmIssues...)
+				appendCappedIssues(&issues, mmIssues...)
 				rm, rmIssues := parseOptionalRichDoc(trPrefix+".readingMnemonic", tr.ReadingMnemonic, richtext.LimitsMnemonic)
-				issues = append(issues, rmIssues...)
+				appendCappedIssues(&issues, rmIssues...)
 				translations[loc] = entryoverlay.DeckLocaleOverlay{
 					MeaningSelectionMode: entryoverlay.SelectionMode(tr.MeaningSelectionMode),
 					MeaningRules:         tr.MeaningRules,
@@ -590,7 +650,7 @@ func toDomainImportInput(b ImportCollectionBody) (DeckImportInput, error) {
 		}
 
 		descDoc, descIssues := parseOptionalRichDoc(fieldPrefix+".description", n.Description, richtext.LimitsDescription)
-		issues = append(issues, descIssues...)
+		appendCappedIssues(&issues, descIssues...)
 
 		items := make([]DeckExportItem, 0, len(n.Items))
 		for i, it := range n.Items {

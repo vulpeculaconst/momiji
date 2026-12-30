@@ -42,6 +42,24 @@ func TestBuildExportContentDisposition(t *testing.T) {
 			wantASCII: `filename="deck.momiji-deck.json"`,
 			wantStar:  `filename*=UTF-8''deck.momiji-deck.json`,
 		},
+		{
+			name:      "percent encoded in RFC 5987 filename*",
+			title:     "100% Core",
+			wantASCII: `filename="100-Core.momiji-deck.json"`,
+			wantStar:  `filename*=UTF-8''100%25%20Core.momiji-deck.json`,
+		},
+		{
+			name:      "long ascii title truncated to 64 bytes and 80 runes",
+			title:     strings.Repeat("a", 120),
+			wantASCII: `filename="` + strings.Repeat("a", 64) + `.momiji-deck.json"`,
+			wantStar:  `filename*=UTF-8''` + strings.Repeat("a", 80) + `.momiji-deck.json`,
+		},
+		{
+			name:      "long japanese title truncated to 80 runes",
+			title:     strings.Repeat("漢", 95),
+			wantASCII: `filename="deck.momiji-deck.json"`,
+			wantStar:  `filename*=UTF-8''` + strings.Repeat("%E6%BC%A2", 80) + `.momiji-deck.json`,
+		},
 	}
 
 	for _, tc := range tests {
@@ -63,5 +81,13 @@ func TestBuildExportContentDisposition(t *testing.T) {
 				t.Fatalf("got %q, want substring %q", got, tc.wantStar)
 			}
 		})
+	}
+}
+
+func TestEncodeRFC5987ValueChars(t *testing.T) {
+	got := encodeRFC5987ValueChars("100% it's ok")
+	want := "100%25%20it%27s%20ok"
+	if got != want {
+		t.Fatalf("encodeRFC5987ValueChars = %q, want %q", got, want)
 	}
 }

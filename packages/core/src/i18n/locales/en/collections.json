@@ -389,7 +389,6 @@
   "import_dialog": {
     "title": "Import deck",
     "title_subdeck": "Import deck into \"{{parentTitle}}\"",
-    "subtitle": "Upload a portable .momiji-deck.json file or paste JSON directly.",
     "subtitle_subdeck": "The imported deck will be added as a nested deck inside \"{{parentTitle}}\".",
     "source_tabs_label": "Import source",
     "tab_upload": "Upload file",
@@ -397,9 +396,11 @@
     "dropzone_prompt": "Drop a .json deck file here",
     "dropzone_browse": "Browse files",
     "dropzone_replace": "Choose another file",
-    "file_limit_hint": "Portable momiji.deck.v1 JSON · Up to 5 MB",
+    "file_limit_hint": ".json · Up to 5 MB",
+    "drag_hint_file": "Drop JSON file to load",
+    "drag_hint_text": "Drop JSON text to paste",
     "selected_file_label": "Selected file: {{filename}}",
-    "summary_title": "Deck preview: {{title}}",
+    "summary_title": "{{title}}",
     "summary_decks_one": "{{count}} deck",
     "summary_decks_other": "{{count}} decks",
     "summary_items_one": "{{count}} entry",
@@ -407,6 +408,7 @@
     "summary_counts": "{{decks}} · {{items}}",
     "paste_label": "Deck JSON",
     "paste_placeholder": "Paste exported momiji.deck.v1 JSON here…",
+    "clear_paste": "Clear JSON",
     "parse_errors": {
       "too_large": "This file exceeds the 5 MB import limit.",
       "invalid_json": "Could not parse JSON. Check that the input is valid JSON.",
@@ -414,41 +416,38 @@
       "missing_title": "The deck payload is missing a valid title.",
       "read_failed": "Could not read the selected file."
     },
+    "options_heading": "Import options",
     "title_override_label": "Title override (optional)",
     "title_override_placeholder": "Leave blank to keep \"{{title}}\"",
-    "title_override_placeholder_empty": "Leave blank to keep the deck's original title",
-    "visibility_hint": "Controls who can view this imported deck.",
+    "title_override_placeholder_empty": "Keep original title",
+    "clear_title_override": "Clear title override",
     "include_notes_label": "Import shared entry notes",
     "policy_label": "If an entry is missing from this lexicon",
-    "policy_skip": "Skip missing entries and report",
-    "policy_fail": "Fail import if any entry is missing",
+    "policy_skip": "Skip & report",
+    "policy_fail": "Fail import",
     "progress": {
       "reading": "Reading file…",
-      "validating": "Validating JSON…",
       "importing": "Importing deck…"
     },
     "report": {
-      "heading": "Import complete",
       "heading_with_issues": "Imported with notes",
-      "decks_created_one": "{{count}} deck created",
-      "decks_created_other": "{{count}} decks created",
       "items_imported_one": "{{count}} entry imported",
       "items_imported_other": "{{count}} entries imported",
       "duplicates_skipped_one": "{{count}} duplicate skipped",
       "duplicates_skipped_other": "{{count}} duplicates skipped",
       "unresolved_heading_one": "{{count}} unresolved entry",
       "unresolved_heading_other": "{{count}} unresolved entries",
-      "warnings_heading_one": "{{count}} normalization warning",
-      "warnings_heading_other": "{{count}} normalization warnings",
+      "warnings_heading_one": "{{count}} adjustment note",
+      "warnings_heading_other": "{{count}} adjustment notes",
       "unresolved_reasons": {
         "not_found": "Not found in local lexicon",
         "ambiguous": "Matched multiple entries",
         "unsupported_kind": "Unsupported entry kind"
       },
       "warnings": {
-        "detached_children_promoted": "Attached entries were promoted to top level in {{deckPath}} ({{detail}}).",
-        "overlay_locale_dropped": "Unsupported overlay language dropped in {{deckPath}} ({{detail}}).",
-        "overlay_rule_pruned": "Incompatible overlay rule pruned in {{deckPath}} ({{detail}})."
+        "detached_children_promoted": "Attached entries were placed as standalone items in {{deckPath}} ({{detail}}).",
+        "overlay_locale_dropped": "Unsupported deck language skipped in {{deckPath}} ({{detail}}).",
+        "overlay_rule_pruned": "Card customization adjusted in {{deckPath}} ({{detail}})."
       }
     },
     "submit": "Import deck",
@@ -579,7 +578,7 @@
       "import": {
         "limit_exceeded": "Imported deck exceeds maximum deck or entry limits.",
         "unsupported_format": "Unsupported deck format. Expected a momiji.deck.v1 export file.",
-        "invalid_policy": "Unresolved entry policy must be skip or fail.",
+        "invalid_policy": "Choose how missing entries should be handled during import.",
         "entry_unresolved": "Entry \"{{key}}\" could not be resolved in the local lexicon."
       }
     }
