@@ -16,6 +16,7 @@ import (
 )
 
 func TestTriageLessons(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	now := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
@@ -202,6 +203,7 @@ func TestTriageLessons(t *testing.T) {
 }
 
 func TestLessonIntroEnrichmentAndUserOverlays(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	now := time.Date(2026, 5, 2, 12, 0, 0, 0, time.UTC)
@@ -549,6 +551,7 @@ func TestLessonIntroEnrichmentAndUserOverlays(t *testing.T) {
 }
 
 func TestLessonSessionCreationAndInterleaving(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	now := time.Date(2026, 5, 3, 9, 0, 0, 0, time.UTC)
@@ -688,6 +691,7 @@ func TestLessonSessionCreationAndInterleaving(t *testing.T) {
 }
 
 func TestLessonSessionLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	now := time.Date(2026, 5, 4, 8, 0, 0, 0, time.UTC)
@@ -811,6 +815,7 @@ func TestLessonSessionLifecycle(t *testing.T) {
 }
 
 func TestLessonQuizRetryGraduationAndIdempotency(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	now := time.Date(2026, 5, 5, 14, 0, 0, 0, time.UTC)
@@ -1009,6 +1014,7 @@ func TestLessonQuizRetryGraduationAndIdempotency(t *testing.T) {
 }
 
 func TestGlobalLessonSessionConcealedWhenAnyEntryDeckRevoked(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -1127,6 +1133,7 @@ func TestGlobalLessonSessionConcealedWhenAnyEntryDeckRevoked(t *testing.T) {
 }
 
 func TestRecordLessonCardResultValidation(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)

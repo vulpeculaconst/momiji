@@ -306,6 +306,7 @@ const syncSampleKRADFILE = `# Synthetic KRADFILE
 `
 
 func TestService_InitialSyncAndCatalogLinks(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
@@ -451,6 +452,7 @@ func TestService_InitialSyncAndCatalogLinks(t *testing.T) {
 }
 
 func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
@@ -661,6 +663,7 @@ func TestService_PreservesCuratedDataAcrossMergeAndOverwrite(t *testing.T) {
 }
 
 func TestService_Conditional304Partial304ForceAndScopeWidening(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
@@ -823,6 +826,7 @@ func (l staticLoader) Load(_ context.Context, _ SourceConfig, _ map[string]Cache
 }
 
 func TestService_KanjiBatchingOver250AndValidation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
@@ -889,6 +893,7 @@ func (l cancelingLoader) Load(_ context.Context, _ SourceConfig, _ map[string]Ca
 }
 
 func TestService_ContextCancellation(t *testing.T) {
+	t.Parallel()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
 
@@ -911,6 +916,7 @@ func TestService_ContextCancellation(t *testing.T) {
 }
 
 func TestService_IndexesSyncedKanjiAndRadicalsInFTS(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
@@ -1015,6 +1021,7 @@ func TestService_IndexesSyncedKanjiAndRadicalsInFTS(t *testing.T) {
 }
 
 func TestService_GermanJMdictAndOverlaySyncAndAttributions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
@@ -1264,6 +1271,7 @@ func TestService_GermanJMdictAndOverlaySyncAndAttributions(t *testing.T) {
 }
 
 func TestService_SyncKanjiVGStrokesAndAttributions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
@@ -1421,6 +1429,7 @@ func TestService_SyncKanjiVGStrokesAndAttributions(t *testing.T) {
 }
 
 func TestService_HybridKanjiVGComponentsWithFKOrderAndKRADFILEFallback(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
@@ -1598,6 +1607,7 @@ func TestService_HybridKanjiVGComponentsWithFKOrderAndKRADFILEFallback(t *testin
 }
 
 func TestService_WaDokuPrecedenceFallbackOverwriteAndAttributions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)

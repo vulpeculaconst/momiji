@@ -26,6 +26,7 @@ func docText(d *richtext.Document) string {
 }
 
 func TestKanjiMeaningBuilder(t *testing.T) {
+	t.Parallel()
 	jlpt := 5
 	grade := 1
 	colID := int64(42)
@@ -101,6 +102,7 @@ func TestKanjiMeaningBuilder(t *testing.T) {
 }
 
 func TestKanjiReadingBuilderGroupingAndOrder(t *testing.T) {
+	t.Parallel()
 	subject := SubjectContext{
 		EntryID:                  2,
 		EntryPublicID:            "kan_sun00000001",
@@ -167,6 +169,7 @@ func TestKanjiReadingBuilderGroupingAndOrder(t *testing.T) {
 }
 
 func TestDecodeCardPayloadStrictVersionAndType(t *testing.T) {
+	t.Parallel()
 	raw, err := json.Marshal(KanjiMeaningPayload{Character: "木", ActiveLocale: "en", ResolvedMeaningLocale: "en"})
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
@@ -188,6 +191,7 @@ func TestDecodeCardPayloadStrictVersionAndType(t *testing.T) {
 }
 
 func TestCardBuildersDeduplicateMeanings(t *testing.T) {
+	t.Parallel()
 	meanings := []entryoverlay.EffectiveMeaning{
 		{Locale: "en", Meaning: "life", IsPrimary: true, Source: entryoverlay.SourceBase},
 		{Locale: "en", Meaning: "genuine", IsPrimary: false, Source: entryoverlay.SourceBase},
@@ -319,6 +323,7 @@ func TestCardBuildersDeduplicateMeanings(t *testing.T) {
 }
 
 func TestCodecLegacyPlainTextAndRichDocRoundTrip(t *testing.T) {
+	t.Parallel()
 	// Pre-migration plain-text snapshot decodes cleanly into RichDoc v1.
 	legacyJSON := `{"character":"食","activeLocale":"en","resolvedMeaningLocale":"en","meanings":[{"text":"eat","isPrimary":true,"source":"base"}],"meaningMnemonic":"Legacy plain text mnemonic.","meaningMnemonicLocale":"en","meaningMnemonicSource":"base","deckNote":"Legacy deck note.","components":[],"strokeCount":9}`
 	decLegacy, err := DecodeCardPayload(CardKanjiMeaning, PayloadVersionV1, []byte(legacyJSON))

@@ -25,6 +25,7 @@ func openTestDB(t *testing.T) (*DB, string) {
 }
 
 func TestOpenRejectsFileURIs(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	for _, uri := range []string{
 		"file:/tmp/evil.db",
@@ -40,6 +41,7 @@ func TestOpenRejectsFileURIs(t *testing.T) {
 }
 
 func TestOpenAndMigratePragmasAndPermissions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dbPath := filepath.Join(t.TempDir(), "nested", "momiji.db")
 	database, err := Open(ctx, dbPath)
@@ -188,6 +190,7 @@ func TestOpenAndMigratePragmasAndPermissions(t *testing.T) {
 }
 
 func TestMigrateAppliedReportsFilenames(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dbPath := filepath.Join(t.TempDir(), "applied.db")
 	database, err := Open(ctx, dbPath)
@@ -227,6 +230,7 @@ func TestMigrateAppliedReportsFilenames(t *testing.T) {
 }
 
 func TestCollectionItemParentRoleMigrationRoundTripAndFKCheck(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, err := Open(ctx, filepath.Join(t.TempDir(), "parent_role_mig.db"))
 	if err != nil {
@@ -517,6 +521,7 @@ func insertTestRadical(ctx context.Context, q *sqlcgen.Queries, publicID, slug, 
 }
 
 func TestOpenMemorySinglePool(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, err := Open(ctx, ":memory:")
 	if err != nil {
@@ -558,6 +563,7 @@ func TestOpenMemorySinglePool(t *testing.T) {
 }
 
 func TestLexiconEntryCRUDAndWriteTx(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 
@@ -655,6 +661,7 @@ func TestLexiconEntryCRUDAndWriteTx(t *testing.T) {
 }
 
 func TestConcurrentReadsAndSerializedWrites(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 
@@ -716,6 +723,7 @@ func TestConcurrentReadsAndSerializedWrites(t *testing.T) {
 }
 
 func TestUserIDValidation(t *testing.T) {
+	t.Parallel()
 	if _, err := NewUserID(0); !errors.Is(err, ErrInvalidUserID) {
 		t.Fatalf("NewUserID(0) err = %v, want ErrInvalidUserID", err)
 	}
@@ -733,6 +741,7 @@ func TestUserIDValidation(t *testing.T) {
 }
 
 func TestMigration00005UpDownRoundTripAndCascades(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 

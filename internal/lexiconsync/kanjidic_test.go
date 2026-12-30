@@ -123,6 +123,7 @@ const sampleKANJIDIC2XML = `<?xml version="1.0" encoding="UTF-8"?>
 </kanjidic2>`
 
 func TestParseKANJIDIC2_FieldsAndNormalization(t *testing.T) {
+	t.Parallel()
 	entries, err := ParseKANJIDIC2([]byte(sampleKANJIDIC2XML), ScopeAll)
 	if err != nil {
 		t.Fatalf("ParseKANJIDIC2 failed: %v", err)
@@ -204,6 +205,7 @@ func TestParseKANJIDIC2_FieldsAndNormalization(t *testing.T) {
 }
 
 func TestParseKANJIDIC2_ScopesAndGzip(t *testing.T) {
+	t.Parallel()
 	var gzBuf bytes.Buffer
 	zw := gzip.NewWriter(&gzBuf)
 	if _, err := zw.Write([]byte(sampleKANJIDIC2XML)); err != nil {
@@ -231,6 +233,7 @@ func TestParseKANJIDIC2_ScopesAndGzip(t *testing.T) {
 }
 
 func TestParseKANJIDIC2_Errors(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseKANJIDIC2([]byte(sampleKANJIDIC2XML), Scope("invalid")); err == nil {
 		t.Fatalf("expected error for invalid scope")
 	}
@@ -250,6 +253,7 @@ func TestParseKANJIDIC2_Errors(t *testing.T) {
 }
 
 func TestParseKANJIDIC2_CompatibilityIdeographDeduplication(t *testing.T) {
+	t.Parallel()
 	canonicalFirst := `<?xml version="1.0" encoding="UTF-8"?>
 <kanjidic2>
   <character>

@@ -39,6 +39,7 @@ func assertNoForeignKeyViolations(ctx context.Context, t *testing.T, conn *sql.D
 }
 
 func TestVocabMigrationRoundTripAndConstraints(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, err := Open(ctx, filepath.Join(t.TempDir(), "vocab_mig.db"))
 	if err != nil {

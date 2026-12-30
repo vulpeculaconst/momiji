@@ -12,6 +12,7 @@ import (
 )
 
 func TestFTSMigrationUpDown(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 
@@ -62,6 +63,7 @@ func TestFTSMigrationUpDown(t *testing.T) {
 }
 
 func TestFTSInsertDeleteReindexAndReaderIsolation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -186,6 +188,7 @@ func TestFTSInsertDeleteReindexAndReaderIsolation(t *testing.T) {
 }
 
 func TestSearchFTSSliceHydrationHelpers(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -246,6 +249,7 @@ func TestSearchFTSSliceHydrationHelpers(t *testing.T) {
 }
 
 func TestSearchKanjiTiersFiltersAndPagination(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -506,6 +510,7 @@ func TestSearchKanjiTiersFiltersAndPagination(t *testing.T) {
 }
 
 func TestListRadicalsSortedAndSearchRadicals(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()

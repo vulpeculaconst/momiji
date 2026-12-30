@@ -176,6 +176,7 @@ func candidateIDs(entries []LessonCandidateEntry) []string {
 }
 
 func TestPrereqDeckPresentScopeNoDeadlockAndChildTreeScope(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -232,6 +233,7 @@ func TestPrereqDeckPresentScopeNoDeadlockAndChildTreeScope(t *testing.T) {
 }
 
 func TestPrereqRadicalKanjiVocabOrderAndLearnedFirst(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -322,6 +324,7 @@ func TestPrereqRadicalKanjiVocabOrderAndLearnedFirst(t *testing.T) {
 }
 
 func TestPrereqStabilityGating(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -407,6 +410,7 @@ func TestPrereqStabilityGating(t *testing.T) {
 }
 
 func TestPrereqDisabledAndSuspendedCoreFacetNoDeadlock(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -484,6 +488,7 @@ func TestPrereqDisabledAndSuspendedCoreFacetNoDeadlock(t *testing.T) {
 }
 
 func TestPrereqCyclicComponentGraphTerminates(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -516,6 +521,7 @@ func TestPrereqCyclicComponentGraphTerminates(t *testing.T) {
 }
 
 func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 
 	setupBase := func(t *testing.T) (*srsFixture, *Service, int64, int64, int64, int64, int64) {
@@ -542,6 +548,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 	}
 
 	t.Run("global_kanji_auto_satisfies_and_skips_radical", func(t *testing.T) {
+		t.Parallel()
 		f, svc, _, kanTree, _, colA, _ := setupBase(t)
 		ctx := t.Context()
 		// Learn kanji 木 in unenrolled Deck A -> must still auto-satisfy & skip radical 木 in Deck B.
@@ -567,6 +574,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 	})
 
 	t.Run("deck_meaning_mnemonic_diverges_empty_richdoc_does_not", func(t *testing.T) {
+		t.Parallel()
 		f, svc, radTree, kanTree, _, colA, colB := setupBase(t)
 		ctx := t.Context()
 		wq := f.database.WriteQueries()
@@ -614,6 +622,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 	})
 
 	t.Run("deck_synonym_diverges", func(t *testing.T) {
+		t.Parallel()
 		f, svc, radTree, kanTree, _, colA, colB := setupBase(t)
 		ctx := t.Context()
 		f.seedGraduatedCardWithStability(t, f.alice, kanTree, studycard.CardKanjiMeaning, "meaning", 5.0, now.Add(-time.Hour), &colA)
@@ -638,6 +647,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 	})
 
 	t.Run("user_overlay_mnemonic_and_synonym_diverge", func(t *testing.T) {
+		t.Parallel()
 		f, svc, radTree, kanTree, _, colA, _ := setupBase(t)
 		ctx := t.Context()
 		wq := f.database.WriteQueries()
@@ -709,6 +719,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 	})
 
 	t.Run("selected_only_hiding_canonical_name_diverges", func(t *testing.T) {
+		t.Parallel()
 		f := newSRSFixture(t)
 		ctx := t.Context()
 		wq := f.database.WriteQueries()
@@ -804,6 +815,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 	})
 
 	t.Run("reverse_radical_to_kanji_never_applies", func(t *testing.T) {
+		t.Parallel()
 		f, svc, radTree, _, _, _, colB := setupBase(t)
 		ctx := t.Context()
 		f.seedGraduatedCardWithStability(t, f.alice, radTree, studycard.CardRadicalNaming, "name", 10.0, now.Add(-time.Hour), &colB)
@@ -818,6 +830,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 	})
 
 	t.Run("stability_threshold_and_suspended_kanji", func(t *testing.T) {
+		t.Parallel()
 		f, svc, _, kanTree, _, colA, _ := setupBase(t)
 		ctx := t.Context()
 		threshold := 7.0
@@ -862,6 +875,7 @@ func TestPrereqLayer2IdenticalGlyphEquivalence(t *testing.T) {
 }
 
 func TestLessonCandidatesWholeEntryFacetBudgeting(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -923,6 +937,7 @@ func TestLessonCandidatesWholeEntryFacetBudgeting(t *testing.T) {
 }
 
 func TestLessonCandidatesDailyRolloverCap(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -995,6 +1010,7 @@ func TestLessonCandidatesDailyRolloverCap(t *testing.T) {
 }
 
 func TestLessonCandidatesGlobalPriorityDeduplicationAndDailyCapNullable(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -1062,6 +1078,7 @@ func TestLessonCandidatesGlobalPriorityDeduplicationAndDailyCapNullable(t *testi
 }
 
 func TestLessonCandidatesPrivateDeckConcealmentAndValidation(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -1101,6 +1118,7 @@ func TestLessonCandidatesPrivateDeckConcealmentAndValidation(t *testing.T) {
 }
 
 func TestLessonCandidatesGlobalKeepsDivergentIdenticalGlyphRadicalFromLowerPriorityDeck(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)

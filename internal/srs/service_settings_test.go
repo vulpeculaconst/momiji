@@ -13,6 +13,7 @@ import (
 )
 
 func TestSettingsGetReadOnlyDefaultsAndUpdateRoundTrip(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
@@ -106,6 +107,7 @@ func TestSettingsGetReadOnlyDefaultsAndUpdateRoundTrip(t *testing.T) {
 }
 
 func TestSettingsValidationRejectsInvalidInputs(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	svc := NewService(f.database, nil)
@@ -155,6 +157,7 @@ func TestSettingsValidationRejectsInvalidInputs(t *testing.T) {
 }
 
 func TestServiceOptionsWireRandAndScheduler(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	var called bool
 	svc := NewService(f.database, nil,

@@ -137,6 +137,7 @@ func (f *srsFixture) mustGetCard(
 }
 
 func TestReviewQueueFilteringOrderingAndSeparation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
@@ -282,6 +283,7 @@ func TestReviewQueueFilteringOrderingAndSeparation(t *testing.T) {
 }
 
 func TestReviewQueueThreeTierOverlayFallbackAndUserOverlays(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	wq := f.database.WriteQueries()
@@ -485,6 +487,7 @@ func TestReviewQueueThreeTierOverlayFallbackAndUserOverlays(t *testing.T) {
 }
 
 func TestGradeReviewCardProgressionIdempotencyAndConcurrency(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	wq := f.database.WriteQueries()
@@ -740,6 +743,7 @@ func TestGradeReviewCardProgressionIdempotencyAndConcurrency(t *testing.T) {
 }
 
 func TestGradeReviewCardSiblingBuryingToggle(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	now := time.Date(2026, 6, 4, 15, 0, 0, 0, time.UTC)

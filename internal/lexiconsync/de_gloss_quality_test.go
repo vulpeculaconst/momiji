@@ -6,6 +6,7 @@ import (
 )
 
 func TestKanaToRomaji(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		kana string
@@ -34,6 +35,7 @@ func TestKanaToRomaji(t *testing.T) {
 }
 
 func TestBuildReadingRomajiSet(t *testing.T) {
+	t.Parallel()
 	set := buildReadingRomajiSet("ハヤシ", "もり", "おう", "いきる", "あ")
 	for _, want := range []string{"hayashi", "mori", "ou", "oo", "ikiru"} {
 		if _, ok := set[want]; !ok {
@@ -46,6 +48,7 @@ func TestBuildReadingRomajiSet(t *testing.T) {
 }
 
 func TestCleanGermanGloss(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		raw  string
@@ -118,6 +121,7 @@ func TestCleanGermanGloss(t *testing.T) {
 }
 
 func TestClassifyGermanGloss(t *testing.T) {
+	t.Parallel()
 	romaji := buildReadingRomajiSet("はやし", "もり", "いきる", "おい", "まる")
 
 	tests := []struct {
@@ -159,6 +163,7 @@ func TestClassifyGermanGloss(t *testing.T) {
 }
 
 func TestCleanAndRankGermanGlosses(t *testing.T) {
+	t.Parallel()
 	romaji := buildReadingRomajiSet("いきる", "はやし")
 	candidates := []germanGlossCandidate{
 		{text: "Ikiru - Einmal wirklich leben", origIdx: 0},

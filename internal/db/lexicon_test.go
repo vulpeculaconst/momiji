@@ -97,6 +97,7 @@ func createKanjiFixture(
 }
 
 func TestLexiconMigrationUpDownWithPopulatedData(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -170,6 +171,7 @@ func TestLexiconMigrationUpDownWithPopulatedData(t *testing.T) {
 }
 
 func TestLexiconCompositeIDKindAndStrictEnforcement(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -235,6 +237,7 @@ func TestLexiconCompositeIDKindAndStrictEnforcement(t *testing.T) {
 }
 
 func TestLexiconCheckConstraintsAndUniqueErrors(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -402,6 +405,7 @@ func TestLexiconCheckConstraintsAndUniqueErrors(t *testing.T) {
 }
 
 func TestRadicalPositionsOriginKanjiTagsAndDeleteRestrict(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -541,6 +545,7 @@ func TestRadicalPositionsOriginKanjiTagsAndDeleteRestrict(t *testing.T) {
 }
 
 func TestListRadicalsFilteringPaginationAndLikeEscaping(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -647,6 +652,7 @@ func TestListRadicalsFilteringPaginationAndLikeEscaping(t *testing.T) {
 }
 
 func TestListKanjiSortingPaginationVariantLookupAndResolvedComponents(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -866,6 +872,7 @@ func TestListKanjiSortingPaginationVariantLookupAndResolvedComponents(t *testing
 }
 
 func TestLexiconReaderPoolEnforcesQueryOnly(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	rq := database.ReadQueries()
@@ -883,6 +890,7 @@ func TestLexiconReaderPoolEnforcesQueryOnly(t *testing.T) {
 }
 
 func TestListRadicalsQueryPlanUsesCoveringIndex(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 

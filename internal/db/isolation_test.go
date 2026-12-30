@@ -257,6 +257,7 @@ func loadAllSQLQueries(t *testing.T) []parsedSQLQuery {
 }
 
 func TestSQLIsolationInvariants(t *testing.T) {
+	t.Parallel()
 	ownedTables := discoverUserOwnedTables(t)
 	escaped := make([]string, 0, len(ownedTables))
 	for _, tbl := range ownedTables {

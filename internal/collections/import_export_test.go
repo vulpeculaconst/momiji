@@ -63,6 +63,7 @@ func testFormattedDoc(t *testing.T, text string) *richtext.Document {
 }
 
 func TestServiceExportNestedTreeAndOverlays(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 	wq := f.database.WriteQueries()
@@ -467,6 +468,7 @@ func TestServiceExportNestedTreeAndOverlays(t *testing.T) {
 }
 
 func TestServiceExportAuthorizationAndConcealment(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -528,6 +530,7 @@ func TestServiceExportAuthorizationAndConcealment(t *testing.T) {
 }
 
 func TestHTTPExportCollection(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	var logBuf bytes.Buffer
 	h, f := newHTTPTestEnv(t, &logBuf)
@@ -766,6 +769,7 @@ func seedImportLexicon(t *testing.T, database *db.DB) seededImportLexicon {
 }
 
 func TestServiceExportImportCrossDBRoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 
 	// DB A: source instance
@@ -903,6 +907,7 @@ func TestServiceExportImportCrossDBRoundTrip(t *testing.T) {
 }
 
 func TestHTTPImportMinimalAndNaturalKeys(t *testing.T) {
+	t.Parallel()
 	h, f := newHTTPTestEnv(t, nil)
 	wq := f.database.WriteQueries()
 	ctx := t.Context()
@@ -1032,6 +1037,7 @@ func TestHTTPImportMinimalAndNaturalKeys(t *testing.T) {
 }
 
 func TestServiceImportChildLocaleInheritance(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 	_ = seedImportLexicon(t, f.database)
@@ -1099,6 +1105,7 @@ func TestServiceImportChildLocaleInheritance(t *testing.T) {
 }
 
 func TestServiceImportUnresolvedPolicies(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 	_ = seedImportLexicon(t, f.database)
@@ -1174,6 +1181,7 @@ func TestServiceImportUnresolvedPolicies(t *testing.T) {
 }
 
 func TestServiceImportStaleOverlayRulePruning(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 	_ = seedImportLexicon(t, f.database)
@@ -1250,6 +1258,7 @@ func TestServiceImportStaleOverlayRulePruning(t *testing.T) {
 }
 
 func TestServiceImportDuplicateDedupe(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 	_ = seedImportLexicon(t, f.database)
@@ -1305,6 +1314,7 @@ func (denyAllWriteLimiter) CheckCollectionShare(string, string) (time.Duration, 
 }
 
 func TestHTTPImportSecurityBodyLimitsAndRateLimit(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	h, f := newHTTPTestEnv(t, nil)
 	_ = seedImportLexicon(t, f.database)
@@ -1531,6 +1541,7 @@ func TestHTTPImportSecurityBodyLimitsAndRateLimit(t *testing.T) {
 }
 
 func TestServiceImportReviewRegressions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 	wq := f.database.WriteQueries()

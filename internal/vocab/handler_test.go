@@ -25,33 +25,33 @@ import (
 	"github.com/vulpeculaconst/momiji/pkg/richtext"
 )
 
-type staticAuth struct {
-	principal authz.Principal
+type vocabTokenAuth struct{}
+
+func (vocabTokenAuth) Authenticate(_ context.Context, creds server.AuthCredentials) (authz.Principal, error) {
+	uid, _ := db.NewUserID(1)
+	switch creds.Token {
+	case "user-token":
+		return authz.Authenticated(uid, "usrVocabUser0001", 1, "sesVocab01", "bearer", authz.RoleUser, false)
+	case "curator-token":
+		return authz.Authenticated(uid, "usrVocabCur00001", 2, "sesVocab02", "bearer", authz.RoleCurator, false)
+	case "admin-token":
+		return authz.Authenticated(uid, "usrVocabAdm00001", 3, "sesVocab03", "bearer", authz.RoleAdmin, false)
+	case "pw-change-token":
+		return authz.Authenticated(uid, "usrVocabPw000001", 4, "sesVocab04", "bearer", authz.RoleAdmin, true)
+	default:
+		return authz.Anonymous(), nil
+	}
 }
 
-func (a staticAuth) Authenticate(_ context.Context, _ server.AuthCredentials) (authz.Principal, error) {
-	return a.principal, nil
-}
-
-func newVocabTestServerWithFlags(t *testing.T, publicRead bool, role authz.GlobalRole, mustChangePassword bool) (http.Handler, *db.DB) {
+func newVocabTestServerWithPublicRead(t *testing.T, publicRead bool) (http.Handler, *db.DB) {
 	t.Helper()
 	database := dbtest.Open(t)
-
-	var authAdapter server.Authenticator
-	if role != "" {
-		uid, _ := db.NewUserID(1)
-		p, pErr := authz.Authenticated(uid, "usrVocabTest0001", 1, "sesVocab01", "bearer", role, mustChangePassword)
-		if pErr != nil {
-			t.Fatalf("authz.Authenticated: %v", pErr)
-		}
-		authAdapter = staticAuth{principal: p}
-	}
 
 	vocabHandler := vocab.NewHandler(vocab.NewService(database, publicRead), nil)
 	kanjiHandler := kanji.NewHandler(kanji.NewService(database, publicRead), nil)
 
 	srv, err := server.NewServer(server.Options{
-		Authenticator: authAdapter,
+		Authenticator: vocabTokenAuth{},
 		RegisterAPI: func(api huma.API) {
 			vocabHandler.Register(api)
 			kanjiHandler.Register(api)
@@ -63,12 +63,12 @@ func newVocabTestServerWithFlags(t *testing.T, publicRead bool, role authz.Globa
 	return srv, database
 }
 
-func newVocabTestServer(t *testing.T, publicRead bool, role authz.GlobalRole) (http.Handler, *db.DB) {
+func newVocabTestServer(t *testing.T, publicRead bool, _ authz.GlobalRole) (http.Handler, *db.DB) {
 	t.Helper()
-	return newVocabTestServerWithFlags(t, publicRead, role, false)
+	return newVocabTestServerWithPublicRead(t, publicRead)
 }
 
-func doJSON(t *testing.T, h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+func doJSONWithToken(t *testing.T, h http.Handler, method, target, body, token string) *httptest.ResponseRecorder {
 	t.Helper()
 	var req *http.Request
 	if body != "" {
@@ -77,13 +77,21 @@ func doJSON(t *testing.T, h http.Handler, method, target, body string) *httptest
 	} else {
 		req = httptest.NewRequest(method, target, nil)
 	}
-	req.Header.Set("Authorization", "Bearer test-token")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
 }
 
+func doJSON(t *testing.T, h http.Handler, method, target, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	return doJSONWithToken(t, h, method, target, body, "admin-token")
+}
+
 func TestVocabCRUDFiltersAndKanjiCrossLinks(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	srv, database := newVocabTestServer(t, true, authz.RoleCurator)
 
@@ -221,56 +229,50 @@ func TestVocabCRUDFiltersAndKanjiCrossLinks(t *testing.T) {
 }
 
 func TestVocabAuthzNegativeAndAdminWrite(t *testing.T) {
+	t.Parallel()
 	validBody := `{
 		"readings": [{"text": "テスト", "isPrimary": true}],
 		"senses": [{"pos": ["n"], "glosses": {"en": [{"text": "test"}]}}]
 	}`
 
-	// publicLexiconRead=false anonymous read -> 401
-	srvPrivAnon, _ := newVocabTestServer(t, false, "")
-	if rec := doJSON(t, srvPrivAnon, http.MethodGet, "/api/v1/vocab", ""); rec.Code != http.StatusUnauthorized {
+	// publicLexiconRead=false: anonymous read, mustChangePassword, and admin write share one DB/server.
+	srvPriv, _ := newVocabTestServerWithPublicRead(t, false)
+	if rec := doJSONWithToken(t, srvPriv, http.MethodGet, "/api/v1/vocab", "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("private anon list = %d, want 401", rec.Code)
 	}
-	if rec := doJSON(t, srvPrivAnon, http.MethodGet, "/api/v1/vocab/vocMissing000001", ""); rec.Code != http.StatusUnauthorized {
+	if rec := doJSONWithToken(t, srvPriv, http.MethodGet, "/api/v1/vocab/vocMissing000001", "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("private anon get = %d, want 401", rec.Code)
 	}
-
-	// publicLexiconRead=true anonymous write -> 401
-	srvPubAnon, _ := newVocabTestServer(t, true, "")
-	if rec := doJSON(t, srvPubAnon, http.MethodPost, "/api/v1/vocab", validBody); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("public anon POST = %d, want 401", rec.Code)
-	}
-	if rec := doJSON(t, srvPubAnon, http.MethodPatch, "/api/v1/vocab/vocMissing000001", `{"isCommon":true}`); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("public anon PATCH = %d, want 401", rec.Code)
-	}
-	if rec := doJSON(t, srvPubAnon, http.MethodDelete, "/api/v1/vocab/vocMissing000001", ""); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("public anon DELETE = %d, want 401", rec.Code)
-	}
-
-	// RoleUser write -> 403
-	srvUser, _ := newVocabTestServer(t, true, authz.RoleUser)
-	if rec := doJSON(t, srvUser, http.MethodPost, "/api/v1/vocab", validBody); rec.Code != http.StatusForbidden {
-		t.Fatalf("user POST = %d, want 403", rec.Code)
-	}
-	if rec := doJSON(t, srvUser, http.MethodPatch, "/api/v1/vocab/vocMissing000001", `{"isCommon":true}`); rec.Code != http.StatusForbidden {
-		t.Fatalf("user PATCH = %d, want 403", rec.Code)
-	}
-	if rec := doJSON(t, srvUser, http.MethodDelete, "/api/v1/vocab/vocMissing000001", ""); rec.Code != http.StatusForbidden {
-		t.Fatalf("user DELETE = %d, want 403", rec.Code)
-	}
-
-	// MustChangePassword -> 403
-	srvPw, _ := newVocabTestServerWithFlags(t, false, authz.RoleAdmin, true)
-	if rec := doJSON(t, srvPw, http.MethodGet, "/api/v1/vocab", ""); rec.Code != http.StatusForbidden {
+	if rec := doJSONWithToken(t, srvPriv, http.MethodGet, "/api/v1/vocab", "", "pw-change-token"); rec.Code != http.StatusForbidden {
 		t.Fatalf("pw-change list = %d, want 403", rec.Code)
 	}
-	if rec := doJSON(t, srvPw, http.MethodPost, "/api/v1/vocab", validBody); rec.Code != http.StatusForbidden {
+	if rec := doJSONWithToken(t, srvPriv, http.MethodPost, "/api/v1/vocab", validBody, "pw-change-token"); rec.Code != http.StatusForbidden {
 		t.Fatalf("pw-change POST = %d, want 403", rec.Code)
 	}
 
+	// publicLexiconRead=true: anonymous write and RoleUser write share one DB/server.
+	srvPub, _ := newVocabTestServerWithPublicRead(t, true)
+	if rec := doJSONWithToken(t, srvPub, http.MethodPost, "/api/v1/vocab", validBody, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("public anon POST = %d, want 401", rec.Code)
+	}
+	if rec := doJSONWithToken(t, srvPub, http.MethodPatch, "/api/v1/vocab/vocMissing000001", `{"isCommon":true}`, ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("public anon PATCH = %d, want 401", rec.Code)
+	}
+	if rec := doJSONWithToken(t, srvPub, http.MethodDelete, "/api/v1/vocab/vocMissing000001", "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("public anon DELETE = %d, want 401", rec.Code)
+	}
+	if rec := doJSONWithToken(t, srvPub, http.MethodPost, "/api/v1/vocab", validBody, "user-token"); rec.Code != http.StatusForbidden {
+		t.Fatalf("user POST = %d, want 403", rec.Code)
+	}
+	if rec := doJSONWithToken(t, srvPub, http.MethodPatch, "/api/v1/vocab/vocMissing000001", `{"isCommon":true}`, "user-token"); rec.Code != http.StatusForbidden {
+		t.Fatalf("user PATCH = %d, want 403", rec.Code)
+	}
+	if rec := doJSONWithToken(t, srvPub, http.MethodDelete, "/api/v1/vocab/vocMissing000001", "", "user-token"); rec.Code != http.StatusForbidden {
+		t.Fatalf("user DELETE = %d, want 403", rec.Code)
+	}
+
 	// RoleAdmin write -> 201 / 200 / 204
-	srvAdmin, _ := newVocabTestServer(t, false, authz.RoleAdmin)
-	createRec := doJSON(t, srvAdmin, http.MethodPost, "/api/v1/vocab", validBody)
+	createRec := doJSONWithToken(t, srvPriv, http.MethodPost, "/api/v1/vocab", validBody, "admin-token")
 	if createRec.Code != http.StatusCreated {
 		t.Fatalf("admin POST = %d, want 201: %s", createRec.Code, createRec.Body.String())
 	}
@@ -278,17 +280,18 @@ func TestVocabAuthzNegativeAndAdminWrite(t *testing.T) {
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	patchRec := doJSON(t, srvAdmin, http.MethodPatch, "/api/v1/vocab/"+created.ID, `{"isCommon":true}`)
+	patchRec := doJSONWithToken(t, srvPriv, http.MethodPatch, "/api/v1/vocab/"+created.ID, `{"isCommon":true}`, "admin-token")
 	if patchRec.Code != http.StatusOK {
 		t.Fatalf("admin PATCH = %d, want 200: %s", patchRec.Code, patchRec.Body.String())
 	}
-	delRec := doJSON(t, srvAdmin, http.MethodDelete, "/api/v1/vocab/"+created.ID, "")
+	delRec := doJSONWithToken(t, srvPriv, http.MethodDelete, "/api/v1/vocab/"+created.ID, "", "admin-token")
 	if delRec.Code != http.StatusNoContent {
 		t.Fatalf("admin DELETE = %d, want 204: %s", delRec.Code, delRec.Body.String())
 	}
 }
 
 func TestVocabSearchSortPaginationAndValidation(t *testing.T) {
+	t.Parallel()
 	srv, _ := newVocabTestServer(t, true, authz.RoleAdmin)
 
 	fixtures := []string{
@@ -390,6 +393,7 @@ func TestVocabSearchSortPaginationAndValidation(t *testing.T) {
 }
 
 func TestVocabSeparatePerLocaleSensesJMdictStyle(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	srv, database := newVocabTestServer(t, true, authz.RoleAdmin)
 
@@ -553,6 +557,7 @@ func TestVocabSeparatePerLocaleSensesJMdictStyle(t *testing.T) {
 }
 
 func TestVocabRichTextSecurityAndAutoWrap(t *testing.T) {
+	t.Parallel()
 	srv, _ := newVocabTestServer(t, true, authz.RoleAdmin)
 
 	rec := doJSON(t, srv, http.MethodPost, "/api/v1/vocab", `{
@@ -653,23 +658,21 @@ func TestVocabRichTextSecurityAndAutoWrap(t *testing.T) {
 	}
 
 	// Authz must run before RichDoc validation: non-curator -> 403, unauthenticated -> 401 (never 422).
-	userSrv, _ := newVocabTestServer(t, true, authz.RoleUser)
 	invalidRichBody := `{
 		"readings": [{"text": "かわ", "isPrimary": true}],
 		"senses": [{"pos": ["n"], "glosses": {"en": [{"text": "river"}]}}],
 		"translations": {"en": {"usageNote": {"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}}}
 	}`
-	if rec := doJSON(t, userSrv, http.MethodPost, "/api/v1/vocab", invalidRichBody); rec.Code != http.StatusForbidden {
+	if rec := doJSONWithToken(t, srv, http.MethodPost, "/api/v1/vocab", invalidRichBody, "user-token"); rec.Code != http.StatusForbidden {
 		t.Fatalf("non-curator invalid RichDoc POST = %d, want 403; body=%s", rec.Code, rec.Body.String())
 	}
-	if rec := doJSON(t, userSrv, http.MethodPatch, "/api/v1/vocab/"+created.ID, invalidRichBody); rec.Code != http.StatusForbidden {
+	if rec := doJSONWithToken(t, srv, http.MethodPatch, "/api/v1/vocab/"+created.ID, invalidRichBody, "user-token"); rec.Code != http.StatusForbidden {
 		t.Fatalf("non-curator invalid RichDoc PATCH = %d, want 403; body=%s", rec.Code, rec.Body.String())
 	}
-	anonSrv, _ := newVocabTestServer(t, true, "")
-	if rec := doJSON(t, anonSrv, http.MethodPost, "/api/v1/vocab", invalidRichBody); rec.Code != http.StatusUnauthorized {
+	if rec := doJSONWithToken(t, srv, http.MethodPost, "/api/v1/vocab", invalidRichBody, ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated invalid RichDoc POST = %d, want 401; body=%s", rec.Code, rec.Body.String())
 	}
-	if rec := doJSON(t, anonSrv, http.MethodPatch, "/api/v1/vocab/"+created.ID, invalidRichBody); rec.Code != http.StatusUnauthorized {
+	if rec := doJSONWithToken(t, srv, http.MethodPatch, "/api/v1/vocab/"+created.ID, invalidRichBody, ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated invalid RichDoc PATCH = %d, want 401; body=%s", rec.Code, rec.Body.String())
 	}
 }

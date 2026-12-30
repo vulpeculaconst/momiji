@@ -24,6 +24,7 @@ func loadTestCatalogAndAliases(t *testing.T) (*RadicalCatalog, *KRADFILEAliases)
 }
 
 func TestKRADFILEAliases_ResolveTokenAndLookups(t *testing.T) {
+	t.Parallel()
 	cat, aliases := loadTestCatalogAndAliases(t)
 
 	all := aliases.Aliases()
@@ -85,6 +86,7 @@ func TestKRADFILEAliases_ResolveTokenAndLookups(t *testing.T) {
 }
 
 func TestParseKRADFILE_UTF8AndAliasesAndDedup(t *testing.T) {
+	t.Parallel()
 	cat, aliases := loadTestCatalogAndAliases(t)
 
 	validInput := `# KRADFILE sample
@@ -124,6 +126,7 @@ func TestParseKRADFILE_UTF8AndAliasesAndDedup(t *testing.T) {
 }
 
 func TestParseKRADFILE_EUCJPAndGzip(t *testing.T) {
+	t.Parallel()
 	cat, aliases := loadTestCatalogAndAliases(t)
 
 	utf8Data := "# EUC-JP test\n海 : 汁 毋 母\n森 : 木 木 木\n道 : 込 首\n"
@@ -158,6 +161,7 @@ func TestParseKRADFILE_EUCJPAndGzip(t *testing.T) {
 }
 
 func TestParseKRADFILE_Errors(t *testing.T) {
+	t.Parallel()
 	cat, aliases := loadTestCatalogAndAliases(t)
 
 	if _, err := ParseKRADFILE([]byte("明 : 日 月"), nil, aliases); err == nil {

@@ -293,6 +293,7 @@ func seedLexiconFixtures(t *testing.T, database *db.DB) {
 }
 
 func TestListLexiconEntriesAuthGating(t *testing.T) {
+	t.Parallel()
 	srvPrivate, dbPrivate := newTestServer(t, false)
 	seedLexiconFixtures(t, dbPrivate)
 
@@ -357,6 +358,7 @@ func itemResolvedLocale(it lexicon.LexiconEntryListItemDTO) string {
 }
 
 func TestListLexiconEntriesPaginationAndSorting(t *testing.T) {
+	t.Parallel()
 	srv, database := newTestServer(t, true)
 	seedLexiconFixtures(t, database)
 
@@ -448,6 +450,7 @@ func TestListLexiconEntriesPaginationAndSorting(t *testing.T) {
 }
 
 func TestListLexiconEntriesQualifiersFiltersAndLocale(t *testing.T) {
+	t.Parallel()
 	srv, database := newTestServer(t, true)
 	seedLexiconFixtures(t, database)
 
@@ -576,6 +579,7 @@ func TestListLexiconEntriesQualifiersFiltersAndLocale(t *testing.T) {
 }
 
 func TestListLexiconEntriesErrorsAndInvalidCursors(t *testing.T) {
+	t.Parallel()
 	srv, database := newTestServer(t, true)
 	seedLexiconFixtures(t, database)
 
@@ -679,6 +683,7 @@ func TestListLexiconEntriesErrorsAndInvalidCursors(t *testing.T) {
 }
 
 func TestListLexiconEntriesQualifierSymmetryAndSortFallbacks(t *testing.T) {
+	t.Parallel()
 	srv, database := newTestServer(t, true)
 	seedLexiconFixtures(t, database)
 
@@ -784,6 +789,7 @@ func TestListLexiconEntriesQualifierSymmetryAndSortFallbacks(t *testing.T) {
 }
 
 func TestListLexiconEntriesKindFilter(t *testing.T) {
+	t.Parallel()
 	srv, database := newTestServer(t, true)
 	seedLexiconFixtures(t, database)
 
@@ -850,6 +856,7 @@ func TestListLexiconEntriesKindFilter(t *testing.T) {
 }
 
 func TestListLexiconEntriesVocabMergeAndTiering(t *testing.T) {
+	t.Parallel()
 	srv, database := newTestServer(t, true)
 	seedLexiconFixtures(t, database)
 
@@ -946,6 +953,7 @@ func TestListLexiconEntriesVocabMergeAndTiering(t *testing.T) {
 }
 
 func TestListLexiconEntriesUnifiedVocabPaginationAndModeCursor(t *testing.T) {
+	t.Parallel()
 	srv, database := newTestServer(t, true)
 	seedLexiconFixtures(t, database)
 
@@ -1102,6 +1110,7 @@ func TestListLexiconEntriesUnifiedVocabPaginationAndModeCursor(t *testing.T) {
 }
 
 func TestListLexiconEntriesVocabSeparateLocaleSenses(t *testing.T) {
+	t.Parallel()
 	srv, database := newTestServer(t, true)
 	ctx := t.Context()
 

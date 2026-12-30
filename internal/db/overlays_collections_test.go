@@ -119,6 +119,7 @@ func assertZeroForeignKeyViolations(ctx context.Context, t *testing.T, conn *sql
 }
 
 func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dbPath := filepath.Join(t.TempDir(), "migrate00009.db")
 	database, err := Open(ctx, dbPath)
@@ -461,6 +462,7 @@ func TestMigration00009BackfillUpDownRoundTrip(t *testing.T) {
 }
 
 func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -822,6 +824,7 @@ func TestMigration00006To00009UpDownReUpAndCascades(t *testing.T) {
 }
 
 func TestMigration00009ConstraintRejections(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -944,6 +947,7 @@ func TestMigration00009ConstraintRejections(t *testing.T) {
 }
 
 func TestOverlaysAndCollectionsQueries(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -1388,6 +1392,7 @@ func TestOverlaysAndCollectionsQueries(t *testing.T) {
 }
 
 func TestMigration00011BackfillUpDownRoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dbPath := filepath.Join(t.TempDir(), "migrate00011.db")
 	database, err := Open(ctx, dbPath)

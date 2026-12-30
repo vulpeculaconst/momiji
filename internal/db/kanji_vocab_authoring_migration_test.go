@@ -13,6 +13,7 @@ import (
 )
 
 func TestKanjiVocabAuthoringMigrationRoundTripAndConstraints(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, err := Open(ctx, filepath.Join(t.TempDir(), "kvo_mig.db"))
 	if err != nil {

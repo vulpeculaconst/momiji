@@ -93,6 +93,7 @@ func doJSONReq(t *testing.T, srv http.Handler, method, target, body, token, cont
 }
 
 func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
+	t.Parallel()
 	f := newStudyFixture(t)
 	var logBuf bytes.Buffer
 	srv := newHTTPTestServer(t, f, stubRateLimiter{}, &logBuf)
@@ -387,6 +388,7 @@ func TestStudyHTTPLifecycleAndErrors(t *testing.T) {
 }
 
 func TestStudyHTTPKanjiWritingSession(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newStudyFixture(t)
 	srv := newHTTPTestServer(t, f, stubRateLimiter{}, nil)
@@ -512,6 +514,7 @@ func (c StudyCardDTO) ID() string {
 }
 
 func TestOpenAPIDiscriminatorRefsResolve(t *testing.T) {
+	t.Parallel()
 	mux := http.NewServeMux()
 	api := server.NewAPI(mux, server.APIOptions{})
 	NewHandler(nil, nil, nil).Register(api)

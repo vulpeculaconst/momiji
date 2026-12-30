@@ -6,6 +6,7 @@ import (
 )
 
 func TestBuildExportContentDisposition(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		title     string
@@ -85,6 +86,7 @@ func TestBuildExportContentDisposition(t *testing.T) {
 }
 
 func TestEncodeRFC5987ValueChars(t *testing.T) {
+	t.Parallel()
 	got := encodeRFC5987ValueChars("100% it's ok")
 	want := "100%25%20it%27s%20ok"
 	if got != want {

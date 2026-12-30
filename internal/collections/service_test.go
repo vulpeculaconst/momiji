@@ -218,6 +218,7 @@ func linkKanjiComponent(t *testing.T, database *db.DB, kanjiID, componentID int6
 }
 
 func TestReBACRolesConcealmentAndTreeInheritance(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -432,6 +433,7 @@ func TestReBACRolesConcealmentAndTreeInheritance(t *testing.T) {
 }
 
 func TestComponentExpansionCycleSafetyAndEarlierTreeItems(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -674,6 +676,7 @@ func TestComponentExpansionCycleSafetyAndEarlierTreeItems(t *testing.T) {
 }
 
 func TestSelfRadicalExclusionInComponentExpansion(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -785,15 +788,49 @@ func TestSelfRadicalExclusionInComponentExpansion(t *testing.T) {
 }
 
 func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
 	// 1. Expansion cap aborted during frontier loading.
 	_, rootRadPub := seedRadical(t, f.database, "r0", "一", "one")
 	parentK, parentKPub := seedKanji(t, f.database, "漢", "han", nil)
-	for i := range collections.MaxExpandedEntriesPerRequest + 5 {
-		rID, _ := seedRadical(t, f.database, fmt.Sprintf("cap-%d", i), "", fmt.Sprintf("cap %d", i))
-		linkKanjiComponent(t, f.database, parentK, rID, int64(i))
+	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		for i := range collections.MaxExpandedEntriesPerRequest + 5 {
+			pubID, err := publicid.New()
+			if err != nil {
+				return err
+			}
+			slug := fmt.Sprintf("cap-%d", i)
+			name := fmt.Sprintf("cap %d", i)
+			entry, err := q.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{
+				PublicID: pubID, Kind: "radical",
+			})
+			if err != nil {
+				return err
+			}
+			if _, err := q.CreateRadical(ctx, sqlcgen.CreateRadicalParams{
+				ID:           entry.ID,
+				Slug:         slug,
+				StrokeCount:  3,
+				JapaneseName: name,
+			}); err != nil {
+				return err
+			}
+			if _, err := q.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{
+				RadicalID: entry.ID, Locale: "en", Name: name, Mnemonic: "",
+			}); err != nil {
+				return err
+			}
+			if err := q.InsertKanjiComponent(ctx, sqlcgen.InsertKanjiComponentParams{
+				KanjiID: parentK, ComponentID: entry.ID, Role: "component", SortOrder: int64(i),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("seed expansion cap fixture: %v", err)
 	}
 	capDeck, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Cap Deck"})
 	directMode := collections.IncludeComponentsDirect
@@ -806,16 +843,43 @@ func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
 
 	// 2. MaxChildrenPerCollection = 100 cap and reorder permutation check.
 	root, _ := f.svc.Create(ctx, f.owner.principal, collections.CreateInput{Title: "Big Deck"})
-	var childIDs []string
-	for i := range collections.MaxChildrenPerCollection {
-		u, err := f.svc.CreateChild(ctx, f.owner.principal, root.ID, collections.CreateChildInput{
-			Title: fmt.Sprintf("C%03d", i+1),
-		})
-		if err != nil {
-			t.Fatalf("CreateChild %d: %v", i, err)
-		}
-		childIDs = append(childIDs, u.ID)
+	rootRow, err := f.database.ReadQueries().GetCollectionByPublicID(ctx, root.ID)
+	if err != nil {
+		t.Fatalf("GetCollectionByPublicID(root): %v", err)
 	}
+	var childIDs []string
+	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		for i := range collections.MaxChildrenPerCollection - 1 {
+			pID, err := publicid.New()
+			if err != nil {
+				return err
+			}
+			if _, err := q.CreateChildCollection(ctx, sqlcgen.CreateChildCollectionParams{
+				PublicID:                 pID,
+				OwnerUserID:              f.owner.row.ID,
+				ParentCollectionID:       rootRow.ID,
+				SortOrder:                int64(i + 1),
+				Title:                    fmt.Sprintf("C%03d", i+1),
+				DefaultIncludeComponents: sql.NullString{String: "none", Valid: true},
+				DefaultSkipEarlierItems:  sql.NullInt64{Int64: 0, Valid: true},
+				CreatedAt:                1000,
+				UpdatedAt:                1000,
+			}); err != nil {
+				return err
+			}
+			childIDs = append(childIDs, pID)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("seed 99 children: %v", err)
+	}
+	lastChild, err := f.svc.CreateChild(ctx, f.owner.principal, root.ID, collections.CreateChildInput{
+		Title: fmt.Sprintf("C%03d", collections.MaxChildrenPerCollection),
+	})
+	if err != nil {
+		t.Fatalf("CreateChild 100: %v", err)
+	}
+	childIDs = append(childIDs, lastChild.ID)
 	if _, err := f.svc.CreateChild(ctx, f.owner.principal, root.ID, collections.CreateChildInput{Title: "C101"}); !errors.Is(err, collections.ErrChildrenLimitReached) {
 		t.Fatalf("CreateChild 101 = %v, want ErrChildrenLimitReached", err)
 	}
@@ -906,22 +970,29 @@ func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
 	}
 
 	// 5. MaxOwnedRootCollectionsPerUser = 200 cap on Create and Clone.
-	wq := f.database.WriteQueries()
-	for i := range 200 {
-		pID, _ := publicid.New()
-		if _, err := wq.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
-			PublicID:                 pID,
-			OwnerUserID:              f.stranger.row.ID,
-			Title:                    fmt.Sprintf("Deck %d", i),
-			Visibility:               sql.NullString{String: "private", Valid: true},
-			DefaultIncludeComponents: sql.NullString{String: "none", Valid: true},
-			DefaultSkipEarlierItems:  sql.NullInt64{Int64: 0, Valid: true},
-			PrimaryLocale:            sql.NullString{String: "en", Valid: true},
-			CreatedAt:                1000,
-			UpdatedAt:                1000,
-		}); err != nil {
-			t.Fatalf("seed collection %d: %v", i, err)
+	if err := f.database.WriteTx(ctx, func(q *sqlcgen.Queries) error {
+		for i := range 200 {
+			pID, err := publicid.New()
+			if err != nil {
+				return err
+			}
+			if _, err := q.CreateCollection(ctx, sqlcgen.CreateCollectionParams{
+				PublicID:                 pID,
+				OwnerUserID:              f.stranger.row.ID,
+				Title:                    fmt.Sprintf("Deck %d", i),
+				Visibility:               sql.NullString{String: "private", Valid: true},
+				DefaultIncludeComponents: sql.NullString{String: "none", Valid: true},
+				DefaultSkipEarlierItems:  sql.NullInt64{Int64: 0, Valid: true},
+				PrimaryLocale:            sql.NullString{String: "en", Valid: true},
+				CreatedAt:                1000,
+				UpdatedAt:                1000,
+			}); err != nil {
+				return err
+			}
 		}
+		return nil
+	}); err != nil {
+		t.Fatalf("seed 200 collections: %v", err)
 	}
 	if _, err := f.svc.Create(ctx, f.stranger.principal, collections.CreateInput{Title: "Over Cap"}); !errors.Is(err, collections.ErrCollectionLimitReached) {
 		t.Fatalf("Create over 200 = %v, want ErrCollectionLimitReached", err)
@@ -932,6 +1003,7 @@ func TestCapsDeepCloneReorderAndMembers(t *testing.T) {
 }
 
 func TestItemReorderCompactionAndCaps(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 	wq := f.database.WriteQueries()
@@ -1045,6 +1117,7 @@ func TestItemReorderCompactionAndCaps(t *testing.T) {
 }
 
 func TestListPaginationContainsEntryExcludeSubtreeAndWildcardSearch(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -1165,6 +1238,7 @@ func TestListPaginationContainsEntryExcludeSubtreeAndWildcardSearch(t *testing.T
 }
 
 func TestTreeDepthCycleAttachMoveCloneAndSettingsInheritance(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -1382,6 +1456,7 @@ func TestTreeDepthCycleAttachMoveCloneAndSettingsInheritance(t *testing.T) {
 }
 
 func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -1681,6 +1756,7 @@ func TestItemDefaultsPerEntryOverridePresenceMoveOverlaysAndEffective(t *testing
 }
 
 func TestIdenticalGlyphRadicalEquivalenceInAddItems(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -2163,6 +2239,7 @@ func TestIdenticalGlyphRadicalEquivalenceInAddItems(t *testing.T) {
 }
 
 func TestDeckReadingSummaryAndUntouchedItemPersonalNanori(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -2271,6 +2348,7 @@ func TestDeckReadingSummaryAndUntouchedItemPersonalNanori(t *testing.T) {
 }
 
 func TestVocabDeckExpansionOverlaysAndEffectiveItem(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -2381,6 +2459,7 @@ func TestVocabDeckExpansionOverlaysAndEffectiveItem(t *testing.T) {
 }
 
 func TestKangxiFallbackOnlyWhenNoVisualComponents(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -2471,6 +2550,7 @@ func TestKangxiFallbackOnlyWhenNoVisualComponents(t *testing.T) {
 }
 
 func TestPreviewComponentsAndExcludeComponentIDs(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -2596,6 +2676,7 @@ func TestPreviewComponentsAndExcludeComponentIDs(t *testing.T) {
 }
 
 func TestComponentAutoNestingAndManualParentRoleLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -2816,6 +2897,7 @@ func TestComponentAutoNestingAndManualParentRoleLifecycle(t *testing.T) {
 }
 
 func TestRadicalCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -2918,6 +3000,7 @@ func TestRadicalCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
 }
 
 func TestCollectionItemOverlayEffectiveMeanings(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -3197,6 +3280,7 @@ func TestCollectionItemOverlayEffectiveMeanings(t *testing.T) {
 }
 
 func TestVocabCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -3445,6 +3529,7 @@ func TestVocabCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
 }
 
 func TestListItemsSearchMatchesRubyAndCallout(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 

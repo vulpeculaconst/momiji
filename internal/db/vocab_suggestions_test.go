@@ -169,6 +169,7 @@ func seedSuggestionFixture(ctx context.Context, t *testing.T, d *DB) (l2ID, kanj
 }
 
 func TestVocabSuggestionsQueriesAndPlans(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	d := openTemplateDB(t)
 

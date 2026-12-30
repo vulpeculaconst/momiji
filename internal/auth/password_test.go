@@ -9,6 +9,7 @@ import (
 )
 
 func TestHasherHashAndVerify(t *testing.T) {
+	t.Parallel()
 	h, err := NewHasher(2)
 	if err != nil {
 		t.Fatalf("NewHasher: %v", err)
@@ -44,6 +45,7 @@ func TestHasherHashAndVerify(t *testing.T) {
 }
 
 func TestHasherSemaphoreTimeout(t *testing.T) {
+	t.Parallel()
 	h, err := NewHasher(1)
 	if err != nil {
 		t.Fatalf("NewHasher: %v", err)
@@ -61,6 +63,7 @@ func TestHasherSemaphoreTimeout(t *testing.T) {
 }
 
 func TestNewHasherWithParamsValidationAndRoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, invalid := range []Argon2Params{
 		{MemoryKiB: 0, Time: 1, Threads: 1},
 		{MemoryKiB: 1024, Time: 0, Threads: 1},

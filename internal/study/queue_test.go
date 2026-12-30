@@ -34,6 +34,7 @@ func countAdjacentSameEntry(cards []GeneratedCard) int {
 }
 
 func TestPlanQueueDeckInterleaved(t *testing.T) {
+	t.Parallel()
 	// 7 entries x 3 facets -> window 1: entries 0..4, window 2: entries 5..6.
 	input := makeTestCards(7, 3)
 	got := PlanQueue(input, OrderDeckInterleaved, nil)
@@ -57,6 +58,7 @@ func TestPlanQueueDeckInterleaved(t *testing.T) {
 }
 
 func TestPlanQueueShuffledInterleavedDeterministic(t *testing.T) {
+	t.Parallel()
 	input := makeTestCards(6, 3)
 	rng1 := rand.New(rand.NewPCG(1, 2))
 	rng2 := rand.New(rand.NewPCG(1, 2))
@@ -80,6 +82,7 @@ func TestPlanQueueShuffledInterleavedDeterministic(t *testing.T) {
 }
 
 func TestPlanQueueTinyDecks(t *testing.T) {
+	t.Parallel()
 	single := makeTestCards(1, 3)
 	got := PlanQueue(single, OrderDeckInterleaved, nil)
 	if len(got) != 3 {
@@ -93,6 +96,7 @@ func TestPlanQueueTinyDecks(t *testing.T) {
 }
 
 func TestComputeReinsertUpdates(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		pending []int64

@@ -134,6 +134,7 @@ func doRawReq(t *testing.T, handler http.Handler, method, target, rawJSON, token
 }
 
 func TestOpenAPIExportNilHandlerSafe(t *testing.T) {
+	t.Parallel()
 	mux := http.NewServeMux()
 	api := server.NewAPI(mux, server.APIOptions{})
 	overlays.NewHandler(nil, nil, nil).Register(api)
@@ -163,6 +164,7 @@ func TestOpenAPIExportNilHandlerSafe(t *testing.T) {
 }
 
 func TestHandlerAuthAndCrossUserIsolation(t *testing.T) {
+	t.Parallel()
 	srv, database, _, _ := newOverlayTestServer(t, false)
 	k := seedKanji(t, database, "森", "forest", "Wald", []sqlcgen.InsertKanjiReadingParams{
 		{ReadingType: "on", Reading: "シン", IsPrimary: 1, IsJoyo: 1, SortOrder: 0},
@@ -318,6 +320,7 @@ func TestHandlerValidationNullRejectionAndRateLimit(t *testing.T) {
 }
 
 func TestHandlerListLookupAndTagsEndpoints(t *testing.T) {
+	t.Parallel()
 	srv, database, _, _ := newOverlayTestServer(t, false)
 	k1 := seedKanji(t, database, "桜", "cherry blossom", "Kirschblüte", []sqlcgen.InsertKanjiReadingParams{
 		{ReadingType: "kun", Reading: "さくら", IsPrimary: 1, IsJoyo: 1, SortOrder: 0},
@@ -398,6 +401,7 @@ func TestHandlerListLookupAndTagsEndpoints(t *testing.T) {
 }
 
 func TestHandlerRichTextSecurityAndAutoWrap(t *testing.T) {
+	t.Parallel()
 	srv, database, _, _ := newOverlayTestServer(t, false)
 	k := seedKanji(t, database, "星", "star", "Stern", []sqlcgen.InsertKanjiReadingParams{
 		{ReadingType: "on", Reading: "セイ", IsPrimary: 1, IsJoyo: 1, SortOrder: 0},
@@ -550,6 +554,7 @@ func TestHandlerRichTextSecurityAndAutoWrap(t *testing.T) {
 }
 
 func TestOverlaysSearchMatchesPlainTextOnly(t *testing.T) {
+	t.Parallel()
 	srv, d, _, _ := newOverlayTestServer(t, false)
 	k := seedKanji(t, d, "水", "aqua", "Wasser", []sqlcgen.InsertKanjiReadingParams{
 		{ReadingType: "on", Reading: "スイ", IsPrimary: 1, IsJoyo: 1, SortOrder: 0},

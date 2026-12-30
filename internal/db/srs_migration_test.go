@@ -34,6 +34,7 @@ var srsTriggers = []string{
 }
 
 func TestSRSMigrationRoundTripAndConstraints(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dbPath := filepath.Join(t.TempDir(), "srs_mig.db")
 	database, err := Open(ctx, dbPath)

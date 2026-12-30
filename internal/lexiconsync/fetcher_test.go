@@ -13,6 +13,7 @@ import (
 )
 
 func TestHTTPSourceLoader_LocalMode(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 
 	var gzBuf bytes.Buffer
@@ -92,6 +93,7 @@ func TestHTTPSourceLoader_LocalMode(t *testing.T) {
 }
 
 func TestHTTPSourceLoader_LocalWaDokuFormatsAndGlob(t *testing.T) {
+	t.Parallel()
 	writeBase := func(t *testing.T, dir string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(dir, "kanjidic2.xml"), []byte(sampleKANJIDIC2XML), 0o600); err != nil {
@@ -178,6 +180,7 @@ func TestHTTPSourceLoader_LocalWaDokuFormatsAndGlob(t *testing.T) {
 }
 
 func TestHTTPSourceLoader_LocalModeMissingAndOversized(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	loader := NewHTTPSourceLoader(nil)
 
@@ -205,6 +208,7 @@ func TestHTTPSourceLoader_LocalModeMissingAndOversized(t *testing.T) {
 }
 
 func TestHTTPSourceLoader_RemoteModeAndConditionalCaching(t *testing.T) {
+	t.Parallel()
 	kanjiPayload := []byte(sampleKANJIDIC2XML)
 	kradPayload := []byte("海 : 汁 毋 母\n")
 
@@ -386,6 +390,7 @@ func TestHTTPSourceLoader_RemoteModeAndConditionalCaching(t *testing.T) {
 }
 
 func TestHTTPSourceLoader_RejectsInsecureHTTPByDefault(t *testing.T) {
+	t.Parallel()
 	loader := NewHTTPSourceLoader(nil)
 	_, err := loader.Load(context.Background(), SourceConfig{
 		KanjidicURL: "http://example.com/kanjidic2.xml.gz",

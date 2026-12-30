@@ -288,6 +288,7 @@ func assertValidationCode(t *testing.T, err error, wantCode string) {
 }
 
 func TestKanjiAnchorReadingDefaultAndZeroReadingOverride(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -366,6 +367,7 @@ func TestKanjiAnchorReadingDefaultAndZeroReadingOverride(t *testing.T) {
 }
 
 func TestVocabCompositionLifecycle(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -576,6 +578,7 @@ func TestVocabCompositionLifecycle(t *testing.T) {
 }
 
 func TestPatchItemOverlayPreservesOmittedAndDormantFields(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -745,6 +748,7 @@ func TestPatchItemOverlayPreservesOmittedAndDormantFields(t *testing.T) {
 }
 
 func TestSmartVocabSuggestionsAndExternalKanji(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := setupFixture(t)
 
@@ -988,6 +992,7 @@ func TestSmartVocabSuggestionsAndExternalKanji(t *testing.T) {
 }
 
 func TestSlice2HTTPContract(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	var logBuf bytes.Buffer
 	h, f := newHTTPTestEnv(t, &logBuf)

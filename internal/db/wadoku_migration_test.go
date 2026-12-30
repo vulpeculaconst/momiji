@@ -11,6 +11,7 @@ import (
 )
 
 func TestWaDokuSyncSourceMigrationRoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, err := Open(ctx, filepath.Join(t.TempDir(), "wadoku_mig.db"))
 	if err != nil {

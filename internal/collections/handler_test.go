@@ -144,6 +144,7 @@ func doHTTP(t *testing.T, h http.Handler, method, path, rawBody, token, remoteAd
 }
 
 func TestOpenAPIExportNilSafe(t *testing.T) {
+	t.Parallel()
 	mux := http.NewServeMux()
 	api := server.NewAPI(mux, server.APIOptions{})
 	collections.NewHandler(nil, nil, nil).Register(api)
@@ -179,6 +180,7 @@ func TestOpenAPIExportNilSafe(t *testing.T) {
 }
 
 func TestHTTPCollectionsLifecycleValidationAndPrivacyLogs(t *testing.T) {
+	t.Parallel()
 	var logBuf bytes.Buffer
 	srv, fx := newHTTPTestEnvWithLimiter(t, &logBuf, false)
 
@@ -440,6 +442,7 @@ func TestHTTPWriteAndShareRateLimiting(t *testing.T) {
 }
 
 func TestHTTPRoutesEndToEnd(t *testing.T) {
+	t.Parallel()
 	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
 
 	_, radPub := seedRadical(t, fx.database, "water", "水", "water")
@@ -543,6 +546,7 @@ func TestHTTPRoutesEndToEnd(t *testing.T) {
 }
 
 func TestHTTPThreeLayerOverlayResolutionAndNormalization(t *testing.T) {
+	t.Parallel()
 	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
 	ctx := t.Context()
 
@@ -678,6 +682,7 @@ func TestHTTPThreeLayerOverlayResolutionAndNormalization(t *testing.T) {
 }
 
 func TestHTTPAttachChildStatusLocationAndSecurity(t *testing.T) {
+	t.Parallel()
 	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
 	_, radPub := seedRadical(t, fx.database, "mountain", "山", "mountain")
 
@@ -771,6 +776,7 @@ func TestHTTPAttachChildStatusLocationAndSecurity(t *testing.T) {
 }
 
 func TestHTTPPreviewComponentsExcludeAndParentRole(t *testing.T) {
+	t.Parallel()
 	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
 
 	radWaterID, radWaterPub := seedRadical(t, fx.database, "water-http", "氵", "Water")
@@ -932,6 +938,7 @@ func TestHTTPPreviewComponentsExcludeAndParentRole(t *testing.T) {
 }
 
 func TestHTTPRadicalCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
+	t.Parallel()
 	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
 	ctx := t.Context()
 
@@ -1027,6 +1034,7 @@ func TestHTTPRadicalCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
 }
 
 func TestHTTPVocabCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
+	t.Parallel()
 	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
 	ctx := t.Context()
 
@@ -1244,6 +1252,7 @@ func TestHTTPVocabCanonicalMeaningsAndSelectedOnlyOverlay(t *testing.T) {
 }
 
 func TestCollectionItemOverlaySummaryEffectiveMeaningsHTTP(t *testing.T) {
+	t.Parallel()
 	srv, fx := newHTTPTestEnv(t, nil)
 	ctx := t.Context()
 
@@ -1354,6 +1363,7 @@ func TestCollectionItemOverlaySummaryEffectiveMeaningsHTTP(t *testing.T) {
 }
 
 func TestCollectionsRichTextSecurityAndAutoWrap(t *testing.T) {
+	t.Parallel()
 	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
 	_, kanjiPub := seedKanji(t, fx.database, "火", "fire", nil)
 
@@ -1470,6 +1480,7 @@ func TestCollectionsRichTextSecurityAndAutoWrap(t *testing.T) {
 }
 
 func TestCollectionsSearchMatchesPlainTextOnly(t *testing.T) {
+	t.Parallel()
 	srv, fx := newHTTPTestEnvWithLimiter(t, nil, false)
 	_, kanjiPub := seedKanji(t, fx.database, "河", "stream", nil)
 

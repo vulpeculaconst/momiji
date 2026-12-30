@@ -71,6 +71,7 @@ func buildTestZip(t *testing.T, files map[string][]byte) []byte {
 }
 
 func TestParseKanjiVG_ZipWithVariantsAndDoctype(t *testing.T) {
+	t.Parallel()
 	zipData := buildTestZip(t, map[string][]byte{
 		"kanji/06728.svg":        []byte(sampleKanjiVGTreeSVG),
 		"kanji/06728-Kaisho.svg": []byte(`<svg><g id="kvg:StrokePaths_06728-Kaisho"><path d="M1,1L2,2"/></g></svg>`),
@@ -101,6 +102,7 @@ func TestParseKanjiVG_ZipWithVariantsAndDoctype(t *testing.T) {
 }
 
 func TestParseKanjiVG_ConsolidatedXMLAndGzip(t *testing.T) {
+	t.Parallel()
 	parsedPlain, err := ParseKanjiVG([]byte(sampleKanjiVGConsolidatedXML))
 	if err != nil {
 		t.Fatalf("ParseKanjiVG(plain xml): %v", err)
@@ -124,6 +126,7 @@ func TestParseKanjiVG_ConsolidatedXMLAndGzip(t *testing.T) {
 }
 
 func TestParseKanjiVG_SkipsInvalidEntriesAndRejectsAllInvalidPayloads(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		svg  string
@@ -203,6 +206,7 @@ func TestParseKanjiVG_SkipsInvalidEntriesAndRejectsAllInvalidPayloads(t *testing
 }
 
 func TestParseKanjiVG_ScientificNotationCompatibilityAndLimits(t *testing.T) {
+	t.Parallel()
 	// Scientific notation coordinates and 5-digit hex codepoint (U+2000B) work cleanly,
 	// and CJK Compatibility Ideograph (0fa45 -> 海) never overwrites canonical 06d77 (海).
 	zipData := buildTestZip(t, map[string][]byte{
@@ -244,6 +248,7 @@ func TestParseKanjiVG_ScientificNotationCompatibilityAndLimits(t *testing.T) {
 }
 
 func TestMapKanjiVGPosition(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		raw  string
 		want sql.NullString
@@ -274,6 +279,7 @@ func TestMapKanjiVGPosition(t *testing.T) {
 }
 
 func TestParseKanjiVGWithStructure_RealDoctypeAndNamespaces(t *testing.T) {
+	t.Parallel()
 	// Real KanjiVG single SVGs declare xmlns:kvg inside DTD ATTLIST (not on <svg>).
 	umiSVG := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd" [
@@ -369,6 +375,7 @@ kvg:type CDATA #IMPLIED >
 }
 
 func TestResolveKanjiVGComponents(t *testing.T) {
+	t.Parallel()
 	catalog, err := LoadRadicalCatalog()
 	if err != nil {
 		t.Fatalf("LoadRadicalCatalog: %v", err)
@@ -572,6 +579,7 @@ func TestResolveKanjiVGComponents(t *testing.T) {
 }
 
 func TestParseKanjiVGWithStructure_RejectsExcessiveTreeDepth(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString(`<g id="kvg:StrokePaths_06728">`)
 	for range maxKanjiVGTreeDepth + 2 {
@@ -616,6 +624,7 @@ func TestParseKanjiVGWithStructure_RejectsExcessiveTreeDepth(t *testing.T) {
 }
 
 func TestParseKanjiVGWithStructure_EnforcesNodeBudget(t *testing.T) {
+	t.Parallel()
 	buildGroup := func(childCount int) string {
 		var b strings.Builder
 		b.WriteString(`<g id="kvg:StrokePaths_06728">`)

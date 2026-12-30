@@ -34,6 +34,7 @@ const sampleOverlayJSON = `{
 }`
 
 func TestParseKanjiDEOverlay_ValidAndGuardrail(t *testing.T) {
+	t.Parallel()
 	var gzBuf bytes.Buffer
 	zw := gzip.NewWriter(&gzBuf)
 	if _, err := zw.Write([]byte(sampleOverlayJSON)); err != nil {
@@ -76,6 +77,7 @@ func TestParseKanjiDEOverlay_ValidAndGuardrail(t *testing.T) {
 }
 
 func TestParseKanjiDEOverlay_ValidationErrors(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		body string

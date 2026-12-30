@@ -8,6 +8,7 @@ import (
 )
 
 func TestLexiconEntriesUnifiedQueries(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()

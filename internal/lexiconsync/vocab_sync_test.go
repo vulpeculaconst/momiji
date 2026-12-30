@@ -33,6 +33,7 @@ func (l *vocabMapLoader) Load(_ context.Context, _ SourceConfig, _ map[string]Ca
 }
 
 func TestVocabSyncIntegrationScopeAndMergePreservation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := dbtest.Open(t)
 
@@ -181,6 +182,7 @@ func TestVocabSyncIntegrationScopeAndMergePreservation(t *testing.T) {
 }
 
 func TestVocabSync_WaDokuPrecedenceAndJMdictFallback(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := dbtest.Open(t)
 

@@ -14,6 +14,7 @@ import (
 )
 
 func TestDefaultCardTypesAndBuilderRegistryOrder(t *testing.T) {
+	t.Parallel()
 	want := []CardType{
 		CardRadicalNaming,
 		CardKanjiMeaning,
@@ -37,6 +38,7 @@ func TestDefaultCardTypesAndBuilderRegistryOrder(t *testing.T) {
 }
 
 func TestRadicalNamingBuilder(t *testing.T) {
+	t.Parallel()
 	kx := 72
 	colID := int64(7)
 	origin := &RadicalOriginKanjiRef{
@@ -153,6 +155,7 @@ func TestRadicalNamingBuilder(t *testing.T) {
 }
 
 func TestKanjiWritingBuilder(t *testing.T) {
+	t.Parallel()
 	jlpt := 5
 	grade := 1
 	radChar := "一"
@@ -242,6 +245,7 @@ func TestKanjiWritingBuilder(t *testing.T) {
 }
 
 func TestRadicalAndWritingCodecAndDTORoundTrip(t *testing.T) {
+	t.Parallel()
 	kx := 85
 	jlpt := 4
 	rnPayload := RadicalNamingPayload{
@@ -362,6 +366,7 @@ func TestRadicalAndWritingCodecAndDTORoundTrip(t *testing.T) {
 }
 
 func TestCollectionSourceRadicalsAndConditionalStrokes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()

@@ -15,6 +15,7 @@ import (
 )
 
 func TestServiceLifecycleRetryAndCompletion(t *testing.T) {
+	t.Parallel()
 	f := newStudyFixture(t)
 	ctx := t.Context()
 
@@ -211,6 +212,7 @@ func TestServiceLifecycleRetryAndCompletion(t *testing.T) {
 }
 
 func TestServiceConcurrentCreateSessionNoRNGDeadlock(t *testing.T) {
+	t.Parallel()
 	f := newStudyFixture(t)
 	ctx := t.Context()
 
@@ -308,6 +310,7 @@ func (s *blockingCardSource) BuildCards(_ context.Context, _ *sqlcgen.Queries, _
 }
 
 func TestServiceSinglePassFailedAndCapAndExpiry(t *testing.T) {
+	t.Parallel()
 	f := newStudyFixture(t)
 	ctx := t.Context()
 
@@ -524,6 +527,7 @@ func TestServiceSinglePassFailedAndCapAndExpiry(t *testing.T) {
 }
 
 func TestServiceHydratesLiveUserOverlaysAcrossCardTypes(t *testing.T) {
+	t.Parallel()
 	f := newStudyFixture(t)
 	ctx := t.Context()
 

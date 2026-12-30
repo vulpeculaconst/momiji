@@ -13,6 +13,7 @@ import (
 )
 
 func TestJobsAndSyncMigrationUpDownWithPopulatedData(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -119,6 +120,7 @@ func TestJobsAndSyncMigrationUpDownWithPopulatedData(t *testing.T) {
 }
 
 func TestJobRunsSingleFlightProgressCompletionAndStaleRecovery(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -336,6 +338,7 @@ func TestJobRunsSingleFlightProgressCompletionAndStaleRecovery(t *testing.T) {
 }
 
 func TestSyncSourcesUpsertAndList(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -440,6 +443,7 @@ func TestSyncSourcesUpsertAndList(t *testing.T) {
 }
 
 func TestLexiconSyncQueriesPreserveCuratedData(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, _ := openTestDB(t)
 	wq := database.WriteQueries()
@@ -624,6 +628,7 @@ func TestLexiconSyncQueriesPreserveCuratedData(t *testing.T) {
 }
 
 func TestMigration00010KanjiStrokeOrderUpDownRoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dbPath := filepath.Join(t.TempDir(), "migrate00010.db")
 	database, err := Open(ctx, dbPath)

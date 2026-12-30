@@ -12,6 +12,7 @@ import (
 )
 
 func TestEnrollmentsLifecycleOverrideAndConcealment(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -120,6 +121,7 @@ func TestEnrollmentsLifecycleOverrideAndConcealment(t *testing.T) {
 }
 
 func TestEnrollmentsRevokedDeckRedactionAndDelete(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -160,6 +162,7 @@ func TestEnrollmentsRevokedDeckRedactionAndDelete(t *testing.T) {
 }
 
 func TestDeleteEnrollmentSuspendUniqueOnly(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -223,6 +226,7 @@ func TestDeleteEnrollmentSuspendUniqueOnly(t *testing.T) {
 }
 
 func TestDeleteEnrollmentSuspendUniqueRevokedForbidden(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -256,6 +260,7 @@ func TestDeleteEnrollmentSuspendUniqueRevokedForbidden(t *testing.T) {
 }
 
 func TestEnrollmentValidationPriorityCapAndOverrideMismatch(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	ctx := t.Context()
 	svc := NewService(f.database, nil)

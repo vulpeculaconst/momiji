@@ -244,6 +244,7 @@ func (f *studyFixture) addItem(t *testing.T, colID, entryID, sortOrder int64, ow
 }
 
 func TestCollectionCardSourceDFSAndDedupeAndOverlays(t *testing.T) {
+	t.Parallel()
 	f := newStudyFixture(t)
 	ctx := t.Context()
 	wq := f.database.WriteQueries()
@@ -417,6 +418,7 @@ func TestCollectionCardSourceDFSAndDedupeAndOverlays(t *testing.T) {
 }
 
 func TestCollectionSourceSupportsVocabEntriesAndFiltersByCardTypes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()
@@ -457,6 +459,7 @@ func TestCollectionSourceSupportsVocabEntriesAndFiltersByCardTypes(t *testing.T)
 }
 
 func TestCollectionStudyOrderComponentKanjiVocab(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()

@@ -209,6 +209,7 @@ func hasValidationCode(err error, field, code string) bool {
 }
 
 func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := openOverlayTestDB(t)
 	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
@@ -408,6 +409,7 @@ func TestServiceGetPatchDeleteIsolationAndPrune(t *testing.T) {
 }
 
 func TestServiceReadingAndMeaningRulesReplaceSyncSurvival(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := openOverlayTestDB(t)
 	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
@@ -486,6 +488,7 @@ func TestServiceReadingAndMeaningRulesReplaceSyncSurvival(t *testing.T) {
 }
 
 func TestServiceValidationCaps(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := openOverlayTestDB(t)
 	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
@@ -607,6 +610,7 @@ func TestServiceValidationCaps(t *testing.T) {
 }
 
 func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := openOverlayTestDB(t)
 	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
@@ -738,6 +742,7 @@ func TestServiceListFiltersCursorTagsAndBadges(t *testing.T) {
 }
 
 func TestVocabOverlayRoundTripAndCrossKindValidation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := openOverlayTestDB(t)
 	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
@@ -829,6 +834,7 @@ func TestVocabOverlayRoundTripAndCrossKindValidation(t *testing.T) {
 }
 
 func TestOverlayListQueryMatchesRubyBaseAndReadingWithoutLeakingKeys(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := openOverlayTestDB(t)
 	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))
@@ -867,6 +873,7 @@ func TestOverlayListQueryMatchesRubyBaseAndReadingWithoutLeakingKeys(t *testing.
 }
 
 func TestOverlayListQueryMatchesCalloutTitleAndBodyWithoutMatchingTone(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := openOverlayTestDB(t)
 	svc := overlays.NewService(database, slog.New(slog.DiscardHandler))

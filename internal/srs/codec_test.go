@@ -11,6 +11,7 @@ import (
 )
 
 func TestCodecFSRSWeightsAndLearnedTargetsRoundTrip(t *testing.T) {
+	t.Parallel()
 	weights := fsrs.DefaultWeights()
 	encoded, err := encodeFSRSWeights(weights)
 	if err != nil {

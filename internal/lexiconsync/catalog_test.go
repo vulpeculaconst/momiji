@@ -8,6 +8,7 @@ import (
 )
 
 func TestLoadRadicalCatalog_CompletenessAndIntegrity(t *testing.T) {
+	t.Parallel()
 	cat, err := LoadRadicalCatalog()
 	if err != nil {
 		t.Fatalf("LoadRadicalCatalog() failed: %v", err)
@@ -142,6 +143,7 @@ func TestLoadRadicalCatalog_CompletenessAndIntegrity(t *testing.T) {
 }
 
 func TestRadicalCatalog_LookupsAndCuratedFixes(t *testing.T) {
+	t.Parallel()
 	cat, err := LoadRadicalCatalog()
 	if err != nil {
 		t.Fatalf("LoadRadicalCatalog() failed: %v", err)
@@ -207,6 +209,7 @@ func TestRadicalCatalog_LookupsAndCuratedFixes(t *testing.T) {
 }
 
 func TestParseRadicalCatalog_InvalidRejections(t *testing.T) {
+	t.Parallel()
 	badInputs := map[string]string{
 		"empty_radicals":         `{"schemaVersion":1,"radicals":[]}`,
 		"malformed_json":         `not json`,

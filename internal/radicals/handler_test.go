@@ -158,6 +158,7 @@ func decodeAPIError(t *testing.T, rec *httptest.ResponseRecorder) apiErrorEnvelo
 }
 
 func TestRadicalsOpenAPISchemaGeneration(t *testing.T) {
+	t.Parallel()
 	mux := http.NewServeMux()
 	api := server.NewAPI(mux, server.APIOptions{})
 	radicals.NewHandler(nil, nil).Register(api)
@@ -218,6 +219,7 @@ func TestRadicalsOpenAPISchemaGeneration(t *testing.T) {
 }
 
 func TestRadicalsCRUDVariantsOriginKanjiAndLocaleFallback(t *testing.T) {
+	t.Parallel()
 	handler, database := newRadicalsTestServer(t)
 
 	// 1. Initial empty list returns non-null items array and Cache-Control header.
@@ -538,6 +540,7 @@ func TestRadicalsCRUDVariantsOriginKanjiAndLocaleFallback(t *testing.T) {
 }
 
 func TestRadicalsPatchOmitNullClearAndCycleDetection(t *testing.T) {
+	t.Parallel()
 	handler, database := newRadicalsTestServer(t)
 
 	_, kanjiPubID := seedKanji(t, database, "火", 4, "")
@@ -698,6 +701,7 @@ func TestRadicalsPatchOmitNullClearAndCycleDetection(t *testing.T) {
 }
 
 func TestRadicalsCursorPaginationAndNoIntegerIDLeak(t *testing.T) {
+	t.Parallel()
 	handler, _ := newRadicalsTestServer(t)
 
 	// Create 5 radicals.
@@ -864,6 +868,7 @@ func TestRadicalsCursorPaginationAndNoIntegerIDLeak(t *testing.T) {
 }
 
 func TestRadicalsConflictsValidationAndErrors(t *testing.T) {
+	t.Parallel()
 	handler, database := newRadicalsTestServer(t)
 
 	// Seed one radical to test 409 conflicts.
@@ -1059,6 +1064,7 @@ func TestRadicalsConflictsValidationAndErrors(t *testing.T) {
 }
 
 func TestRadicalsStructuredLogging(t *testing.T) {
+	t.Parallel()
 	database := dbtest.Open(t)
 
 	var logBuf bytes.Buffer
@@ -1154,6 +1160,7 @@ func TestRadicalsStructuredLogging(t *testing.T) {
 }
 
 func TestRadicalsUnicodeNFCNormalization(t *testing.T) {
+	t.Parallel()
 	srv, _ := newRadicalsTestServer(t)
 
 	// Send NFD decomposed Japanese kana ("さんす\u3099い") and verify NFC ("さんずい") is stored and searchable.
@@ -1196,6 +1203,7 @@ func TestRadicalsUnicodeNFCNormalization(t *testing.T) {
 }
 
 func TestRadicalsAuthzMatrix(t *testing.T) {
+	t.Parallel()
 	srvPrivate, _ := newRadicalsTestServerWithPublicRead(t, false)
 	if rec := doJSONWithToken(t, srvPrivate, http.MethodGet, "/api/v1/radicals", "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("anon GET /radicals (public=false) = %d, want 401", rec.Code)
@@ -1226,6 +1234,7 @@ func TestRadicalsAuthzMatrix(t *testing.T) {
 }
 
 func TestRadicalsFTSSearchStructuredAndPagination(t *testing.T) {
+	t.Parallel()
 	handler, _ := newRadicalsTestServer(t)
 
 	createRad := func(body string) radicals.RadicalDetailDTO {
@@ -1594,6 +1603,7 @@ func TestRadicalsFTSSearchStructuredAndPagination(t *testing.T) {
 }
 
 func TestRadicalsRichTextSecurityAndAutoWrap(t *testing.T) {
+	t.Parallel()
 	handler, _ := newRadicalsTestServer(t)
 
 	// Plain-string auto-wrap returns canonical RichDoc v1.

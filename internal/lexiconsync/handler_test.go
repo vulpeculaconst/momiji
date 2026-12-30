@@ -72,6 +72,7 @@ func newLexiconSyncTestServer(t *testing.T, svc *Service, enableJobsAPI bool) ht
 }
 
 func TestHandler_StartSyncAuthzAndDisabledReturns403(t *testing.T) {
+	t.Parallel()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
 	svc := NewService(database, runner, SourceConfig{SourceDir: "/unused"}, staticLoader{}, nil)
@@ -121,6 +122,7 @@ func TestHandler_StartSyncAuthzAndDisabledReturns403(t *testing.T) {
 }
 
 func TestHandler_StartSyncValidationAndRejectsURLOverrides(t *testing.T) {
+	t.Parallel()
 	database := newTestDB(t)
 	runner := newTestRunner(t, database)
 	svc := NewService(database, runner, SourceConfig{SourceDir: "/unused"}, staticLoader{}, nil)

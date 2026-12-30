@@ -12,6 +12,7 @@ import (
 )
 
 func TestStudySessionsMigrationAndConstraints(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, err := Open(ctx, filepath.Join(t.TempDir(), "study_mig.db"))
 	if err != nil {

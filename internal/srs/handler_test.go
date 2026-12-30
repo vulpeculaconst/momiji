@@ -231,6 +231,7 @@ func assertErrCode(t *testing.T, rec *httptest.ResponseRecorder, wantStatus int,
 }
 
 func TestHandlerSRSFullLifecycle(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	clock := newTestClock(time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC))
 	var logBuf bytes.Buffer
@@ -820,6 +821,7 @@ func TestHandlerSRSFullLifecycle(t *testing.T) {
 }
 
 func TestHandlerSRSSecurityAndErrorMatrix(t *testing.T) {
+	t.Parallel()
 	f := newSRSFixture(t)
 	clock := newTestClock(time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC))
 	srv := newHTTPTestServer(t, f, stubRateLimiter{}, clock, nil)
@@ -1028,6 +1030,7 @@ func TestHandlerSRSSecurityAndErrorMatrix(t *testing.T) {
 }
 
 func TestSRSOpenAPIDiscriminatorRefsResolve(t *testing.T) {
+	t.Parallel()
 	mux := http.NewServeMux()
 	api := server.NewAPI(mux, server.APIOptions{})
 	NewHandler(nil, nil, nil).Register(api)

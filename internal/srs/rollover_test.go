@@ -7,6 +7,7 @@ import (
 )
 
 func TestValidateTimezone(t *testing.T) {
+	t.Parallel()
 	for _, valid := range []string{"UTC", "Europe/Berlin", "Asia/Tokyo", "America/New_York"} {
 		loc, err := ValidateTimezone(valid)
 		if err != nil {
@@ -35,6 +36,7 @@ func TestValidateTimezone(t *testing.T) {
 }
 
 func TestRolloverUTCAndAsiaTokyo(t *testing.T) {
+	t.Parallel()
 	// UTC rollover at 04:00
 	nowBefore := time.Date(2026, 6, 15, 3, 59, 59, 0, time.UTC)
 	start := CurrentRolloverStart(nowBefore, 4, time.UTC)
@@ -75,6 +77,7 @@ func TestRolloverUTCAndAsiaTokyo(t *testing.T) {
 }
 
 func TestRolloverEuropeBerlinDSTSpringForwardAndFallBack(t *testing.T) {
+	t.Parallel()
 	berlin, err := ValidateTimezone("Europe/Berlin")
 	if err != nil {
 		t.Fatalf("ValidateTimezone(Europe/Berlin): %v", err)
@@ -151,6 +154,7 @@ func TestRolloverEuropeBerlinDSTSpringForwardAndFallBack(t *testing.T) {
 }
 
 func TestRolloverMidnightAndSubHourDSTSpringForward(t *testing.T) {
+	t.Parallel()
 	t.Run("America/Havana midnight spring-forward", func(t *testing.T) {
 		havana, err := ValidateTimezone("America/Havana")
 		if err != nil {

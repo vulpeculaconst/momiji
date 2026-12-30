@@ -115,6 +115,7 @@ func doReq(t *testing.T, h http.Handler, method, path, body string, cookies []*h
 }
 
 func TestMePasswordRotationSessionsAndIDOR(t *testing.T) {
+	t.Parallel()
 	env := newUsersTestEnv(t)
 
 	// Setup initial admin.
@@ -229,6 +230,7 @@ func TestMePasswordRotationSessionsAndIDOR(t *testing.T) {
 }
 
 func TestAdminUserInvariantsResetLinksAndInvites(t *testing.T) {
+	t.Parallel()
 	env := newUsersTestEnv(t)
 
 	setupRec := doReq(t, env.handler, http.MethodPost, "/api/v1/auth/setup", `{
@@ -359,6 +361,7 @@ func TestAdminUserInvariantsResetLinksAndInvites(t *testing.T) {
 }
 
 func TestLastAdminMeEndpointsAndAdminQueries(t *testing.T) {
+	t.Parallel()
 	env := newUsersTestEnv(t)
 	ctx := t.Context()
 
@@ -538,6 +541,7 @@ func TestLastAdminMeEndpointsAndAdminQueries(t *testing.T) {
 }
 
 func TestAdminConfigAndConfiguredInviteTTL(t *testing.T) {
+	t.Parallel()
 	env := newUsersTestEnv(t)
 	ctx := t.Context()
 

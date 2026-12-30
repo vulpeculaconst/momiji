@@ -138,6 +138,7 @@ func waitForJobStatus(t *testing.T, r pkgjobs.JobRunner, publicID string, want p
 }
 
 func TestSQLiteStoreAndRunnerLifecycle(t *testing.T) {
+	t.Parallel()
 	env := newJobsTestEnv(t, true)
 	ctx := t.Context()
 
@@ -344,6 +345,7 @@ func TestSQLiteStoreAndRunnerLifecycle(t *testing.T) {
 }
 
 func TestJobsHTTPListGetAndReadOnlyWhenDisabled(t *testing.T) {
+	t.Parallel()
 	// enableJobsAPI=false: GET endpoints remain readable; POST /cancel returns 403 jobs.api_disabled.
 	env := newJobsTestEnv(t, false)
 	ctx := t.Context()
@@ -503,6 +505,7 @@ func TestJobsHTTPListGetAndReadOnlyWhenDisabled(t *testing.T) {
 }
 
 func TestJobsHTTPCancelLifecycle(t *testing.T) {
+	t.Parallel()
 	env := newJobsTestEnv(t, true)
 	ctx := t.Context()
 
@@ -606,6 +609,7 @@ func (s *stubRunner) Shutdown(context.Context) error {
 }
 
 func TestJobsHandlerRunnerClosedAndUnexpectedErrorMapping(t *testing.T) {
+	t.Parallel()
 	var logBuf bytes.Buffer
 	logger := slog.New(server.NewContextLogHandler(
 		slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}),
@@ -659,6 +663,7 @@ func TestJobsHandlerRunnerClosedAndUnexpectedErrorMapping(t *testing.T) {
 }
 
 func TestJobsHandler_UserOwnedJobsIsolation(t *testing.T) {
+	t.Parallel()
 	env := newJobsTestEnv(t, true)
 	ctx := t.Context()
 

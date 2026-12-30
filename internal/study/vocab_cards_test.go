@@ -12,6 +12,7 @@ import (
 )
 
 func TestVocabBuildersAndAutoSkipRules(t *testing.T) {
+	t.Parallel()
 	reg := DefaultBuilderRegistry()
 	parentID := "k_gaku001"
 
@@ -90,6 +91,7 @@ func TestVocabBuildersAndAutoSkipRules(t *testing.T) {
 }
 
 func TestVocabCodecAndDTORoundTrip(t *testing.T) {
+	t.Parallel()
 	parentID := "k_gaku001"
 	mPayload := VocabMeaningPayload{
 		DisplayForm:           "学生",
@@ -169,6 +171,7 @@ func TestVocabCodecAndDTORoundTrip(t *testing.T) {
 }
 
 func TestCollectionSourceVocabCardsAndParentFirstOrdering(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()
@@ -338,6 +341,7 @@ func TestCollectionSourceVocabCardsAndParentFirstOrdering(t *testing.T) {
 }
 
 func TestVocabSensesLocaleFilteringAndFallback(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()
@@ -494,6 +498,7 @@ func TestVocabSensesLocaleFilteringAndFallback(t *testing.T) {
 }
 
 func TestVocabSensesMeaningSelectionFiltering(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()
@@ -753,6 +758,7 @@ func TestVocabSensesMeaningSelectionFiltering(t *testing.T) {
 }
 
 func TestVocabReadingAnchorDefaultAndExplicitOverride(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()
@@ -880,6 +886,7 @@ func TestVocabReadingAnchorDefaultAndExplicitOverride(t *testing.T) {
 }
 
 func TestSelectVocabAnchorReadingPriority(t *testing.T) {
+	t.Parallel()
 	// 1. PrimaryReading column match wins even if another reading has IsPrimary=true.
 	got := studycard.SelectVocabAnchorReading(
 		&studycard.VocabBundle{Row: sqlcgen.ListVocabByIDsRow{PrimaryReading: "きょう"}},

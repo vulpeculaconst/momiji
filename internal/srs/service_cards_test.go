@@ -16,6 +16,7 @@ import (
 )
 
 func TestListCardsFiltersPaginationAndRedaction(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	now := time.Date(2026, 6, 10, 9, 0, 0, 0, time.UTC)
@@ -167,6 +168,7 @@ func TestListCardsFiltersPaginationAndRedaction(t *testing.T) {
 }
 
 func TestUpdateCardIdempotencyStatePreservationAndResetGeneration(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newSRSFixture(t)
 	wq := f.database.WriteQueries()

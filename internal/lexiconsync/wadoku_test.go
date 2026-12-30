@@ -83,6 +83,7 @@ func meaningsTexts(ms []ParsedMeaning) []string {
 }
 
 func TestParseWaDokuStream_FormatsAndLimits(t *testing.T) {
+	t.Parallel()
 	xmlData := []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <entries date="2026-07-05T13:00:01+02:00">
   <entry id="1" version="1.6" HE="true" xmlns="http://www.wadoku.de/xml/entry">
@@ -151,6 +152,7 @@ func TestParseWaDokuStream_FormatsAndLimits(t *testing.T) {
 }
 
 func TestParseWaDokuStream_NestedSenseOrthMarkupAndRanking(t *testing.T) {
+	t.Parallel()
 	xmlData := []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <entries date="2026-07-05T13:00:01+02:00">
   <!-- Nested sense (生) -->
@@ -453,6 +455,7 @@ func TestParseWaDokuStream_NestedSenseOrthMarkupAndRanking(t *testing.T) {
 }
 
 func TestParseWaDokuStream_SenseNestingDepthCap(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><entries><entry id="1" HE="true"><form><orth midashigo="true">木</orth><reading><hira>き</hira></reading></form>`)
 	depth := maxWaDokuSenseDepth + 5
@@ -474,6 +477,7 @@ func TestParseWaDokuStream_SenseNestingDepthCap(t *testing.T) {
 }
 
 func TestParseWaDokuStream_VocabGlossesRankedBeforeCap(t *testing.T) {
+	t.Parallel()
 	// Place 6 noisy/verbose glosses before gloss #7 ("Ziel"), which is clean and concise.
 	// Ranking before capping at maxWaDokuGlossesPerSense (6) ensures "Ziel" survives.
 	xmlData := []byte(`<?xml version="1.0" encoding="UTF-8"?>
@@ -531,6 +535,7 @@ func buildTestTarGZHeaders(t *testing.T, writeFn func(tw *tar.Writer)) []byte {
 }
 
 func TestOpenWaDokuXMLReader_ArchiveHardeningAndEdgeCases(t *testing.T) {
+	t.Parallel()
 	kanjiIdx := BuildKanjiReadingIndex([]ParsedKanji{
 		{Character: "木", Readings: []ParsedReading{{Type: "kun", Reading: "き"}}},
 	})

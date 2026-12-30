@@ -103,6 +103,7 @@ func addKanjiComponent(t *testing.T, f *studyFixture, kanjiID, compID int64, rol
 }
 
 func TestCollectionCardChipsUseDeckResolvedMeanings(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()
@@ -241,6 +242,7 @@ func TestCollectionCardChipsUseDeckResolvedMeanings(t *testing.T) {
 }
 
 func TestCollectionCardChipsInheritEarlierUnitAndRespectLocalOverride(t *testing.T) {
+	t.Parallel()
 	f := newStudyFixture(t)
 
 	radHand := f.seedRadical(t, "rad_inh_hand001", "hand", "又", "again", "Wieder")
@@ -294,6 +296,7 @@ func TestCollectionCardChipsInheritEarlierUnitAndRespectLocalOverride(t *testing
 }
 
 func TestCollectionCardChipsSurviveMaxEntriesTruncation(t *testing.T) {
+	t.Parallel()
 	f := newStudyFixture(t)
 
 	radAgain := f.seedRadical(t, "rad_max_again01", "again-max", "又", "again", "Wieder")
@@ -330,6 +333,7 @@ func TestCollectionCardChipsSurviveMaxEntriesTruncation(t *testing.T) {
 }
 
 func TestCollectionCardChipsPrimaryLocaleFallbackAndEmptyOverlayGuard(t *testing.T) {
+	t.Parallel()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()
 	ctx := t.Context()
@@ -405,6 +409,7 @@ func TestCollectionCardChipsPrimaryLocaleFallbackAndEmptyOverlayGuard(t *testing
 }
 
 func TestCollectionCardChipsIsolateOtherUsersOtherTreesAndPersonalOverlays(t *testing.T) {
+	t.Parallel()
 	f := newStudyFixture(t)
 	wq := f.database.WriteQueries()
 	ctx := t.Context()

@@ -10,6 +10,7 @@ import (
 )
 
 func TestCompileVocabQuery(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		input     string
@@ -95,6 +96,7 @@ func TestCompileVocabQuery(t *testing.T) {
 }
 
 func TestHasNonVocabQualifier(t *testing.T) {
+	t.Parallel()
 	yes := []string{"on:ka", "kun:みず", "jlpt:5", "grade:1", "strokes:4", "kangxi:85", "pos:hen", "slug:water", "name:water"}
 	for _, q := range yes {
 		if !search.HasNonVocabQualifier(q) {
@@ -110,6 +112,7 @@ func TestHasNonVocabQualifier(t *testing.T) {
 }
 
 func TestVocabFTSLiveExecutionAndEdgeCases(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := dbtest.Open(t)
 
@@ -242,6 +245,7 @@ func TestVocabFTSLiveExecutionAndEdgeCases(t *testing.T) {
 }
 
 func TestSyncAndEnsureVocabFTSPopulated(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := dbtest.Open(t)
 
@@ -306,6 +310,7 @@ func TestSyncAndEnsureVocabFTSPopulated(t *testing.T) {
 }
 
 func TestVocabFTSIndexesRichTextPlainTextOnly(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := dbtest.Open(t)
 
@@ -384,6 +389,7 @@ func TestVocabFTSIndexesRichTextPlainTextOnly(t *testing.T) {
 }
 
 func TestVocabFTSIndexesRubyBaseAndReadingOnly(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := dbtest.Open(t)
 
@@ -466,6 +472,7 @@ func TestVocabFTSIndexesRubyBaseAndReadingOnly(t *testing.T) {
 }
 
 func TestVocabFTSIndexesCalloutTitleAndBodyWithoutTone(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := dbtest.Open(t)
 

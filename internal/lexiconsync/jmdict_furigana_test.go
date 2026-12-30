@@ -265,6 +265,7 @@ func TestParseJMdictFuriganaLimits(t *testing.T) {
 }
 
 func TestFuriganaSyncLifecycleAndLocalSourceDir(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database := dbtest.Open(t)
 

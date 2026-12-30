@@ -160,6 +160,7 @@ const sampleJMdictXML = `<?xml version="1.0" encoding="UTF-8"?>
 </JMdict>`
 
 func TestParseJMdictGermanKanji_DTDFilteringRankingAndReadingMatch(t *testing.T) {
+	t.Parallel()
 	targets := BuildKanjiReadingIndex([]ParsedKanji{
 		{
 			Character: "水",
@@ -233,6 +234,7 @@ func TestParseJMdictGermanKanji_DTDFilteringRankingAndReadingMatch(t *testing.T)
 }
 
 func TestParseJMdictGermanKanji_MissingRootAndErrors(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseJMdictGermanKanji([]byte(`<other/>`), nil); err == nil || !strings.Contains(err.Error(), "missing <JMdict>") {
 		t.Fatalf("expected missing <JMdict> error, got %v", err)
 	}
@@ -242,6 +244,7 @@ func TestParseJMdictGermanKanji_MissingRootAndErrors(t *testing.T) {
 }
 
 func TestParseJMdictStream_VocabScopesAndLinguisticRules(t *testing.T) {
+	t.Parallel()
 	xmlData := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE JMdict [
 <!ENTITY n "noun (common) (futsuumeishi)">
@@ -379,6 +382,7 @@ func TestParseJMdictStream_VocabScopesAndLinguisticRules(t *testing.T) {
 }
 
 func TestParseJMdictDTDLimits(t *testing.T) {
+	t.Parallel()
 	t.Run("entity value exceeds limit", func(t *testing.T) {
 		val := strings.Repeat("x", maxJMdictEntityValueBytes+1)
 		xmlData := `<?xml version="1.0" encoding="UTF-8"?>
@@ -431,6 +435,7 @@ func formatTestInt(n int) string {
 }
 
 func TestParseJMdictGermanKanji_OkuriganaPOSRankingNFRankAndCitationFilter(t *testing.T) {
+	t.Parallel()
 	xmlData := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE JMdict [
 <!ENTITY n "noun (common) (futsuumeishi)">
@@ -613,6 +618,7 @@ func TestParseJMdictGermanKanji_OkuriganaPOSRankingNFRankAndCitationFilter(t *te
 }
 
 func TestParseJMdictStream_VocabGermanGlossCleaningAndRanking(t *testing.T) {
+	t.Parallel()
 	xmlData := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE JMdict [
 <!ENTITY n "noun (common) (futsuumeishi)">

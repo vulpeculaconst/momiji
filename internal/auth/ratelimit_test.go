@@ -7,6 +7,7 @@ import (
 )
 
 func TestRateLimiterClientIPAndIPv6Normalization(t *testing.T) {
+	t.Parallel()
 	rl, err := NewRateLimiter([]netip.Prefix{
 		netip.MustParsePrefix("127.0.0.1/32"),
 		netip.MustParsePrefix("10.0.0.0/8"),
@@ -41,6 +42,7 @@ func TestRateLimiterClientIPAndIPv6Normalization(t *testing.T) {
 }
 
 func TestLRULimiterCapAndLimit(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	rl, err := NewRateLimiter(nil)
 	if err != nil {
@@ -61,6 +63,7 @@ func TestLRULimiterCapAndLimit(t *testing.T) {
 }
 
 func TestAllowUserWriteAndCollectionShare(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	rl, err := NewRateLimiter(nil)
 	if err != nil {
@@ -111,6 +114,7 @@ func TestAllowUserWriteAndCollectionShare(t *testing.T) {
 }
 
 func TestCheckUserSRSGrade(t *testing.T) {
+	t.Parallel()
 	var nilRL *RateLimiter
 	if retryAfter, ok := nilRL.CheckUserSRSGrade("usrA"); !ok || retryAfter != 0 {
 		t.Fatalf("nil CheckUserSRSGrade = (%v, %v), want (0, true)", retryAfter, ok)

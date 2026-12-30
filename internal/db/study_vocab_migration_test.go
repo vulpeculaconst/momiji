@@ -12,6 +12,7 @@ import (
 )
 
 func TestMigration00015StudyVocabCardsRoundTripAndChecks(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dbPath := filepath.Join(t.TempDir(), "study_vocab_mig.db")
 	database, err := Open(ctx, dbPath)

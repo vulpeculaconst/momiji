@@ -162,6 +162,7 @@ func doJSON(t *testing.T, h http.Handler, method, path, body string, cookies []*
 }
 
 func TestSetupRaceAndFailClosed(t *testing.T) {
+	t.Parallel()
 	t.Run("disabled setup returns setupRequired=false and 404", func(t *testing.T) {
 		env := newAuthTestEnv(t, func(c *config.AuthConfig) {
 			c.AllowInitialSetup = false
@@ -218,6 +219,7 @@ func TestSetupRaceAndFailClosed(t *testing.T) {
 }
 
 func TestLoginRegisterTransportBindingAndReset(t *testing.T) {
+	t.Parallel()
 	env := newAuthTestEnv(t, func(c *config.AuthConfig) {
 		c.RegistrationMode = "invite"
 	})
@@ -379,6 +381,7 @@ func TestLoginRegisterTransportBindingAndReset(t *testing.T) {
 }
 
 func TestBearerNoSetCookieOpenClosedModesIdleExpiryAndRateLimit(t *testing.T) {
+	t.Parallel()
 	t.Run("bearer login/register/logout emit no Set-Cookie and open vs closed registration modes work", func(t *testing.T) {
 		envOpen := newAuthTestEnv(t, func(c *config.AuthConfig) {
 			c.RegistrationMode = "open"

@@ -14,6 +14,7 @@ import (
 )
 
 func TestRichTextV1MigrationRoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	database, err := Open(ctx, filepath.Join(t.TempDir(), "richtext_mig.db"))
 	if err != nil {

@@ -240,6 +240,7 @@ func mustCreateKanji(t *testing.T, handler http.Handler, payload map[string]any)
 }
 
 func TestKanjiCRUDDecompositionBilingualAndFilters(t *testing.T) {
+	t.Parallel()
 	handler, database := newKanjiTestServer(t)
 
 	// 1. Initial empty list returns non-null items array and total 0.
@@ -679,6 +680,7 @@ func TestKanjiCRUDDecompositionBilingualAndFilters(t *testing.T) {
 }
 
 func TestKanjiPatchNullClearNestedReplacementAndCycles(t *testing.T) {
+	t.Parallel()
 	handler, database := newKanjiTestServer(t)
 
 	_, radWaterPub := seedRadical(t, database, seedRadicalOpts{
@@ -827,6 +829,7 @@ func TestKanjiPatchNullClearNestedReplacementAndCycles(t *testing.T) {
 }
 
 func TestKanjiSortingAndCursorPagination(t *testing.T) {
+	t.Parallel()
 	handler, database := newKanjiTestServer(t)
 
 	fixtures := []map[string]any{
@@ -1070,6 +1073,7 @@ func TestKanjiSortingAndCursorPagination(t *testing.T) {
 }
 
 func TestKanjiErrorsValidationAndOpenAPIContract(t *testing.T) {
+	t.Parallel()
 	handler, database := newKanjiTestServer(t)
 
 	_, radPub := seedRadical(t, database, seedRadicalOpts{
@@ -1259,6 +1263,7 @@ func TestKanjiErrorsValidationAndOpenAPIContract(t *testing.T) {
 }
 
 func TestKanjiHandlerStructuredLogging(t *testing.T) {
+	t.Parallel()
 	database := dbtest.Open(t)
 
 	var logBuf bytes.Buffer
@@ -1365,6 +1370,7 @@ func extractChars(items []kanji.KanjiListItemDTO) []string {
 }
 
 func TestKanjiUnicodeNFCNormalization(t *testing.T) {
+	t.Parallel()
 	srv, _ := newKanjiTestServer(t)
 
 	// Create kanji using CJK Compatibility Ideograph U+FA45 (海 -> NFC U+6D77 海)
@@ -1427,6 +1433,7 @@ func TestKanjiUnicodeNFCNormalization(t *testing.T) {
 }
 
 func TestKanjiAuthzMatrix(t *testing.T) {
+	t.Parallel()
 	srvPrivate, _ := newKanjiTestServerWithPublicRead(t, false)
 	if rec := doJSONWithToken(t, srvPrivate, http.MethodGet, "/api/v1/kanji", nil, ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("anon GET /kanji (public=false) = %d, want 401", rec.Code)
@@ -1460,6 +1467,7 @@ func TestKanjiAuthzMatrix(t *testing.T) {
 }
 
 func TestKanjiFTSSearchStructuredQueriesAndRelevancePagination(t *testing.T) {
+	t.Parallel()
 	handler, _ := newKanjiTestServer(t)
 
 	// Seed rich kanji fixtures for romaji, kana scope, structured fields, and relevance tiers.
@@ -1874,6 +1882,7 @@ func TestKanjiFTSSearchStructuredQueriesAndRelevancePagination(t *testing.T) {
 }
 
 func TestKanjiMultiJLPTFilteringAndPagination(t *testing.T) {
+	t.Parallel()
 	handler, database := newKanjiTestServer(t)
 
 	fixtures := []map[string]any{
@@ -2115,6 +2124,7 @@ func TestKanjiMultiJLPTFilteringAndPagination(t *testing.T) {
 }
 
 func TestGetKanjiDetailStrokePaths(t *testing.T) {
+	t.Parallel()
 	handler, database := newKanjiTestServerWithPublicRead(t, true)
 	ctx := t.Context()
 
@@ -2211,6 +2221,7 @@ func TestGetKanjiDetailStrokePaths(t *testing.T) {
 }
 
 func TestKanjiRichTextSecurityAndAutoWrap(t *testing.T) {
+	t.Parallel()
 	handler, _ := newKanjiTestServer(t)
 
 	// Plain-string auto-wrap returns canonical RichDoc v1.
