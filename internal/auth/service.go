@@ -31,11 +31,18 @@ const (
 	registrationModeInv   = "invite"
 )
 
+// PasswordHasher abstracts Argon2id password hashing and verification.
+type PasswordHasher interface {
+	Hash(ctx context.Context, password string) (string, error)
+	Verify(ctx context.Context, encodedHash, password string) (bool, error)
+	VerifyDummy(ctx context.Context, password string) error
+}
+
 // Service implements local authentication, session validation, setup, registration,
 // and password reset flows.
 type Service struct {
 	db            *db.DB
-	hasher        *Hasher
+	hasher        PasswordHasher
 	setup         *SetupTokenManager
 	limiter       *RateLimiter
 	cfg           config.AuthConfig
@@ -47,7 +54,7 @@ type Service struct {
 // NewService constructs an auth Service.
 func NewService(
 	database *db.DB,
-	hasher *Hasher,
+	hasher PasswordHasher,
 	setup *SetupTokenManager,
 	limiter *RateLimiter,
 	cfg config.AuthConfig,

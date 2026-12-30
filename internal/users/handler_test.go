@@ -50,7 +50,11 @@ func newUsersTestEnv(t *testing.T) *usersTestEnv {
 
 	var logBuf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
-	hasher, err := auth.NewHasher(cfg.Argon2MaxConcurrent)
+	hasher, err := auth.NewHasherWithParams(cfg.Argon2MaxConcurrent, auth.Argon2Params{
+		MemoryKiB: 1024,
+		Time:      1,
+		Threads:   1,
+	})
 	if err != nil {
 		t.Fatalf("NewHasher: %v", err)
 	}

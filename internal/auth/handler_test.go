@@ -23,8 +23,23 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/db"
 	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
+	"github.com/vulpeculaconst/momiji/internal/identity"
 	"github.com/vulpeculaconst/momiji/internal/server"
 )
+
+type busyPasswordHasher struct{}
+
+func (busyPasswordHasher) Hash(context.Context, string) (string, error) {
+	return "", identity.ErrPasswordHasherBusy
+}
+
+func (busyPasswordHasher) Verify(context.Context, string, string) (bool, error) {
+	return false, identity.ErrPasswordHasherBusy
+}
+
+func (busyPasswordHasher) VerifyDummy(context.Context, string) error {
+	return identity.ErrPasswordHasherBusy
+}
 
 type authTestEnv struct {
 	handler http.Handler
@@ -59,7 +74,11 @@ func newAuthTestEnv(t *testing.T, mutateCfg func(*config.AuthConfig)) *authTestE
 
 	var logBuf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
-	hasher, err := auth.NewHasher(cfg.Argon2MaxConcurrent)
+	hasher, err := auth.NewHasherWithParams(cfg.Argon2MaxConcurrent, auth.Argon2Params{
+		MemoryKiB: 1024,
+		Time:      1,
+		Threads:   1,
+	})
 	if err != nil {
 		t.Fatalf("NewHasher: %v", err)
 	}
@@ -474,39 +493,54 @@ func TestBearerNoSetCookieOpenClosedModesIdleExpiryAndRateLimit(t *testing.T) {
 	})
 
 	t.Run("hasher busy returns 503 auth.hasher_busy with Retry-After", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-
-		// Hold 1-slot hasher until released.
-		env := newAuthTestEnv(t, func(c *config.AuthConfig) {
-			c.Argon2MaxConcurrent = 1
-		})
-		_ = doJSON(t, env.handler, http.MethodPost, "/api/v1/auth/setup", `{
-			"setupToken":"0123456789abcdef0123456789abcdef",
-			"username":"busyadmin",
-			"password":"very-strong-password-123"
-		}`, nil, "")
-
-		// Force busy using WaitAcquire via a canceled/timed-out context or competing login; simplest deterministic check:
-		// spawn a hash with ctx that blocks? Argon2 computes fast (~20ms), so saturate with parallel logins.
-		var wg sync.WaitGroup
-		codes := make(chan int, 8)
-		for range 8 {
-			wg.Go(func() {
-				rec := doJSON(t, env.handler, http.MethodPost, "/api/v1/auth/login", `{
-					"identifier":"busyadmin",
-					"password":"wrong-password-123456"
-				}`, nil, "")
-				codes <- rec.Code
-			})
+		ctx := t.Context()
+		database := dbtest.Open(t)
+		cfg := config.AuthConfig{
+			RegistrationMode:     "invite",
+			AllowInitialSetup:    true,
+			SetupToken:           "0123456789abcdef0123456789abcdef",
+			PublicLexiconRead:    false,
+			AllowInsecureCookies: false,
+			SessionTTL:           24 * time.Hour,
+			SessionIdleTTL:       12 * time.Hour,
+			ResetTokenTTL:        30 * time.Minute,
+			ResetTokenMaxTTL:     24 * time.Hour,
+			Argon2MaxConcurrent:  1,
 		}
-		_ = ctx
-		wg.Wait()
-		close(codes)
-		for c := range codes {
-			if c != http.StatusUnauthorized && c != http.StatusServiceUnavailable && c != http.StatusTooManyRequests {
-				t.Errorf("unexpected status under contention: %d", c)
-			}
+		logger := slog.New(slog.DiscardHandler)
+		setupMgr, err := auth.NewSetupTokenManager(ctx, database, cfg.AllowInitialSetup, cfg.SetupToken, logger)
+		if err != nil {
+			t.Fatalf("NewSetupTokenManager: %v", err)
+		}
+		limiter, err := auth.NewRateLimiter(cfg.TrustedProxies)
+		if err != nil {
+			t.Fatalf("NewRateLimiter: %v", err)
+		}
+		svc := auth.NewService(database, busyPasswordHasher{}, setupMgr, limiter, cfg, false, logger)
+		authHandler := auth.NewHandler(svc, cfg.AllowInsecureCookies, cfg.SessionTTL, logger)
+		httpHandler, err := server.NewServer(server.Options{
+			Health:               database,
+			Logger:               logger,
+			AllowInsecureCookies: cfg.AllowInsecureCookies,
+			Authenticator:        auth.NewAuthenticatorAdapter(svc),
+			RegisterAPI:          authHandler.Register,
+		})
+		if err != nil {
+			t.Fatalf("NewServer: %v", err)
+		}
+
+		rec := doJSON(t, httpHandler, http.MethodPost, "/api/v1/auth/login", `{
+			"identifier":"busyadmin",
+			"password":"wrong-password-123456"
+		}`, nil, "")
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("login with busy hasher = %d %s, want 503", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"service_unavailable"`) {
+			t.Fatalf("expected service_unavailable code, got %s", rec.Body.String())
+		}
+		if rec.Header().Get("Retry-After") == "" {
+			t.Fatal("expected Retry-After header on 503 service_unavailable")
 		}
 	})
 

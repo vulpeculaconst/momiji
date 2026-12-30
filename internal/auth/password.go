@@ -26,19 +26,47 @@ const (
 	dummyPasswordSecret        = "momiji-dummy-password-for-constant-time-login" //nolint:gosec // G101: inert dummy input for constant-time Argon2id verification on unknown accounts.
 )
 
+// Argon2Params configures Argon2id work factors.
+type Argon2Params struct {
+	MemoryKiB uint32
+	Time      uint32
+	Threads   uint8
+}
+
+// DefaultArgon2Params returns the production OWASP Argon2id work factors.
+func DefaultArgon2Params() Argon2Params {
+	return Argon2Params{
+		MemoryKiB: argon2MemoryKiB,
+		Time:      argon2Time,
+		Threads:   argon2Threads,
+	}
+}
+
 // Hasher hashes and verifies passwords with Argon2id under a bounded concurrency semaphore.
 type Hasher struct {
 	sem       chan struct{}
 	dummyHash string
+	params    Argon2Params
 }
 
-// NewHasher creates a Hasher permitting at most maxConcurrent Argon2id operations simultaneously.
+// NewHasher creates a Hasher using DefaultArgon2Params and permitting at most
+// maxConcurrent Argon2id operations simultaneously.
 func NewHasher(maxConcurrent int) (*Hasher, error) {
+	return NewHasherWithParams(maxConcurrent, DefaultArgon2Params())
+}
+
+// NewHasherWithParams creates a Hasher using explicit Argon2id work factors and
+// permitting at most maxConcurrent Argon2id operations simultaneously.
+func NewHasherWithParams(maxConcurrent int, params Argon2Params) (*Hasher, error) {
+	if params.MemoryKiB == 0 || params.Time == 0 || params.Threads == 0 {
+		return nil, errors.New("auth: argon2 params must all be > 0")
+	}
 	if maxConcurrent < 1 {
 		maxConcurrent = 1
 	}
 	h := &Hasher{
-		sem: make(chan struct{}, maxConcurrent),
+		sem:    make(chan struct{}, maxConcurrent),
+		params: params,
 	}
 	dummy, err := h.hashRaw(dummyPasswordSecret)
 	if err != nil {
@@ -114,15 +142,15 @@ func (h *Hasher) hashRaw(password string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("auth: generate salt: %w", err)
 	}
-	key := argon2.IDKey([]byte(password), salt, argon2Time, argon2MemoryKiB, argon2Threads, argon2KeyLen)
+	key := argon2.IDKey([]byte(password), salt, h.params.Time, h.params.MemoryKiB, h.params.Threads, argon2KeyLen)
 	b64Salt := base64.RawStdEncoding.EncodeToString(salt)
 	b64Key := base64.RawStdEncoding.EncodeToString(key)
 	return fmt.Sprintf(
 		"$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version,
-		argon2MemoryKiB,
-		argon2Time,
-		argon2Threads,
+		h.params.MemoryKiB,
+		h.params.Time,
+		h.params.Threads,
 		b64Salt,
 		b64Key,
 	), nil

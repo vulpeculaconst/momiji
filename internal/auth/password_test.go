@@ -59,3 +59,37 @@ func TestHasherSemaphoreTimeout(t *testing.T) {
 		t.Fatalf("Hash with saturated semaphore and short ctx = %v, want DeadlineExceeded", err)
 	}
 }
+
+func TestNewHasherWithParamsValidationAndRoundTrip(t *testing.T) {
+	for _, invalid := range []Argon2Params{
+		{MemoryKiB: 0, Time: 1, Threads: 1},
+		{MemoryKiB: 1024, Time: 0, Threads: 1},
+		{MemoryKiB: 1024, Time: 1, Threads: 0},
+	} {
+		if _, err := NewHasherWithParams(1, invalid); err == nil {
+			t.Fatalf("NewHasherWithParams(%+v) succeeded, want error", invalid)
+		}
+	}
+
+	h, err := NewHasherWithParams(2, Argon2Params{MemoryKiB: 1024, Time: 1, Threads: 1})
+	if err != nil {
+		t.Fatalf("NewHasherWithParams: %v", err)
+	}
+	ctx := t.Context()
+	encoded, err := h.Hash(ctx, "fast test password")
+	if err != nil {
+		t.Fatalf("Hash: %v", err)
+	}
+	if !strings.HasPrefix(encoded, "$argon2id$v=19$m=1024,t=1,p=1$") {
+		t.Fatalf("unexpected PHC format: %q", encoded)
+	}
+	if ok, err := h.Verify(ctx, encoded, "fast test password"); err != nil || !ok {
+		t.Fatalf("Verify(correct) = (%v, %v), want (true, nil)", ok, err)
+	}
+	if ok, err := h.Verify(ctx, encoded, "wrong"); err != nil || ok {
+		t.Fatalf("Verify(wrong) = (%v, %v), want (false, nil)", ok, err)
+	}
+	if err := h.VerifyDummy(ctx, "anything"); err != nil {
+		t.Fatalf("VerifyDummy: %v", err)
+	}
+}
