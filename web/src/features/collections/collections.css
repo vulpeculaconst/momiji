@@ -785,8 +785,13 @@
       }
     }
 
-    .collection-quick-spinner {
+    .collection-quick-spinner,
+    .deck-import-spinner {
       animation: none;
+    }
+
+    .deck-import-dropzone {
+      transition: none;
     }
 
     .collection-quick-preview-chip {
@@ -848,9 +853,25 @@
       color: GrayText;
     }
 
-    .collection-quick-spinner {
+    .collection-quick-spinner,
+    .deck-import-spinner {
       border-color: ButtonText;
       border-block-start-color: Highlight;
+    }
+
+    .deck-import-dropzone {
+      border-color: ButtonText;
+      background-color: Canvas;
+    }
+
+    .deck-import-dropzone--dragging {
+      border-color: Highlight;
+    }
+
+    .deck-import-issue-row,
+    .deck-import-warning-row {
+      border: 1px solid CanvasText;
+      background-color: Canvas;
     }
 
     .collection-quick-option[aria-disabled="true"] .collection-quick-spinner {
@@ -881,5 +902,190 @@
   .collection-settings-group .btn-strip {
     display: flex;
     flex-wrap: wrap;
+  }
+
+  /* Deck import dialog */
+  .deck-import-source-block,
+  .deck-import-option-stack {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .deck-import-dropzone {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    padding: var(--space-5) var(--space-4);
+    border-radius: var(--radius-squircle);
+    border: var(--border-disabled) dashed var(--color-border-strong);
+    background-color: var(--color-surface-recessed);
+    text-align: center;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out);
+  }
+
+  .deck-import-dropzone--dragging {
+    background-color: var(--color-accent-subtle);
+    border-color: var(--color-accent-fill);
+  }
+
+  .deck-import-dropzone--loaded {
+    border-style: solid;
+    border-width: var(--border-hairline);
+    border-color: var(--color-border);
+  }
+
+  .deck-import-dropzone--disabled {
+    opacity: 1;
+    cursor: not-allowed;
+  }
+
+  .deck-import-dropzone-icon {
+    color: var(--color-text-secondary);
+  }
+
+  .deck-import-dropzone-prompt {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .deck-import-textarea {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    min-block-size: 9rem;
+    resize: vertical;
+  }
+
+  .deck-import-summary {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .deck-import-summary-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .deck-import-summary-meta {
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .deck-import-policy-group .btn-strip {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .deck-import-policy-group .btn-strip > button {
+    flex: 1 1 12rem;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .deck-import-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+  }
+
+  .deck-import-spinner {
+    inline-size: 1rem;
+    block-size: 1rem;
+    border-radius: var(--radius-full);
+    border: 2px solid var(--color-border);
+    border-block-start-color: var(--color-accent-fill);
+    animation: deck-import-spin 700ms linear infinite;
+  }
+
+  @keyframes deck-import-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .deck-import-report-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .deck-import-report-section {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .deck-import-report-heading {
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text);
+  }
+
+  .deck-import-issue-list,
+  .deck-import-warning-list {
+    list-style: none;
+    display: grid;
+    gap: var(--space-2);
+    max-block-size: 12rem;
+    overflow-y: auto;
+    padding-inline-end: var(--space-1);
+  }
+
+  .deck-import-issue-row,
+  .deck-import-warning-row {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface-recessed);
+    font-size: var(--text-sm);
+    color: var(--color-text);
+  }
+
+  .deck-import-issue-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .deck-import-issue-label {
+    font-weight: 600;
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .deck-import-issue-key {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .deck-import-issue-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .deck-import-issue-path {
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+
+  .deck-import-issue-reason {
+    color: var(--color-danger);
+    font-weight: 500;
   }
 }

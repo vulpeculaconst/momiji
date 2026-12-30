@@ -841,4 +841,94 @@ describe("CollectionViewPage accessibility & security", () => {
     expect(screen.queryByText("Canonical Tree")).not.toBeInTheDocument();
     expect(screen.queryByText("Canonical Woman")).not.toBeInTheDocument();
   });
+
+  it("exports deck JSON from the overflow menu and gates Import nested deck by edit permission and maxDepth", async () => {
+    const createObjectURL = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:https://example.test/exported");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    let exportedRequests = 0;
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/collections/col_export", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_export",
+            title: "JLPT N5: Core",
+            depth: 0,
+            itemCount: 0,
+            totalItemCount: 0,
+            childCount: 0,
+            children: [],
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_export/items", () =>
+        HttpResponse.json({ items: [], total: 0 }),
+      ),
+      http.get("*/api/v1/collections/col_export/export", () => {
+        exportedRequests += 1;
+        return HttpResponse.json({
+          format: "momiji.deck.v1",
+          exportedAt: "2026-12-30T00:00:00Z",
+          deck: { title: "JLPT N5: Core", items: [], children: [] },
+        });
+      }),
+    );
+
+    await renderDecksRoutes("/decks/col_export");
+    expect(await screen.findByRole("heading", { name: "JLPT N5: Core" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    const exportItem = await screen.findByRole("menuitem", { name: "Export JSON" });
+    expect(screen.getByRole("menuitem", { name: "Import nested deck" })).toBeInTheDocument();
+
+    fireEvent.click(exportItem);
+    await waitFor(() => {
+      expect(exportedRequests).toBe(1);
+    });
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(anchorClick).toHaveBeenCalledTimes(1);
+    const toastRegion = screen.getByRole("region", { name: "Notifications" });
+    expect(await within(toastRegion).findByText('Exported "JLPT N5: Core".')).toBeInTheDocument();
+
+    // Opening Import nested deck launches sub-deck ImportCollectionDialog.
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Import nested deck" }));
+    expect(
+      await screen.findByRole("dialog", { name: 'Import deck into "JLPT N5: Core"' }),
+    ).toBeInTheDocument();
+
+    // At depth === 5 (maxDepth), Import nested deck is hidden.
+    cleanup();
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/collections/col_deep", () =>
+        HttpResponse.json(
+          makeDetail({
+            id: "col_deep",
+            title: "Deep Leaf",
+            depth: 5,
+            itemCount: 0,
+            totalItemCount: 0,
+            childCount: 0,
+            children: [],
+          }),
+        ),
+      ),
+      http.get("*/api/v1/collections/col_deep/items", () =>
+        HttpResponse.json({ items: [], total: 0 }),
+      ),
+    );
+
+    await renderDecksRoutes("/decks/col_deep");
+    expect(await screen.findByRole("heading", { name: "Deep Leaf" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Export JSON" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Import nested deck" })).not.toBeInTheDocument();
+  });
 });

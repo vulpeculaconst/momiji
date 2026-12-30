@@ -60,6 +60,7 @@ import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
 import { StudyLaunchDialog } from "../study/StudyLaunchDialog";
 import { CollectionMetaFields, toApiRichDoc } from "./CollectionMetaFields";
 import { CollectionPolicyFields } from "./CollectionPolicyFields";
+import { ImportCollectionDialog } from "./ImportCollectionDialog";
 
 const HUB_TAB_ICONS: Record<CollectionScope, IconName> = {
   accessible: "layers",
@@ -137,6 +138,7 @@ export function CollectionsHubPage() {
   const activeFilterCount = countActiveCollectionFilters(effectiveFilters);
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [practiceTarget, setPracticeTarget] = useState<CollectionSummaryDTO | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState<RichDoc | null>(null);
@@ -246,9 +248,14 @@ export function CollectionsHubPage() {
         lead={t("collections:hub.lead")}
         divider={false}
         actions={
-          <Button variant="primary" leadingIcon="plus" onClick={handleOpenCreate}>
-            {t("collections:hub.new_collection")}
-          </Button>
+          <div className="collections-head-actions">
+            <Button variant="secondary" leadingIcon="upload" onClick={() => setImportOpen(true)}>
+              {t("collections:actions.import")}
+            </Button>
+            <Button variant="primary" leadingIcon="plus" onClick={handleOpenCreate}>
+              {t("collections:hub.new_collection")}
+            </Button>
+          </div>
         }
       />
 
@@ -415,6 +422,8 @@ export function CollectionsHubPage() {
           activeSessions={activeSessions.filter((s) => s.source.collectionId === practiceTarget.id)}
         />
       )}
+
+      <ImportCollectionDialog open={importOpen} onClose={() => setImportOpen(false)} />
 
       <ModalDialog
         open={createOpen}

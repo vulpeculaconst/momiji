@@ -507,12 +507,22 @@ describe("CollectionsHubPage accessibility & security", () => {
     expect(screen.queryByRole("button", { name: "Practice Scratchpad" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Practice Empty Course" })).not.toBeInTheDocument();
 
-    // New deck remains the sole visible primary button on the hub.
+    // New deck remains the sole visible primary button on the hub; Import deck is secondary.
     const primaryButtons = screen
       .getAllByRole("button")
       .filter((btn) => btn.classList.contains("btn-primary"));
     expect(primaryButtons).toHaveLength(1);
     expect(primaryButtons[0]).toHaveTextContent("New deck");
+    const importBtn = screen.getByRole("button", { name: "Import deck" });
+    expect(importBtn).toHaveClass("btn", "btn-secondary");
+
+    await user.click(importBtn);
+    const importDialog = await screen.findByRole("dialog", { name: "Import deck" });
+    expect(importDialog).toBeInTheDocument();
+    await user.click(within(importDialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Import deck" })).not.toBeInTheDocument();
+    });
 
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();

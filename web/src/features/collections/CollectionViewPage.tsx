@@ -2,7 +2,9 @@ import "./collections.css";
 import "./deckAuthoring.css";
 import type { CollectionItemDTO, OverlayEntryKind } from "@momiji/core/api";
 import {
+  buildDeckExportFilename,
   buildUnifiedDeckEntries,
+  COLLECTION_LIMITS,
   COLLECTION_VIEW_ITEMS_PAGE_SIZE,
   collectionKeys,
   flattenDeckRadicalsWithParent,
@@ -13,6 +15,7 @@ import { useDebouncedSearch, useLocale } from "@momiji/react";
 import {
   collectionDetailQueryOptions,
   collectionItemsInfiniteOptions,
+  useExportCollection,
 } from "@momiji/react/collections";
 import { useSRSDeckSummaryQuery, useSRSEnrollmentsQuery } from "@momiji/react/srs";
 import { useActiveStudySessionsQuery } from "@momiji/react/study";
@@ -21,6 +24,7 @@ import { Fragment, useCallback, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { apiClient } from "../../lib/api";
+import { downloadJsonFile } from "../../lib/downloadJson";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   ApiErrorBanner,
@@ -38,6 +42,7 @@ import {
   SegmentedControl,
   type SegmentedControlOption,
   UserIdentity,
+  useToast,
 } from "../../ui";
 import { DeckSRSPanel } from "../srs/DeckSRSPanel";
 import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
@@ -45,6 +50,7 @@ import { StudyLaunchDialog } from "../study/StudyLaunchDialog";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
 import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
+import { ImportCollectionDialog } from "./ImportCollectionDialog";
 import { ShareCollectionDialog } from "./ShareCollectionDialog";
 import {
   DeckAttachedComponentSubrow,
@@ -63,6 +69,7 @@ export function CollectionViewPage() {
   const { t } = useTranslation(["collections", "lexicon", "study", "common"]);
   const locale = useLocale();
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   const headingId = useId();
 
@@ -70,6 +77,7 @@ export function CollectionViewPage() {
   const [debouncedQuery, setDebouncedQuery] = useState<string | undefined>(undefined);
   const [shareOpen, setShareOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
+  const [importSubdeckOpen, setImportSubdeckOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [openKanjiIds, setOpenKanjiIds] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -158,6 +166,20 @@ export function CollectionViewPage() {
   });
 
   const deleteDialog = useDeleteCollectionDialog(collection);
+  const exportMutation = useExportCollection(apiClient);
+
+  const handleExportJson = async () => {
+    if (!collection || exportMutation.isPending) {
+      return;
+    }
+    try {
+      const exported = await exportMutation.mutateAsync({ collectionId: collection.id });
+      downloadJsonFile(buildDeckExportFilename(collection.title), exported);
+      toast.show(t("collections:actions.exported_toast", { title: collection.title }), "success");
+    } catch {
+      toast.show(t("collections:actions.export_failed_toast"), "error");
+    }
+  };
 
   const handleToggleKanji = (kanjiId: string) => {
     setOpenKanjiIds((prev) => {
@@ -194,7 +216,10 @@ export function CollectionViewPage() {
   const canPractice = collection.totalItemCount > 0 || collection.itemCount > 0;
   const showEntriesSection =
     items.length > 0 || !hasChildren || Boolean(kindFilter) || Boolean(debouncedQuery);
-  const showOverflowMenu = collection.permissions.canClone || collection.permissions.canDelete;
+  const canImportSubdeck =
+    collection.permissions.canEdit && collection.depth < COLLECTION_LIMITS.maxDepth;
+  const showOverflowMenu =
+    collection.permissions.canClone || collection.permissions.canDelete || canImportSubdeck;
   const displayedCount =
     kindFilter === "vocab"
       ? flattenedVocab.length
@@ -295,6 +320,24 @@ export function CollectionViewPage() {
                   {collection.permissions.canClone && (
                     <Menu.Item icon="copy" onClick={() => setCloneOpen(true)}>
                       {t("collections:actions.clone")}
+                    </Menu.Item>
+                  )}
+
+                  {collection.permissions.canClone && (
+                    <Menu.Item
+                      icon="download"
+                      disabled={exportMutation.isPending}
+                      onClick={() => void handleExportJson()}
+                    >
+                      {exportMutation.isPending
+                        ? t("collections:actions.exporting")
+                        : t("collections:actions.export_json")}
+                    </Menu.Item>
+                  )}
+
+                  {canImportSubdeck && (
+                    <Menu.Item icon="upload" onClick={() => setImportSubdeckOpen(true)}>
+                      {t("collections:actions.import_subdeck")}
                     </Menu.Item>
                   )}
 
@@ -642,6 +685,15 @@ export function CollectionViewPage() {
         initialTitle={collection.title}
         initialDescription={descriptionDoc}
       />
+
+      {canImportSubdeck && (
+        <ImportCollectionDialog
+          open={importSubdeckOpen}
+          onClose={() => setImportSubdeckOpen(false)}
+          parentId={collection.id}
+          parentTitle={collection.title}
+        />
+      )}
 
       <DeleteCollectionConfirm
         open={deleteDialog.open}
