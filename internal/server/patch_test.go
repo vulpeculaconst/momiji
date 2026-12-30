@@ -13,6 +13,7 @@ import (
 )
 
 func TestOptionalAndPatchValueJSONAndSchema(t *testing.T) {
+	t.Parallel()
 	type payload struct {
 		NullableInt server.Optional[int]      `json:"nullableInt,omitzero"`
 		StrictStr   server.PatchValue[string] `json:"strictStr,omitzero"`
@@ -60,6 +61,7 @@ func TestOptionalAndPatchValueJSONAndSchema(t *testing.T) {
 }
 
 func TestOptionalParamBinding(t *testing.T) {
+	t.Parallel()
 	type queryInput struct {
 		Grade server.OptionalParam[int] `query:"grade" minimum:"1" maximum:"8"`
 	}

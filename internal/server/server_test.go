@@ -38,13 +38,42 @@ func testSPAFS() fstest.MapFS {
 	}
 }
 
+type stubHealthChecker struct {
+	err error
+}
+
+func (s *stubHealthChecker) PingReader(context.Context) error {
+	return s.err
+}
+
 func newServerTestEnv(
 	t *testing.T,
 	opts server.Options,
 	spaOpts server.SPAOptions,
 	logOut io.Writer,
-) (http.Handler, *db.DB) {
+) http.Handler {
 	t.Helper()
+
+	if logOut == nil {
+		logOut = io.Discard
+	}
+	if opts.Health == nil {
+		opts.Health = &stubHealthChecker{}
+	}
+	opts.Logger = slog.New(slog.NewJSONHandler(logOut, nil))
+	if opts.SPA == nil {
+		opts.SPA = server.NewSPAHandler(testSPAFS(), spaOpts)
+	}
+
+	handler, err := server.NewServer(opts)
+	if err != nil {
+		t.Fatalf("server.NewServer: %v", err)
+	}
+	return handler
+}
+
+func TestHealthzAndDegraded(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 
 	dbPath := filepath.Join(t.TempDir(), "test.db")
@@ -55,28 +84,8 @@ func newServerTestEnv(
 	t.Cleanup(func() {
 		_ = database.Close()
 	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
 
-	if logOut == nil {
-		logOut = io.Discard
-	}
-	opts.Health = database
-	opts.Logger = slog.New(slog.NewJSONHandler(logOut, nil))
-	if opts.SPA == nil {
-		opts.SPA = server.NewSPAHandler(testSPAFS(), spaOpts)
-	}
-
-	handler, err := server.NewServer(opts)
-	if err != nil {
-		t.Fatalf("server.NewServer: %v", err)
-	}
-	return handler, database
-}
-
-func TestHealthzAndDegraded(t *testing.T) {
-	handler, database := newServerTestEnv(t, server.Options{}, server.SPAOptions{}, nil)
+	handler := newServerTestEnv(t, server.Options{Health: database}, server.SPAOptions{}, nil)
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
@@ -116,7 +125,8 @@ func TestHealthzAndDegraded(t *testing.T) {
 }
 
 func TestStrictCSPStaticPWACacheAndSPAFallback(t *testing.T) {
-	handler, _ := newServerTestEnv(t, server.Options{}, server.SPAOptions{}, nil)
+	t.Parallel()
+	handler := newServerTestEnv(t, server.Options{}, server.SPAOptions{}, nil)
 
 	// Root document serves index.html with strict CSP and no-cache.
 	rec := httptest.NewRecorder()
@@ -231,12 +241,13 @@ func TestStrictCSPStaticPWACacheAndSPAFallback(t *testing.T) {
 }
 
 func TestExplicitOptionsCSRFJSONAndPanicRecovery(t *testing.T) {
+	t.Parallel()
 	if _, err := server.NewServer(server.Options{TrustedOrigins: []string{"not a valid origin"}}); err == nil {
 		t.Fatal("expected NewServer to fail on invalid trusted origin")
 	}
 
 	var logBuf bytes.Buffer
-	handler, _ := newServerTestEnv(
+	handler := newServerTestEnv(
 		t,
 		server.Options{
 			TrustedOrigins: []string{"https://trusted.example"},
@@ -336,22 +347,12 @@ func TestExplicitOptionsCSRFJSONAndPanicRecovery(t *testing.T) {
 }
 
 func TestAccessLogLevels(t *testing.T) {
-	ctx := t.Context()
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	database, err := db.Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	t.Parallel()
+	health := &stubHealthChecker{}
 
 	var logBuf bytes.Buffer
 	handler, err := server.NewServer(server.Options{
-		Health: database,
+		Health: health,
 		SPA:    server.NewSPAHandler(testSPAFS(), server.SPAOptions{}),
 		Logger: slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		RegisterAPI: func(api huma.API) {
@@ -435,9 +436,7 @@ func TestAccessLogLevels(t *testing.T) {
 
 	// 5xx responses (including degraded /healthz) log at ERROR.
 	checkReq(httptest.NewRequest(http.MethodGet, "/api/v1/boom", nil), http.StatusInternalServerError, "ERROR")
-	if err := database.Close(); err != nil {
-		t.Fatalf("database.Close: %v", err)
-	}
+	health.err = errors.New("reader unavailable")
 	checkReq(httptest.NewRequest(http.MethodGet, "/healthz", nil), http.StatusServiceUnavailable, "ERROR")
 }
 
@@ -452,6 +451,7 @@ func (s *stubAuthenticator) Authenticate(ctx context.Context, creds server.AuthC
 }
 
 func TestAuthenticatorMiddlewareAndLogUserID(t *testing.T) {
+	t.Parallel()
 	uid, err := db.NewUserID(7)
 	if err != nil {
 		t.Fatalf("NewUserID: %v", err)
@@ -476,7 +476,7 @@ func TestAuthenticatorMiddlewareAndLogUserID(t *testing.T) {
 	}
 
 	var logBuf bytes.Buffer
-	handler, _ := newServerTestEnv(t, server.Options{
+	handler := newServerTestEnv(t, server.Options{
 		Authenticator:        stub,
 		AllowInsecureCookies: false,
 		RegisterAPI: func(api huma.API) {
@@ -549,6 +549,7 @@ func TestAuthenticatorMiddlewareAndLogUserID(t *testing.T) {
 }
 
 func TestAuthenticatorFailClosedBlankAuthAndMultiXFF(t *testing.T) {
+	t.Parallel()
 	uid, err := db.NewUserID(7)
 	if err != nil {
 		t.Fatalf("NewUserID: %v", err)
@@ -577,7 +578,7 @@ func TestAuthenticatorFailClosedBlankAuthAndMultiXFF(t *testing.T) {
 	}
 
 	var logBuf bytes.Buffer
-	handler, _ := newServerTestEnv(t, server.Options{
+	handler := newServerTestEnv(t, server.Options{
 		Authenticator:        stub,
 		AllowInsecureCookies: false,
 		RegisterAPI: func(api huma.API) {
@@ -646,6 +647,7 @@ func TestAuthenticatorFailClosedBlankAuthAndMultiXFF(t *testing.T) {
 }
 
 func TestMaxBodyBytesWithOverrides(t *testing.T) {
+	t.Parallel()
 	overrides := map[string]int64{
 		"POST /api/v1/large": 64,
 	}

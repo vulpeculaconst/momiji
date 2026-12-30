@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -43,10 +44,14 @@ type Options struct {
 	RegisterAPI          func(api huma.API)
 }
 
+var humaErrInstallOnce sync.Once
+
 // NewAPI constructs a JSON-only Huma v2 API bound to mux with CDN docs disabled
 // and unified *apierr.APIError error handling.
 func NewAPI(mux *http.ServeMux, opts APIOptions) huma.API {
-	humaerr.Install(RequestIDFromContext)
+	humaErrInstallOnce.Do(func() {
+		humaerr.Install(RequestIDFromContext)
+	})
 
 	cfg := huma.DefaultConfig("Momiji API", apiVersion)
 	// Zero external CDNs: Huma's built-in docs UI loads external JS/CSS.

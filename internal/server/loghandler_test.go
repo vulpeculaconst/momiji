@@ -17,6 +17,7 @@ import (
 )
 
 func TestContextLogHandlerPropagatesRequestIDAcrossChain(t *testing.T) {
+	t.Parallel()
 	var logBuf bytes.Buffer
 	base := slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})
 	logger := slog.New(server.NewContextLogHandler(base))
@@ -67,6 +68,7 @@ func TestContextLogHandlerPropagatesRequestIDAcrossChain(t *testing.T) {
 }
 
 func TestContextLogHandlerDeduplicationAndIdempotency(t *testing.T) {
+	t.Parallel()
 	var logBuf bytes.Buffer
 	base := slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})
 	h1 := server.NewContextLogHandler(base)
@@ -138,6 +140,7 @@ func (noopJobStore) ListRuns(context.Context, pkgjobs.ListFilter) ([]pkgjobs.Run
 }
 
 func TestContextLogHandlerPropagatesBothRequestIDAndJobID(t *testing.T) {
+	t.Parallel()
 	var logBuf bytes.Buffer
 	base := slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})
 	logger := server.EnsureContextLogger(slog.New(base))
