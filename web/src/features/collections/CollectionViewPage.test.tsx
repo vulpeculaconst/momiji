@@ -90,7 +90,7 @@ describe("CollectionViewPage", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders calm Learner View with breadcrumb, primary Practice deck, secondary Edit, unified expandable All list, filter tabs, and sibling footer nav", async () => {
+  it("renders calm Learner View with breadcrumb, primary Enroll, secondary Practice deck and Edit, unified expandable All list, filter tabs, and sibling footer nav", async () => {
     const childDetail = makeDetail({
       id: "col_ch4",
       title: "Chapter 4",
@@ -145,6 +145,26 @@ describe("CollectionViewPage", () => {
       }),
     ];
 
+    let isEnrolled = false;
+    let enrolledRootPath = "";
+    let enrolledBody: unknown = null;
+    const baseSrsEnrollment = {
+      rootCollectionId: "col_genki",
+      title: "Genki I",
+      accessible: true,
+      primaryLocale: "en",
+      enabledLocales: ["en"],
+      status: "active",
+      priority: 0,
+      overrideCardTypes: false,
+      enabledCardTypes: [],
+      effectiveCardTypes: ["kanji_meaning", "kanji_reading"],
+      dailyNewFacetsLimit: null,
+      localeOverride: null,
+      createdAt: "2026-12-20T00:00:00Z",
+      updatedAt: "2026-12-20T00:00:00Z",
+    };
+
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -170,6 +190,47 @@ describe("CollectionViewPage", () => {
             createdAt: "2026-12-13T00:00:00Z",
             updatedAt: "2026-12-13T00:00:00Z",
           });
+        }
+        if (url.includes("/api/v1/srs/decks/col_ch4/summary")) {
+          return jsonResponse({
+            collectionId: "col_ch4",
+            collectionTitle: "Chapter 4",
+            activeLocale: "en",
+            enrolled: isEnrolled,
+            enrollmentStatus: isEnrolled ? "active" : null,
+            totalEntries: 3,
+            newEntries: 3,
+            inProgressEntries: 0,
+            learnedEntries: 0,
+            knownEntries: 0,
+            suspendedEntries: 0,
+            totalActiveFacets: 6,
+            newFacets: 6,
+            dueReviewFacets: 0,
+            learningFacets: 0,
+            reviewFacets: 0,
+            relearningFacets: 0,
+            knownFacets: 0,
+            suspendedFacets: 0,
+            uniqueActiveCardCount: 0,
+            dailyNewFacetsLimit: null,
+            dailyNewFacetsUsed: 0,
+            dailyNewFacetsRemaining: null,
+          });
+        }
+        if (url.includes("/api/v1/srs/enrollments/col_genki") && method === "PUT") {
+          enrolledRootPath = "col_genki";
+          enrolledBody =
+            input instanceof Request
+              ? await input.clone().json()
+              : init?.body
+                ? JSON.parse(String(init.body))
+                : null;
+          isEnrolled = true;
+          return jsonResponse(baseSrsEnrollment);
+        }
+        if (url.endsWith("/api/v1/srs/enrollments")) {
+          return jsonResponse({ items: isEnrolled ? [baseSrsEnrollment] : [] });
         }
         if (url.includes("/api/v1/collections/col_ch4/items")) {
           const kind = parsed.searchParams.get("kind");
@@ -200,18 +261,22 @@ describe("CollectionViewPage", () => {
       "/decks/col_genki",
     );
 
-    // Header actions: Practice deck is primary, Edit is secondary with pencil icon, Share, plus More actions menu (<= 3 direct controls).
+    // Header actions (unenrolled): Enroll is primary, Practice deck/Edit/Share are secondary (<= 4 direct controls; Enroll disappears once enrolled).
     const headerActions = container.querySelector(".collections-head-actions") as HTMLElement;
+    const enrollBtn = await within(headerActions).findByRole("button", { name: "Enroll" });
     expect(
       headerActions.querySelectorAll(":scope > a, :scope > button").length,
-    ).toBeLessThanOrEqual(3);
+    ).toBeLessThanOrEqual(4);
+    expect(headerActions.querySelectorAll(".btn-primary")).toHaveLength(1);
+    expect(enrollBtn).toHaveClass("btn-primary");
     const practiceBtn = within(headerActions).getByRole("button", { name: "Practice deck" });
-    expect(practiceBtn).toHaveClass("btn-primary");
+    expect(practiceBtn).toHaveClass("btn-secondary");
     const editLink = within(headerActions).getByRole("link", { name: "Edit" });
     expect(editLink).toHaveAttribute("href", "/decks/col_ch4/edit");
     expect(editLink).toHaveClass("btn-secondary");
     expect(editLink.querySelector("svg")).not.toBeNull();
     expect(within(headerActions).getByRole("button", { name: "Share" })).toBeInTheDocument();
+    expect(container.querySelector(".srs-deck-panel")).toBeNull();
 
     // Learner View omits all per-row edit chrome.
     expect(screen.queryByRole("button", { name: /^Edit card\b/ })).not.toBeInTheDocument();
@@ -271,6 +336,25 @@ describe("CollectionViewPage", () => {
       "href",
       "/decks/col_ch5",
     );
+
+    // Enrolling from the header targets the root deck, shows toast, removes Enroll (<= 3 direct controls), and displays the enrolled SRS panel.
+    fireEvent.click(enrollBtn);
+    await waitFor(() => {
+      expect(enrolledRootPath).toBe("col_genki");
+    });
+    expect(enrolledBody).toEqual({ status: "active" });
+    const toastRegion = screen.getByRole("region", { name: "Notifications" });
+    expect(await within(toastRegion).findByText("Enrolled Genki I in SRS")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        within(headerActions).queryByRole("button", { name: "Enroll" }),
+      ).not.toBeInTheDocument();
+    });
+    expect(
+      headerActions.querySelectorAll(":scope > a, :scope > button").length,
+    ).toBeLessThanOrEqual(3);
+    expect(container.querySelector(".srs-deck-panel")).not.toBeNull();
+    expect(await screen.findByRole("button", { name: "Learn" })).toHaveClass("btn-primary");
 
     // Open More actions overflow menu -> trigger Delete error inside ConfirmDialog
     fireEvent.click(within(headerActions).getByRole("button", { name: "More actions" }));

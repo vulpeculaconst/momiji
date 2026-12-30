@@ -1,39 +1,27 @@
 import "./srs.css";
 import type { SRSDeckCoverageSummaryDTO, SRSEnrollmentDTO } from "@momiji/core/api";
-import {
-  useCreateSRSLessonSessionMutation,
-  useUpsertSRSEnrollmentMutation,
-} from "@momiji/react/srs";
+import { useCreateSRSLessonSessionMutation } from "@momiji/react/srs";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
-import { ApiErrorBanner, Button, Surface, useToast } from "../../ui";
+import { ApiErrorBanner, Button, Surface } from "../../ui";
 import { CoverageBar } from "./CoverageBar";
 import { DeckConfigurePopover } from "./DeckConfigurePopover";
 
 export interface DeckSRSPanelProps {
   collectionId: string;
-  rootCollectionId: string;
-  collectionTitle: string;
   summary: SRSDeckCoverageSummaryDTO;
   enrollment?: SRSEnrollmentDTO;
 }
 
 /**
  * Deck-page SRS integration strip rendered below metadata inside `CollectionViewPage`:
- * shows `Enroll in SRS` for unenrolled decks, or due/new/learned stats + SVG `CoverageBar`
- * + `Review this deck`, `Learn this deck`, `Lesson picker`, and `Configure` when enrolled.
+ * renders nothing for unenrolled decks without prior progress, a read-only coverage summary
+ * when unenrolled with prior progress, or due/new/learned stats + SVG `CoverageBar`
+ * + `Review`, `Learn`, `Lesson picker`, and `Configure` when enrolled.
  */
-export function DeckSRSPanel({
-  collectionId,
-  rootCollectionId,
-  collectionTitle,
-  summary,
-  enrollment,
-}: DeckSRSPanelProps) {
+export function DeckSRSPanel({ collectionId, summary, enrollment }: DeckSRSPanelProps) {
   const { t, i18n } = useTranslation("srs");
   const navigate = useNavigate();
-  const toast = useToast();
-  const upsertEnrollment = useUpsertSRSEnrollmentMutation();
   const createLessonMutation = useCreateSRSLessonSessionMutation();
 
   const numberFormatter = new Intl.NumberFormat(i18n.resolvedLanguage || "en");
@@ -41,18 +29,6 @@ export function DeckSRSPanel({
   const knownCount = summary.knownEntries + summary.learnedEntries;
   const hasProgress =
     knownCount > 0 || summary.inProgressEntries > 0 || summary.suspendedEntries > 0;
-
-  const handleEnroll = async () => {
-    try {
-      await upsertEnrollment.mutateAsync({
-        collectionId: rootCollectionId,
-        body: { status: "active" },
-      });
-      toast.show(t("deck.enrolled_toast", { title: collectionTitle }), "success");
-    } catch {
-      // Error surfaced inline via ApiErrorBanner
-    }
-  };
 
   const handleLearnDeck = async () => {
     if (summary.newFacets <= 0 || createLessonMutation.isPending) {
@@ -67,6 +43,9 @@ export function DeckSRSPanel({
   };
 
   if (!summary.enrolled) {
+    if (!hasProgress) {
+      return null;
+    }
     return (
       <Surface
         as="section"
@@ -76,40 +55,22 @@ export function DeckSRSPanel({
         className="srs-deck-panel"
         aria-label={t("home.title")}
       >
-        <div className="srs-deck-unenrolled">
-          <div className="srs-deck-unenrolled-cov">
-            {hasProgress && (
-              <>
-                <CoverageBar
-                  known={knownCount}
-                  learning={summary.inProgressEntries}
-                  newCount={summary.newEntries}
-                  suspended={summary.suspendedEntries}
-                  total={summary.totalEntries}
-                />
-                <span className="srs-deck-counts">
-                  {t("home.coverage_counts", {
-                    known: knownCount,
-                    learning: summary.inProgressEntries,
-                    new: summary.newEntries,
-                  })}
-                </span>
-              </>
-            )}
-          </div>
-          <Button
-            variant="secondary"
-            leadingIcon="plus"
-            disabled={upsertEnrollment.isPending}
-            aria-busy={upsertEnrollment.isPending || undefined}
-            onClick={() => void handleEnroll()}
-          >
-            {t("deck.enroll")}
-          </Button>
+        <div className="srs-deck-unenrolled-cov">
+          <CoverageBar
+            known={knownCount}
+            learning={summary.inProgressEntries}
+            newCount={summary.newEntries}
+            suspended={summary.suspendedEntries}
+            total={summary.totalEntries}
+          />
+          <span className="srs-deck-counts">
+            {t("home.coverage_counts", {
+              known: knownCount,
+              learning: summary.inProgressEntries,
+              new: summary.newEntries,
+            })}
+          </span>
         </div>
-        {upsertEnrollment.isError && (
-          <ApiErrorBanner error={upsertEnrollment.error} namespace="srs" />
-        )}
       </Surface>
     );
   }
@@ -168,7 +129,7 @@ export function DeckSRSPanel({
         )}
 
         <Button
-          variant="secondary"
+          variant={summary.dueReviewFacets === 0 && summary.newFacets > 0 ? "primary" : "secondary"}
           disabled={summary.newFacets === 0 || createLessonMutation.isPending}
           aria-busy={createLessonMutation.isPending || undefined}
           onClick={() => void handleLearnDeck()}

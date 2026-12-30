@@ -17,7 +17,11 @@ import {
   collectionItemsInfiniteOptions,
   useExportCollection,
 } from "@momiji/react/collections";
-import { useSRSDeckSummaryQuery, useSRSEnrollmentsQuery } from "@momiji/react/srs";
+import {
+  useSRSDeckSummaryQuery,
+  useSRSEnrollmentsQuery,
+  useUpsertSRSEnrollmentMutation,
+} from "@momiji/react/srs";
 import { useActiveStudySessionsQuery } from "@momiji/react/study";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -66,7 +70,7 @@ const EMPTY_ITEMS: CollectionItemDTO[] = [];
 
 export function CollectionViewPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
-  const { t } = useTranslation(["collections", "lexicon", "study", "common"]);
+  const { t } = useTranslation(["collections", "lexicon", "study", "srs", "common"]);
   const locale = useLocale();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -107,12 +111,14 @@ export function CollectionViewPage() {
   const isEnrolledInSrs = Boolean(deckSummaryQuery.data?.enrolled);
   const enrollmentsQuery = useSRSEnrollmentsQuery(canFetchSrs && isEnrolledInSrs);
   const rootCollectionId = collection?.ancestors[0]?.id ?? collection?.id ?? "";
+  const rootCollectionTitle = collection?.ancestors[0]?.title ?? collection?.title ?? "";
   const matchingEnrollment = useMemo(
     () =>
       enrollmentsQuery.data?.items.find((enr) => enr.rootCollectionId === rootCollectionId) ??
       undefined,
     [enrollmentsQuery.data?.items, rootCollectionId],
   );
+  const enrollMutation = useUpsertSRSEnrollmentMutation();
 
   const activeSessionsQuery = useActiveStudySessionsQuery(collectionId, Boolean(collection));
   const activeSessions = activeSessionsQuery.data?.items ?? [];
@@ -189,6 +195,21 @@ export function CollectionViewPage() {
     }
   };
 
+  const handleEnroll = async () => {
+    if (!rootCollectionId || enrollMutation.isPending) {
+      return;
+    }
+    try {
+      await enrollMutation.mutateAsync({
+        collectionId: rootCollectionId,
+        body: { status: "active" },
+      });
+      toast.show(t("srs:deck.enrolled_toast", { title: rootCollectionTitle }), "success");
+    } catch {
+      // Error surfaced inline via ApiErrorBanner
+    }
+  };
+
   const handleToggleKanji = (kanjiId: string) => {
     setOpenKanjiIds((prev) => {
       const next = new Set(prev);
@@ -222,6 +243,7 @@ export function CollectionViewPage() {
   const descriptionDoc = collection.description as RichDoc | null;
   const hasChildren = collection.children.length > 0;
   const canPractice = collection.totalItemCount > 0 || collection.itemCount > 0;
+  const canEnroll = Boolean(canPractice && deckSummaryQuery.data && !isEnrolledInSrs);
   const showEntriesSection =
     items.length > 0 || !hasChildren || Boolean(kindFilter) || Boolean(debouncedQuery);
   const canImportSubdeck =
@@ -280,11 +302,19 @@ export function CollectionViewPage() {
         divider
         actions={
           <div className="collections-head-actions">
-            {canPractice && (
+            {canEnroll && (
               <Button
-                variant={isEnrolledInSrs ? "secondary" : "primary"}
-                onClick={() => setPracticeOpen(true)}
+                variant="primary"
+                leadingIcon="plus"
+                disabled={enrollMutation.isPending}
+                aria-busy={enrollMutation.isPending || undefined}
+                onClick={() => void handleEnroll()}
               >
+                {t("srs:deck.enroll")}
+              </Button>
+            )}
+            {canPractice && (
+              <Button variant="secondary" onClick={() => setPracticeOpen(true)}>
                 {t("study:actions.practice_deck")}
               </Button>
             )}
@@ -403,11 +433,11 @@ export function CollectionViewPage() {
         <ApiErrorBanner error={subscribeMutation.error} namespace="collections" />
       )}
 
+      {enrollMutation.isError && <ApiErrorBanner error={enrollMutation.error} namespace="srs" />}
+
       {canPractice && deckSummaryQuery.data && (
         <DeckSRSPanel
           collectionId={collection.id}
-          rootCollectionId={rootCollectionId}
-          collectionTitle={collection.title}
           summary={deckSummaryQuery.data}
           enrollment={matchingEnrollment}
         />

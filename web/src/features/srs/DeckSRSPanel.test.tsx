@@ -82,8 +82,6 @@ async function renderPanel(summary: SRSDeckCoverageSummaryDTO, enrollment?: SRSE
                   element={
                     <DeckSRSPanel
                       collectionId="col_ch1"
-                      rootCollectionId="col_root"
-                      collectionTitle="Chapter 1"
                       summary={summary}
                       enrollment={enrollment}
                     />
@@ -107,27 +105,24 @@ describe("DeckSRSPanel", () => {
     vi.restoreAllMocks();
   });
 
-  it("enrolls the root collection when clicking Enroll in SRS", async () => {
-    let enrolledPath = "";
-    let enrolledBody: unknown = null;
-    server.use(
-      http.put("*/api/v1/srs/enrollments/:collectionId", async ({ params, request }) => {
-        enrolledPath = String(params.collectionId);
-        enrolledBody = await request.json();
-        return HttpResponse.json(baseEnrollment);
-      }),
-    );
+  it("renders nothing when unenrolled with zero prior progress", async () => {
+    const { container } = await renderPanel({
+      ...baseSummary,
+      inProgressEntries: 0,
+      learnedEntries: 0,
+      knownEntries: 0,
+      suspendedEntries: 0,
+    });
+    expect(container.querySelector(".srs-deck-panel")).toBeNull();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
 
+  it("renders read-only coverage summary without Enroll button when unenrolled with prior progress", async () => {
     const { container } = await renderPanel(baseSummary);
-    const enrollBtn = screen.getByRole("button", { name: "Enroll" });
+    expect(screen.getByText("5 known · 5 learning · 15 new")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enroll" })).not.toBeInTheDocument();
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
-
-    fireEvent.click(enrollBtn);
-    await waitFor(() => {
-      expect(enrolledPath).toBe("col_root");
-    });
-    expect(enrolledBody).toEqual({ status: "active" });
   });
 
   it("renders enrolled stats, Review/Learn/Lesson picker actions, and Configure popover", async () => {
@@ -144,10 +139,11 @@ describe("DeckSRSPanel", () => {
       baseEnrollment,
     );
 
-    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
-      "href",
-      "/srs/reviews?collectionId=col_ch1",
-    );
+    const reviewLink = screen.getByRole("link", { name: "Review" });
+    expect(reviewLink).toHaveAttribute("href", "/srs/reviews?collectionId=col_ch1");
+    expect(reviewLink).toHaveClass("btn-primary");
+    const learnBtn = screen.getByRole("button", { name: "Learn" });
+    expect(learnBtn).toHaveClass("btn-secondary");
     expect(screen.getByRole("link", { name: "Lesson picker" })).toHaveAttribute(
       "href",
       "/srs/lessons/picker?collectionId=col_ch1",
@@ -156,10 +152,31 @@ describe("DeckSRSPanel", () => {
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
 
-    fireEvent.click(screen.getByRole("button", { name: "Learn" }));
+    fireEvent.click(learnBtn);
     await waitFor(() => {
       expect(screen.getByTestId("location-echo")).toHaveTextContent("/srs/lessons/lsess_deck");
     });
     expect(lessonBody).toEqual({ collectionId: "col_ch1" });
+  });
+
+  it("promotes Learn to primary when enrolled with no due reviews and new facets available", async () => {
+    const { container } = await renderPanel(
+      {
+        ...baseSummary,
+        enrolled: true,
+        enrollmentStatus: "active",
+        dueReviewFacets: 0,
+        newFacets: 12,
+      },
+      baseEnrollment,
+    );
+
+    const reviewBtn = screen.getByRole("button", { name: "Review" });
+    expect(reviewBtn).toBeDisabled();
+    expect(reviewBtn).toHaveClass("btn-secondary");
+    const learnBtn = screen.getByRole("button", { name: "Learn" });
+    expect(learnBtn).toHaveClass("btn-primary");
+    expect(container.querySelectorAll(".btn-primary")).toHaveLength(1);
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
