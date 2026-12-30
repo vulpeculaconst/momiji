@@ -4,7 +4,7 @@ tmp_dir = "tmp"
 
 [build]
   args_bin = []
-  bin = "./tmp/momiji"
+  entrypoint = ["./tmp/momiji"]
   cmd = "go build -o ./tmp/momiji ./cmd/momiji"
   delay = 250
   exclude_dir = ["tmp", "bin", "data", "node_modules", "packages", "web", "api", ".git", "docs"]
