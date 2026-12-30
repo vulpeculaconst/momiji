@@ -177,3 +177,47 @@ Custom syllabus readings (`百`: `ピャク`, `生`: `ジョウ` / `い.きま�
 - **No "component-only" half-kanji mode** — keep auto-pulled sub-kanji as full kanji (or exclude them in preview / model as radicals).
 - **No dedicated stroke-order exception field** — stroke-order exceptions stay in the course PDF / concise notes.
 - **No long lesson preamble** — decks remain focused supplements to the course rather than full textbook articles.
+
+---
+
+## 8. Large-Course Authoring & UI Parity Findings (2026-12-30)
+
+Evergreen product, UX, data-model, and lexicon learnings from authoring and live-testing a full multi-unit German (`de`) N5 kanji course (`127` syllabus kanji, `13` nested sub-kanji, `70` recursive radicals, `361` everyday vocab) via `momiji.deck.v1` and exercising equivalent flows in the web UI.
+
+### P1 — Primary Meaning vs. Synonyms
+- **Root cause:** `web/src/features/overlays/OverlayMeaningsSection.tsx` labels the deck `synonyms` array *"Custom meanings"* (EN) / *"Eigene Bedeutungen"* (DE), while `internal/entryoverlay/deck.go` (`ResolveDeck`) always marks deck `synonyms` as `IsPrimary: false`. Meanwhile `PrimaryDisplayMeaning` prefers active canonical meanings ahead of deck `synonyms`.
+- **Impact:** Authors cannot promote a custom meaning *or* a secondary canonical gloss to **Primary** while keeping other canonical/custom meanings as accepted **Synonyms**. For core kanji whose primary German gloss is missing or ranked behind a literal/archaic sense (`本`, `社`, `雨`, `円`, `先`, `日`, `月`, `強`, `歩`, `早`), the only workaround is hiding **all** canonical meanings (`meaningRules: []`) and placing both primary and secondary meanings inside `synonyms`.
+- **Design direction:** Separate **Primary meaning** selection (selectable from any active canonical gloss *or* a custom meaning) from **Accepted synonyms** (both additional checked canonical glosses and extra custom synonyms). Clarify EN/DE labels (`Primary meaning` / `Canonical meanings` / `Synonyms`) and let `PrimaryDisplayMeaning` honor the explicit primary override.
+
+### P1 — Adding Own / Custom Vocabulary & Deployment Portability
+- **Root cause:** `collection_items.entry_id` requires an existing canonical `lexicon_entries` row. There is no frontend UI for `POST /api/v1/vocab`, the endpoint is restricted to `curator`/`admin`, and it mandates an `"en"` gloss even for German-only decks.
+- **Portability constraint:** Mutating the canonical lexicon directly on a single instance breaks `momiji.deck.v1` export/import across other deployments when `unresolvedEntryPolicy: "fail"`.
+- **Notable everyday vocabulary missing from the local JMdict lexicon:**
+  - **Minutes & time:** `三分 [さんぷん]`, `四分 [よんぷん]`, `六分 [ろっぷん]`, `二時間 [にじかん]`, `半時間 [はんじかん]`, `二時 [にじ]`; additionally `一分`/`二分`/`五分`/`十分` exist *without* their minute readings (`いっぷん`/`にふん`/`ごふん`/`じゅっぷん`, carrying only `いちぶ`/`にぶん`/`ごぶ`/`じゅうぶん`).
+  - **Money & hundreds/thousands:** `百円`, `千円`, `一万円`, `三百`, `六百`, `八百`, `三千`, `何円`.
+  - **Calendar dates & months:** `二日`–`十日`, `二十日`, `二月`/`三月`/`四月`/`七月`/`九月`/`十月`.
+  - **Other core beginner words:** `分かる` (plus `解る`/`判る`), `お寺`, `お水`, `小犬`, `一年生`, `日本茶`, `音楽会`, `東京駅`, `東京都`, `本町`, `雨音`, `ご免`, `六本`.
+- **Two-track design direction:**
+  1. **Shared upstream counter/date pack + curator/admin canonical vocab UI** (with locale-flexible glosses) so universal everyday compounds share canonical IDs across all deployments.
+  2. **Portable deck-local custom vocab** (embedded directly inside `momiji.deck.v1` payloads rather than requiring a local `lexicon_entries` row) for course-specific words outside the global dictionary.
+
+### P1 — German (`de`) Wadoku Kanji & Vocab Gloss Quality Gaps
+Even after the WaDoku XML integration, **28 core N5 kanji** and several high-frequency vocab entries still lack clean everyday German glosses in the local lexicon:
+- **0 canonical `de` meanings:** `電` (*Elektrizität, Strom*), `料` (*Gebühr, Stoff*).
+- **Only misleading/narrow WaDoku senses:** `永` (only `Münze`), `来` (only `Rückkehr`), `寒` (only `Mittwinter / 30 Tage vor Frühlingsanfang`), `室` (only `Keller / Trockenraum / Miete / Gewächshaus`), `花` (only `Pflaumenblüte / Kirschblüte / Zierde`), `英` (only `Blütenkrone / Kelchblatt`).
+- **Missing bare primary German meaning:** `犬` (`Hund`), `大` (`groß`), `小` (`klein`), `下` (`unten`), `楽` (`Musik / fröhlich`), `気` (`Geist / Stimmung`), `見` (`sehen`), `読` (`lesen`), `行` (`gehen`), `日` (`Tag`), `月` (`Mond`), `本` (`Buch`), `分` (`teilen`), `円` (`Yen`), `先` (`vor`), `社` (`Firma`), `強` (`stark`), `歩` (`zu Fuß gehen`), `雨` (`Regen`), `早` (`früh`), plus secondary core senses on `高` (`teuer`), `安` (`Frieden`), `聞` (`fragen`).
+- **Vocab gloss issues:** `好き` (missing `mögen`), `有名` (`Berühmtheit` instead of `berühmt`), `上手`/`下手` (missing `geschickt`/`ungeschickt`), `音読み` (long phrase only), `日中` (`Mittagszeit` vs `tagsüber`), `夜中` (`Mitternacht` vs `mitten in der Nacht`), `有料` (noun `Gebührenpflicht` ahead of adjective), `売` (intransitive `sich verkaufen`), `年生` (empty DE glosses).
+
+### P1/P2 — Live UI Authoring Parity & Editor Friction
+- **`QuickAddBar` `Alle` hides exact 2+ kanji vocab matches:** Searching `今日` under the default `Alle` filter triggers multi-kanji batch add (`今 · 日`) instead of surfacing the `今日` vocabulary entry until manually switching to `Vokabeln`.
+- **Overlay modal header ignores custom DE meaning on EN-fallback kanji:** After saving German `"Elektrizität"` on `電`, the deck row updates correctly while the reopened modal header still shows the EN fallback `electricity`.
+- **Misleading `SmartVocabPicker` empty state under scope `Alle`:** When a compound does not exist in JMdict (e.g., `百円`, `三百`), the empty state still suggests kanji may lie outside the current scope even when scope is already `Alle`.
+- **Depth-1 `attachedItems` limit:** `role: "component"` nests sub-kanji cleanly under `Aufgebaut aus`, but a sub-kanji's own radicals (`寸` inside `寺`) must sit flat alongside `寺` under `時` rather than nested at depth 2.
+- **Minor editor/dialog polish:** Adding a callout title in `RichTextToolbar` requires two passes (`Warnung` → reopen → `Titel bearbeiten…`); `CollectionItemOverlayDialog` renders two `Hinzufügen` buttons when both custom composers are open; `SmartVocabPicker` renders two `Alle` buttons (reading filter vs. kanji scope); deleting a deck logs a transient `net::ERR_ABORTED` on redirect (deletion succeeds).
+- **Description ceiling:** `LimitsDescription.MaxVisibleRunes = 2000` is tight for course descriptions that include a reference table.
+
+### Authoring Hygiene Lessons Confirmed
+- **Sub-kanji as `role: "component"`:** Nesting productive sub-kanji (`寺`, `交`, `可`, etc.) inside `Aufgebaut aus` keeps top-level unit lists clean while preserving prerequisite order in `Stapel-Reihenfolge`.
+- **1 core meaning + synonyms (2 only when distinct):** Sharpens recall anchors and keeps strict grading fair without forcing near-synonym bloat; German noun capitalization must be preserved in custom `synonyms` since they display verbatim.
+- **De-clustering & source-agnostic guidance:** Spreading out tightly related groups (numbers, days, colors, antonyms) reduces beginner interference regardless of whether deck items originate from a course, book, or media mining.
+- **Aphantasia-inclusive mnemonics:** Framing mnemonics around short causal micro-stories, spatial structure, phonetic components (*keisei*), and motor cues avoids assuming visual imagery ("mind's eye").
