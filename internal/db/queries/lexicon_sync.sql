@@ -146,6 +146,12 @@ WHERE les.source_key = sqlc.arg('source_key')
   AND les.external_id IN (sqlc.slice('external_ids'))
 ORDER BY les.entry_id ASC;
 
+-- name: ListEntrySourcesByEntryIDs :many
+SELECT entry_id, source_key, external_id
+FROM lexicon_entry_sources
+WHERE entry_id IN (sqlc.slice('entry_ids'))
+ORDER BY entry_id ASC, source_key ASC, external_id ASC;
+
 -- name: UpsertLexiconEntrySource :exec
 INSERT INTO lexicon_entry_sources (source_key, external_id, entry_id)
 VALUES (sqlc.arg('source_key'), sqlc.arg('external_id'), sqlc.arg('entry_id'))

@@ -2176,6 +2176,195 @@ components:
         - isPrimary
         - sortOrder
       type: object
+    DeckExportAttachedItemDTO:
+      additionalProperties: false
+      properties:
+        entry:
+          $ref: "#/components/schemas/DeckExportEntryRefDTO"
+          description: Portable lexicon entry reference
+        overlay:
+          $ref: "#/components/schemas/DeckExportOverlayDTO"
+          description: Non-empty deck-item overlay customizations
+        role:
+          description: Relationship role under the parent kanji
+          enum:
+            - vocab
+            - component
+          type: string
+      required:
+        - role
+        - entry
+      type: object
+    DeckExportDTO:
+      additionalProperties: false
+      properties:
+        deck:
+          $ref: "#/components/schemas/DeckExportNodeDTO"
+          description: Root exported deck tree
+        exportedAt:
+          description: Export timestamp in UTC ISO-8601 format
+          format: date-time
+          type: string
+        format:
+          const: momiji.deck.v1
+          description: Portable deck export format identifier
+          type: string
+      required:
+        - format
+        - exportedAt
+        - deck
+      type: object
+    DeckExportEntryRefDTO:
+      additionalProperties: false
+      properties:
+        character:
+          description: Unicode character (kanji and character-bearing radicals)
+          type: string
+        displayForm:
+          description: Primary display form (vocab only)
+          type: string
+        kind:
+          description: Lexicon entry kind
+          enum:
+            - radical
+            - kanji
+            - vocab
+          type: string
+        primaryReading:
+          description: Primary kana reading (vocab only)
+          type: string
+        slug:
+          description: Portable radical ASCII slug (radicals only)
+          type: string
+        sources:
+          additionalProperties:
+            type: string
+          description: Optional external dictionary source identifiers keyed by source name
+          maxProperties: 16
+          type: object
+      required:
+        - kind
+      type: object
+    DeckExportItemDTO:
+      additionalProperties: false
+      properties:
+        attachedItems:
+          description: Ordered depth-1 component or vocab items attached under this kanji
+          items:
+            $ref: "#/components/schemas/DeckExportAttachedItemDTO"
+          type: array
+        entry:
+          $ref: "#/components/schemas/DeckExportEntryRefDTO"
+          description: Portable lexicon entry reference
+        overlay:
+          $ref: "#/components/schemas/DeckExportOverlayDTO"
+          description: Non-empty deck-item overlay customizations
+      required:
+        - entry
+      type: object
+    DeckExportLocaleOverlayDTO:
+      additionalProperties: false
+      properties:
+        meaningMnemonic:
+          $ref: "#/components/schemas/RichDoc"
+          description: Deck meaning mnemonic for this locale (RichDoc v1)
+        meaningRules:
+          description: Normalized lowercase canonical meaning rules for this locale
+          items:
+            type: string
+          type: array
+        meaningSelectionMode:
+          description: How canonical meanings are selected for this locale (defaults to all_except_hidden)
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        readingMnemonic:
+          $ref: "#/components/schemas/RichDoc"
+          description: Deck reading mnemonic for this locale (RichDoc v1)
+        synonyms:
+          description: Custom deck synonyms for this locale
+          items:
+            type: string
+          type: array
+      type: object
+    DeckExportNodeDTO:
+      additionalProperties: false
+      properties:
+        children:
+          description: Ordered child decks
+          items:
+            $ref: "#/components/schemas/DeckExportNodeDTO"
+          type: array
+        description:
+          $ref: "#/components/schemas/RichDoc"
+          description: Optional deck description (RichDoc v1)
+        items:
+          description: Ordered top-level items in this deck
+          items:
+            $ref: "#/components/schemas/DeckExportItemDTO"
+          type: array
+        settings:
+          $ref: "#/components/schemas/DeckExportSettingsDTO"
+          description: Deck settings (effective locales on exported root; explicit overrides on descendants)
+        title:
+          description: Deck title
+          type: string
+      required:
+        - title
+        - items
+        - children
+      type: object
+    DeckExportOverlayDTO:
+      additionalProperties: false
+      properties:
+        customReadings:
+          description: Overlay-added custom readings (kanji and vocab only)
+          items:
+            $ref: "#/components/schemas/CollectionCustomReadingDTO"
+          type: array
+        note:
+          $ref: "#/components/schemas/RichDoc"
+          description: Deck-item study note (RichDoc v1)
+        readingRules:
+          description: Canonical reading rules (kanji and vocab only)
+          items:
+            $ref: "#/components/schemas/CollectionReadingRuleDTO"
+          type: array
+        readingSelectionMode:
+          description: How canonical readings are selected (defaults to all_except_hidden)
+          enum:
+            - all_except_hidden
+            - selected_only
+          type: string
+        translations:
+          additionalProperties:
+            $ref: "#/components/schemas/DeckExportLocaleOverlayDTO"
+          description: Per-locale meaning, synonym, and mnemonic overlays keyed by locale tag
+          type: object
+      type: object
+    DeckExportSettingsDTO:
+      additionalProperties: false
+      properties:
+        defaultIncludeComponents:
+          description: Default component expansion mode
+          enum:
+            - none
+            - direct
+            - recursive
+          type: string
+        defaultSkipEarlierItems:
+          description: Default skip-earlier-items toggle
+          type: boolean
+        enabledLocales:
+          description: Enabled content locales on the exported root deck
+          items:
+            type: string
+          type: array
+        primaryLocale:
+          description: Primary content locale on the exported root deck
+          type: string
+      type: object
     DerivedRadicalRefDTO:
       additionalProperties: false
       properties:
@@ -12903,6 +13092,80 @@ paths:
         - sessionCookie: []
         - bearerAuth: []
       summary: Clone collection subtree
+      tags:
+        - collections
+  /api/v1/collections/{collectionId}/export:
+    get:
+      description: Exports a collection subtree (items, attachments, enabled-locale overlays, and settings) as a portable momiji.deck.v1 JSON document.
+      operationId: exportCollection
+      parameters:
+        - description: Opaque collection public ID
+          in: path
+          name: collectionId
+          required: true
+          schema:
+            description: Opaque collection public ID
+            type: string
+        - description: Include shared deck-item study notes in the export (defaults to true)
+          explode: false
+          in: query
+          name: includeNotes
+          schema:
+            default: true
+            description: Include shared deck-item study notes in the export (defaults to true)
+            type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeckExportDTO"
+          description: OK
+          headers:
+            Content-Disposition:
+              schema:
+                description: Suggested attachment filename for downloading the deck export
+                type: string
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unauthorized
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+          description: Internal Server Error
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      summary: Export collection subtree
       tags:
         - collections
   /api/v1/collections/{collectionId}/external-kanji:

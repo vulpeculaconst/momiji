@@ -408,6 +408,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections/{collectionId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export collection subtree
+         * @description Exports a collection subtree (items, attachments, enabled-locale overlays, and settings) as a portable momiji.deck.v1 JSON document.
+         */
+        get: operations["exportCollection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collections/{collectionId}/external-kanji": {
         parameters: {
             query?: never;
@@ -2822,6 +2842,115 @@ export interface components {
              * @description Display sort order
              */
             sortOrder: number;
+        };
+        DeckExportAttachedItemDTO: {
+            /** @description Portable lexicon entry reference */
+            entry: components["schemas"]["DeckExportEntryRefDTO"];
+            /** @description Non-empty deck-item overlay customizations */
+            overlay?: components["schemas"]["DeckExportOverlayDTO"];
+            /**
+             * @description Relationship role under the parent kanji
+             * @enum {string}
+             */
+            role: "vocab" | "component";
+        };
+        DeckExportDTO: {
+            /** @description Root exported deck tree */
+            deck: components["schemas"]["DeckExportNodeDTO"];
+            /**
+             * Format: date-time
+             * @description Export timestamp in UTC ISO-8601 format
+             */
+            exportedAt: string;
+            /**
+             * @description Portable deck export format identifier
+             * @constant
+             */
+            format: "momiji.deck.v1";
+        };
+        DeckExportEntryRefDTO: {
+            /** @description Unicode character (kanji and character-bearing radicals) */
+            character?: string;
+            /** @description Primary display form (vocab only) */
+            displayForm?: string;
+            /**
+             * @description Lexicon entry kind
+             * @enum {string}
+             */
+            kind: "radical" | "kanji" | "vocab";
+            /** @description Primary kana reading (vocab only) */
+            primaryReading?: string;
+            /** @description Portable radical ASCII slug (radicals only) */
+            slug?: string;
+            /** @description Optional external dictionary source identifiers keyed by source name */
+            sources?: {
+                [key: string]: string;
+            };
+        };
+        DeckExportItemDTO: {
+            /** @description Ordered depth-1 component or vocab items attached under this kanji */
+            attachedItems?: components["schemas"]["DeckExportAttachedItemDTO"][];
+            /** @description Portable lexicon entry reference */
+            entry: components["schemas"]["DeckExportEntryRefDTO"];
+            /** @description Non-empty deck-item overlay customizations */
+            overlay?: components["schemas"]["DeckExportOverlayDTO"];
+        };
+        DeckExportLocaleOverlayDTO: {
+            /** @description Deck meaning mnemonic for this locale (RichDoc v1) */
+            meaningMnemonic?: components["schemas"]["RichDoc"];
+            /** @description Normalized lowercase canonical meaning rules for this locale */
+            meaningRules?: string[];
+            /**
+             * @description How canonical meanings are selected for this locale (defaults to all_except_hidden)
+             * @enum {string}
+             */
+            meaningSelectionMode?: "all_except_hidden" | "selected_only";
+            /** @description Deck reading mnemonic for this locale (RichDoc v1) */
+            readingMnemonic?: components["schemas"]["RichDoc"];
+            /** @description Custom deck synonyms for this locale */
+            synonyms?: string[];
+        };
+        DeckExportNodeDTO: {
+            /** @description Ordered child decks */
+            children: components["schemas"]["DeckExportNodeDTO"][];
+            /** @description Optional deck description (RichDoc v1) */
+            description?: components["schemas"]["RichDoc"];
+            /** @description Ordered top-level items in this deck */
+            items: components["schemas"]["DeckExportItemDTO"][];
+            /** @description Deck settings (effective locales on exported root; explicit overrides on descendants) */
+            settings?: components["schemas"]["DeckExportSettingsDTO"];
+            /** @description Deck title */
+            title: string;
+        };
+        DeckExportOverlayDTO: {
+            /** @description Overlay-added custom readings (kanji and vocab only) */
+            customReadings?: components["schemas"]["CollectionCustomReadingDTO"][];
+            /** @description Deck-item study note (RichDoc v1) */
+            note?: components["schemas"]["RichDoc"];
+            /** @description Canonical reading rules (kanji and vocab only) */
+            readingRules?: components["schemas"]["CollectionReadingRuleDTO"][];
+            /**
+             * @description How canonical readings are selected (defaults to all_except_hidden)
+             * @enum {string}
+             */
+            readingSelectionMode?: "all_except_hidden" | "selected_only";
+            /** @description Per-locale meaning, synonym, and mnemonic overlays keyed by locale tag */
+            translations?: {
+                [key: string]: components["schemas"]["DeckExportLocaleOverlayDTO"];
+            };
+        };
+        DeckExportSettingsDTO: {
+            /**
+             * @description Default component expansion mode
+             * @enum {string}
+             */
+            defaultIncludeComponents?: "none" | "direct" | "recursive";
+            /** @description Default skip-earlier-items toggle */
+            defaultSkipEarlierItems?: boolean;
+            /** @description Enabled content locales on the exported root deck */
+            enabledLocales?: string[];
+            /** @description Primary content locale on the exported root deck */
+            primaryLocale?: string;
         };
         DerivedRadicalRefDTO: {
             /** @description Optional Unicode character */
@@ -10172,6 +10301,87 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    exportCollection: {
+        parameters: {
+            query?: {
+                /** @description Include shared deck-item study notes in the export (defaults to true) */
+                includeNotes?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Opaque collection public ID */
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckExportDTO"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

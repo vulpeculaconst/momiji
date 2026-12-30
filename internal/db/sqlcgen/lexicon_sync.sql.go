@@ -450,6 +450,52 @@ func (q *Queries) ListAllRadicalSlugIDs(ctx context.Context) ([]ListAllRadicalSl
 	return items, nil
 }
 
+const listEntrySourcesByEntryIDs = `-- name: ListEntrySourcesByEntryIDs :many
+SELECT entry_id, source_key, external_id
+FROM lexicon_entry_sources
+WHERE entry_id IN (/*SLICE:entry_ids*/?)
+ORDER BY entry_id ASC, source_key ASC, external_id ASC
+`
+
+type ListEntrySourcesByEntryIDsRow struct {
+	EntryID    int64
+	SourceKey  string
+	ExternalID string
+}
+
+func (q *Queries) ListEntrySourcesByEntryIDs(ctx context.Context, entryIds []int64) ([]ListEntrySourcesByEntryIDsRow, error) {
+	query := listEntrySourcesByEntryIDs
+	var queryParams []interface{}
+	if len(entryIds) > 0 {
+		for _, v := range entryIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", strings.Repeat(",?", len(entryIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:entry_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEntrySourcesByEntryIDsRow{}
+	for rows.Next() {
+		var i ListEntrySourcesByEntryIDsRow
+		if err := rows.Scan(&i.EntryID, &i.SourceKey, &i.ExternalID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntrySourcesByExternalIDs = `-- name: ListEntrySourcesByExternalIDs :many
 SELECT les.external_id, les.entry_id, le.public_id
 FROM lexicon_entry_sources les

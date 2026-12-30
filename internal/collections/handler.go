@@ -372,6 +372,18 @@ func (h *Handler) Register(api huma.API) {
 	}, h.cloneCollection)
 
 	huma.Register(grp, huma.Operation{
+		OperationID:   "exportCollection",
+		Method:        http.MethodGet,
+		Path:          "/{collectionId}/export",
+		Summary:       "Export collection subtree",
+		Description:   "Exports a collection subtree (items, attachments, enabled-locale overlays, and settings) as a portable momiji.deck.v1 JSON document.",
+		Tags:          []string{"collections"},
+		DefaultStatus: http.StatusOK,
+		Security:      sec,
+		Errors:        readErrors,
+	}, h.exportCollection)
+
+	huma.Register(grp, huma.Operation{
 		OperationID:   "subscribeCollection",
 		Method:        http.MethodPut,
 		Path:          "/{collectionId}/subscription",
@@ -965,6 +977,17 @@ func (h *Handler) cloneCollection(ctx context.Context, input *CloneCollectionInp
 	return &CloneCollectionOutput{
 		Location: fmt.Sprintf("/api/v1/collections/%s", cloned.ID),
 		Body:     toCollectionDetailDTO(cloned),
+	}, nil
+}
+
+func (h *Handler) exportCollection(ctx context.Context, input *ExportCollectionInput) (*ExportCollectionOutput, error) {
+	exported, err := h.service.Export(ctx, authz.PrincipalFromContext(ctx), input.CollectionID, input.IncludeNotes)
+	if err != nil {
+		return nil, h.mapError(ctx, "exportCollection", err)
+	}
+	return &ExportCollectionOutput{
+		ContentDisposition: buildExportContentDisposition(exported.Deck.Title),
+		Body:               toDeckExportDTO(exported),
 	}, nil
 }
 

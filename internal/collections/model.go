@@ -12,7 +12,8 @@ import (
 )
 
 const (
-	DefaultLocale = "en"
+	DefaultLocale      = "en"
+	DeckExportFormatV1 = "momiji.deck.v1"
 
 	MaxOwnedRootCollectionsPerUser = 200
 	// MaxCollectionDepth is the maximum tree depth below a root collection (root is depth 0).
@@ -706,4 +707,46 @@ type AddMemberInput struct {
 	Username         string
 	Role             string
 	ShareRateLimitFn func() error
+}
+
+// DeckExportEntryRef identifies a canonical lexicon entry portably across Momiji instances
+// without exposing instance-local public or internal IDs.
+type DeckExportEntryRef struct {
+	Kind           EntryKind
+	Slug           string
+	Character      string
+	DisplayForm    string
+	PrimaryReading string
+	Sources        map[string]string
+}
+
+// DeckExportAttachedItem represents a depth-1 component or vocab item attached under a parent kanji.
+type DeckExportAttachedItem struct {
+	Role    ParentRole
+	Entry   DeckExportEntryRef
+	Overlay *entryoverlay.DeckOverlay
+}
+
+// DeckExportItem represents an ordered top-level item in an exported deck node, together with
+// any non-empty deck overlay and ordered depth-1 attached items.
+type DeckExportItem struct {
+	Entry         DeckExportEntryRef
+	Overlay       *entryoverlay.DeckOverlay
+	AttachedItems []DeckExportAttachedItem
+}
+
+// DeckExportNode represents a deck (or nested sub-deck) in a portable deck export tree.
+type DeckExportNode struct {
+	Title       string
+	Description *richtext.Document
+	Settings    *CollectionSettings
+	Items       []DeckExportItem
+	Children    []DeckExportNode
+}
+
+// DeckExport is the top-level portable export envelope for a deck subtree.
+type DeckExport struct {
+	Format     string
+	ExportedAt time.Time
+	Deck       DeckExportNode
 }
