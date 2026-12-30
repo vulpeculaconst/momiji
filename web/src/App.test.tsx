@@ -6,7 +6,7 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import { ToastProvider } from "./ui";
+import { ToastProvider } from "./ui/Toast/ToastProvider";
 
 let mockNeedRefresh = false;
 const mockUpdateServiceWorker = vi.fn(async () => {});

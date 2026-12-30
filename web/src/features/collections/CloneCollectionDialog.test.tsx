@@ -6,7 +6,7 @@ import { http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
-import { ApiErrorBanner } from "../../ui";
+import { ApiErrorBanner } from "../../ui/AlertBanner/ApiErrorBanner";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
 import {
   expectNoInjectedMarkup,

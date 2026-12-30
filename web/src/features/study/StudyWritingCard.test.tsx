@@ -12,7 +12,7 @@ import { I18nextProvider, initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
-import { RichTextEditor } from "../../ui";
+import { RichTextEditor } from "../../ui/RichTextEditor";
 import { StudyWritingCard } from "./StudyWritingCard";
 
 class MockPointerEvent extends MouseEvent {

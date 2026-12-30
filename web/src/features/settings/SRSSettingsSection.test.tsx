@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
 import { apiClient } from "../../lib/api";
-import { ToastProvider } from "../../ui";
+import { ToastProvider } from "../../ui/Toast/ToastProvider";
 import { SRSSettingsSection } from "./SRSSettingsSection";
 
 const server = setupMswServer();

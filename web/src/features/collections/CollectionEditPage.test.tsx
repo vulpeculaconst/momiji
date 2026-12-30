@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { setupMswServer } from "../../__tests__/mswServer";
 import { ShortcutProvider, useShortcut } from "../../lib/shortcuts/ShortcutProvider";
-import { RichTextEditor } from "../../ui";
+import { RichTextEditor } from "../../ui/RichTextEditor";
 import {
   apiRichDoc,
   installCollectionsMatchMediaStub,
