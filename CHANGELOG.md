@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.0-alpha.12](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.11...v0.1.0-alpha.12) (2026-12-30)
+
+
+### Features
+
+* **collections:** add portable deck JSON export endpoint ([89562f0](https://github.com/vulpeculaconst/momiji/commit/89562f0ee38713569563a04505e89f5d87c04faa))
+* **collections:** add portable deck JSON import endpoint ([10d0f89](https://github.com/vulpeculaconst/momiji/commit/10d0f89f756b7a0e65dfa18f9d194fc4c5d6c8d1))
+* **core,react,icons:** add deck import/export client, helpers, hooks, and i18n ([61b4a10](https://github.com/vulpeculaconst/momiji/commit/61b4a10f051d43b9cb1e33d9285ed6e5fe94c934))
+* **web:** add deck JSON export action and import dialog ([bd69dce](https://github.com/vulpeculaconst/momiji/commit/bd69dce7fe16866dffcd747c36330212554b1f05))
+
+
+### Bug Fixes
+
+* **collections,web:** harden import invariants and refine import dialog UX ([e0730bd](https://github.com/vulpeculaconst/momiji/commit/e0730bd29403cbef1364dca2aa473591c25da28d))
+* **web:** promote deck Enroll action to header primary CTA ([b5bc159](https://github.com/vulpeculaconst/momiji/commit/b5bc1596e36eab7c81fb9ce0c18752e16c819809))
+
 ## [0.1.0-alpha.11](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.10...v0.1.0-alpha.11) (2026-12-29)
 
 
