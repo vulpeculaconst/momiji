@@ -325,6 +325,7 @@
   }
 
   .rich-text-editor-prose {
+    position: relative;
     outline: none;
     flex: 1 1 auto;
     min-block-size: 100%;
@@ -332,6 +333,8 @@
     padding-block: var(--space-3);
     padding-inline: var(--space-4);
     color: var(--color-text);
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
 
     & p.is-editor-empty:first-child::before {
       content: attr(data-placeholder);

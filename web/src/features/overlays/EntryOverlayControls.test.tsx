@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import type { OverlayDTO } from "@momiji/core/api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   installOverlayTestEnvironment,
   jsonResponse,
@@ -13,52 +13,6 @@ import {
 } from "./overlaysTestHarness";
 
 describe("EntryOverlayControls", () => {
-  beforeAll(() => {
-    const emptyRect = {
-      x: 0,
-      y: 0,
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      width: 0,
-      height: 0,
-      toJSON: () => ({}),
-    } as DOMRect;
-    if (typeof Range !== "undefined") {
-      if (!Range.prototype.getClientRects) {
-        Range.prototype.getClientRects = () =>
-          ({
-            length: 0,
-            item: () => null,
-            [Symbol.iterator]: function* () {},
-          }) as DOMRectList;
-      }
-      if (!Range.prototype.getBoundingClientRect) {
-        Range.prototype.getBoundingClientRect = () => emptyRect;
-      }
-    }
-    if (typeof Text !== "undefined" && !("getClientRects" in Text.prototype)) {
-      Object.defineProperty(Text.prototype, "getClientRects", {
-        value: () =>
-          ({
-            length: 0,
-            item: () => null,
-            [Symbol.iterator]: function* () {},
-          }) as DOMRectList,
-      });
-    }
-    if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
-      Element.prototype.scrollIntoView = () => {};
-    }
-    if (typeof document !== "undefined" && !("elementFromPoint" in document)) {
-      Object.defineProperty(document, "elementFromPoint", {
-        configurable: true,
-        value: () => null,
-      });
-    }
-  });
-
   beforeEach(() => {
     installOverlayTestEnvironment();
   });
