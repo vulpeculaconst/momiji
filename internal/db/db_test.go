@@ -53,8 +53,47 @@ func TestOpenAndMigratePragmasAndPermissions(t *testing.T) {
 			t.Errorf("Close(): %v", closeErr)
 		}
 	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("Migrate(): %v", err)
+	appliedInitial, err := database.MigrateApplied(ctx)
+	if err != nil {
+		t.Fatalf("MigrateApplied(): %v", err)
+	}
+	wantApplied := []string{
+		"00002_init_lexicon.sql",
+		"00003_init_jobs.sql",
+		"00004_lexicon_sync_sources.sql",
+		"00005_init_users_auth.sql",
+		"00006_init_overlays_collections.sql",
+		"00007_init_lexicon_fts.sql",
+		"00008_lexicon_sync_german_sources.sql",
+		"00009_unify_collections_and_overlays.sql",
+		"00010_kanji_stroke_order.sql",
+		"00011_deck_languages_and_overlay_split.sql",
+		"00012_init_study_sessions.sql",
+		"00013_init_vocab.sql",
+		"00014_kanji_vocab_authoring.sql",
+		"00015_study_vocab_cards.sql",
+		"00016_study_radical_and_writing_cards.sql",
+		"00017_collection_item_parent_role.sql",
+		"00018_add_wadoku_sync_source.sql",
+		"00019_richtext_v1.sql",
+		"00020_init_srs.sql",
+	}
+	if len(appliedInitial) != len(wantApplied) {
+		t.Fatalf("MigrateApplied() len = %d (%v), want %d (%v)", len(appliedInitial), appliedInitial, len(wantApplied), wantApplied)
+	}
+	for i := range wantApplied {
+		if appliedInitial[i] != wantApplied[i] {
+			t.Fatalf("MigrateApplied()[%d] = %q, want %q (all: %v)", i, appliedInitial[i], wantApplied[i], appliedInitial)
+		}
+	}
+
+	assertZeroForeignKeyViolations(ctx, t, database.writer)
+	var integrity string
+	if err := database.reader.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil {
+		t.Fatalf("PRAGMA integrity_check: %v", err)
+	}
+	if integrity != "ok" {
+		t.Fatalf("PRAGMA integrity_check = %q, want ok", integrity)
 	}
 
 	if err := database.Ping(ctx); err != nil {
@@ -186,46 +225,6 @@ func TestOpenAndMigratePragmasAndPermissions(t *testing.T) {
 	}
 	if len(applied) != 0 {
 		t.Fatalf("second MigrateApplied() applied = %v, want empty", applied)
-	}
-}
-
-func TestMigrateAppliedReportsFilenames(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	dbPath := filepath.Join(t.TempDir(), "applied.db")
-	database, err := Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
-
-	applied, err := database.MigrateApplied(ctx)
-	if err != nil {
-		t.Fatalf("MigrateApplied(): %v", err)
-	}
-	if len(applied) != 19 ||
-		applied[0] != "00002_init_lexicon.sql" ||
-		applied[1] != "00003_init_jobs.sql" ||
-		applied[2] != "00004_lexicon_sync_sources.sql" ||
-		applied[3] != "00005_init_users_auth.sql" ||
-		applied[4] != "00006_init_overlays_collections.sql" ||
-		applied[5] != "00007_init_lexicon_fts.sql" ||
-		applied[6] != "00008_lexicon_sync_german_sources.sql" ||
-		applied[7] != "00009_unify_collections_and_overlays.sql" ||
-		applied[8] != "00010_kanji_stroke_order.sql" ||
-		applied[9] != "00011_deck_languages_and_overlay_split.sql" ||
-		applied[10] != "00012_init_study_sessions.sql" ||
-		applied[11] != "00013_init_vocab.sql" ||
-		applied[12] != "00014_kanji_vocab_authoring.sql" ||
-		applied[13] != "00015_study_vocab_cards.sql" ||
-		applied[14] != "00016_study_radical_and_writing_cards.sql" ||
-		applied[15] != "00017_collection_item_parent_role.sql" ||
-		applied[16] != "00018_add_wadoku_sync_source.sql" ||
-		applied[17] != "00019_richtext_v1.sql" ||
-		applied[18] != "00020_init_srs.sql" {
-		t.Fatalf("MigrateApplied() = %v, want [00002..00020]", applied)
 	}
 }
 

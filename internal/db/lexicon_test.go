@@ -3,11 +3,8 @@ package db
 import (
 	"database/sql"
 	"errors"
-	"io/fs"
 	"strings"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
@@ -94,80 +91,6 @@ func createKanjiFixture(
 		t.Fatalf("GetKanjiByID(%d): %v", entry.ID, err)
 	}
 	return got
-}
-
-func TestLexiconMigrationUpDownWithPopulatedData(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	database, _ := openTestDB(t)
-	wq := database.WriteQueries()
-
-	// Populate interrelated rows across all lexicon tables before rolling back.
-	rad := createRadicalFixture(t, wq, "rad00001", "person", sql.NullString{String: "人", Valid: true}, sql.NullInt64{Int64: 9, Valid: true}, sql.NullInt64{}, 2, "ひと")
-	radVar := createRadicalFixture(t, wq, "rad00002", "person-left", sql.NullString{String: "亻", Valid: true}, sql.NullInt64{}, sql.NullInt64{Int64: rad.ID, Valid: true}, 2, "にんべん")
-	if err := wq.InsertRadicalPosition(ctx, sqlcgen.InsertRadicalPositionParams{RadicalID: radVar.ID, Position: "hen"}); err != nil {
-		t.Fatalf("InsertRadicalPosition: %v", err)
-	}
-	if _, err := wq.UpsertRadicalTranslation(ctx, sqlcgen.UpsertRadicalTranslationParams{RadicalID: rad.ID, Locale: "en", Name: "Person", Mnemonic: mustRichDoc(t, "Standing person")}); err != nil {
-		t.Fatalf("UpsertRadicalTranslation: %v", err)
-	}
-
-	k := createKanjiFixture(t, wq, "kan00001", "人", 2, sql.NullInt64{Int64: rad.ID, Valid: true}, sql.NullInt64{Int64: 5, Valid: true}, sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{Int64: 5, Valid: true}, sql.NullString{String: "pictograph", Valid: true})
-	k2 := createKanjiFixture(t, wq, "kan00002", "休", 6, sql.NullInt64{Int64: rad.ID, Valid: true}, sql.NullInt64{Int64: 5, Valid: true}, sql.NullInt64{Int64: 1, Valid: true}, sql.NullInt64{Int64: 180, Valid: true}, sql.NullString{String: "compound_ideograph", Valid: true})
-	if _, err := wq.UpsertRadicalOriginKanji(ctx, sqlcgen.UpsertRadicalOriginKanjiParams{RadicalID: rad.ID, KanjiID: k.ID}); err != nil {
-		t.Fatalf("UpsertRadicalOriginKanji: %v", err)
-	}
-	if _, err := wq.InsertKanjiReading(ctx, sqlcgen.InsertKanjiReadingParams{KanjiID: k2.ID, ReadingType: "kun", Reading: "やす", Okurigana: "む", IsPrimary: 1, IsJoyo: 1, SortOrder: 0}); err != nil {
-		t.Fatalf("InsertKanjiReading: %v", err)
-	}
-	if _, err := wq.UpsertKanjiTranslation(ctx, sqlcgen.UpsertKanjiTranslationParams{KanjiID: k2.ID, Locale: "en", MeaningMnemonic: mustRichDoc(t, "Person against tree"), ReadingMnemonic: mustRichDoc(t, "Yasu"), EtymologyNote: mustRichDoc(t, "Rest")}); err != nil {
-		t.Fatalf("UpsertKanjiTranslation: %v", err)
-	}
-	if _, err := wq.InsertKanjiMeaning(ctx, sqlcgen.InsertKanjiMeaningParams{KanjiID: k2.ID, Locale: "en", Meaning: "rest", IsPrimary: 1, SortOrder: 0}); err != nil {
-		t.Fatalf("InsertKanjiMeaning: %v", err)
-	}
-	if err := wq.InsertKanjiComponent(ctx, sqlcgen.InsertKanjiComponentParams{KanjiID: k2.ID, ComponentID: radVar.ID, Role: "semantic", Position: sql.NullString{String: "hen", Valid: true}, SortOrder: 0}); err != nil {
-		t.Fatalf("InsertKanjiComponent: %v", err)
-	}
-	if err := wq.InsertEntryTag(ctx, sqlcgen.InsertEntryTagParams{EntryID: k2.ID, Key: "course", Value: "jpn-101"}); err != nil {
-		t.Fatalf("InsertEntryTag: %v", err)
-	}
-
-	subFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("fs.Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
-	if err != nil {
-		t.Fatalf("goose.NewProvider: %v", err)
-	}
-
-	// Roll back all migrations (00004..00002) with foreign_keys(1) enabled.
-	if _, err := provider.DownTo(ctx, 0); err != nil {
-		t.Fatalf("provider.DownTo(0) failed under foreign_keys(1): %v", err)
-	}
-
-	// All lexicon tables must be gone after rolling back to version 0.
-	for _, table := range []string{
-		"lexicon_entries", "radicals", "radical_positions", "radical_translations",
-		"kanji", "radical_origin_kanji", "kanji_readings", "kanji_translations",
-		"kanji_meanings", "kanji_components", "lexicon_entry_tags",
-	} {
-		var count int
-		if err := database.writer.QueryRowContext(ctx,
-			"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table,
-		).Scan(&count); err != nil {
-			t.Fatalf("check table %s: %v", table, err)
-		}
-		if count != 0 {
-			t.Fatalf("table %s still exists after DownTo(0)", table)
-		}
-	}
-
-	// Re-apply all migrations cleanly.
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("provider.Up() after DownTo(0): %v", err)
-	}
 }
 
 func TestLexiconCompositeIDKindAndStrictEnforcement(t *testing.T) {

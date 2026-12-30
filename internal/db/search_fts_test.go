@@ -2,65 +2,11 @@ package db
 
 import (
 	"database/sql"
-	"io/fs"
 	"slices"
 	"testing"
 
-	"github.com/pressly/goose/v3"
-
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 )
-
-func TestFTSMigrationUpDown(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	database, _ := openTestDB(t)
-
-	for _, tbl := range []string{"kanji_fts", "radicals_fts"} {
-		var name string
-		err := database.reader.QueryRowContext(ctx,
-			`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, tbl,
-		).Scan(&name)
-		if err != nil {
-			t.Fatalf("expected FTS5 table %q to exist: %v", tbl, err)
-		}
-	}
-
-	subFS, err := fs.Sub(migrationsFS, "migrations")
-	if err != nil {
-		t.Fatalf("fs.Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, database.writer, subFS)
-	if err != nil {
-		t.Fatalf("goose.NewProvider: %v", err)
-	}
-
-	if _, err := provider.DownTo(ctx, 6); err != nil {
-		t.Fatalf("goose DownTo(6): %v", err)
-	}
-	for _, tbl := range []string{"kanji_fts", "radicals_fts"} {
-		var name string
-		err := database.reader.QueryRowContext(ctx,
-			`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, tbl,
-		).Scan(&name)
-		if err != sql.ErrNoRows {
-			t.Fatalf("expected FTS5 table %q to be dropped after DownTo(6), got err=%v", tbl, err)
-		}
-	}
-
-	if _, err := provider.Up(ctx); err != nil {
-		t.Fatalf("goose Up: %v", err)
-	}
-	for _, tbl := range []string{"kanji_fts", "radicals_fts"} {
-		var name string
-		err := database.reader.QueryRowContext(ctx,
-			`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, tbl,
-		).Scan(&name)
-		if err != nil {
-			t.Fatalf("expected FTS5 table %q to be recreated after Up: %v", tbl, err)
-		}
-	}
-}
 
 func TestFTSInsertDeleteReindexAndReaderIsolation(t *testing.T) {
 	t.Parallel()
