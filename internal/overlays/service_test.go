@@ -4,13 +4,13 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/overlays"
@@ -39,18 +39,7 @@ func rawTextDoc(s string) *richtext.Document {
 
 func openOverlayTestDB(t *testing.T) *db.DB {
 	t.Helper()
-	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "overlays_test.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
-	return database
+	return dbtest.Open(t)
 }
 
 func seedUser(t *testing.T, database *db.DB, username, role string) authz.Principal {

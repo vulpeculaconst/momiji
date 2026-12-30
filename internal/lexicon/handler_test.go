@@ -11,13 +11,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/lexicon"
 	"github.com/vulpeculaconst/momiji/internal/search"
@@ -52,19 +52,8 @@ func (testAuthenticator) Authenticate(_ context.Context, creds server.AuthCreden
 
 func newTestServer(t *testing.T, publicRead bool) (http.Handler, *db.DB) {
 	t.Helper()
-	ctx := t.Context()
 
-	dbPath := filepath.Join(t.TempDir(), "lexicon_test.db")
-	database, err := db.Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	logger := slog.New(slog.DiscardHandler)
 	h := lexicon.NewHandler(lexicon.NewService(database, publicRead), logger)

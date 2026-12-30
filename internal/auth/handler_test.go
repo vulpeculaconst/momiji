@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +21,7 @@ import (
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/config"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/server"
 )
@@ -39,14 +39,7 @@ func newAuthTestEnv(t *testing.T, mutateCfg func(*config.AuthConfig)) *authTestE
 	t.Helper()
 	ctx := t.Context()
 
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "auth.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	cfg := config.AuthConfig{
 		RegistrationMode:     "invite",

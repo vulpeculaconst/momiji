@@ -1,11 +1,10 @@
 package search_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/search"
 )
@@ -112,14 +111,7 @@ func TestHasNonVocabQualifier(t *testing.T) {
 
 func TestVocabFTSLiveExecutionAndEdgeCases(t *testing.T) {
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_fts_live.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	seed := func(pubID, form, searchOnlyForm, reading, enGloss, deGloss, tagKey, tagVal string) int64 {
 		t.Helper()
@@ -251,14 +243,7 @@ func TestVocabFTSLiveExecutionAndEdgeCases(t *testing.T) {
 
 func TestSyncAndEnsureVocabFTSPopulated(t *testing.T) {
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_fts.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	wq := database.WriteQueries()
 	e, err := wq.CreateLexiconEntry(ctx, sqlcgen.CreateLexiconEntryParams{PublicID: "vocFts0000000001", Kind: "vocab"})
@@ -322,14 +307,7 @@ func TestSyncAndEnsureVocabFTSPopulated(t *testing.T) {
 
 func TestVocabFTSIndexesRichTextPlainTextOnly(t *testing.T) {
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_fts_richtext.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	richMeaning := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Think of "},{"type":"text","text":"sunshine","marks":[{"type":"bold"}]},{"type":"text","text":" in "},{"type":"text","text":"朝日","marks":[{"type":"link","attrs":{"href":"https://secret-vocab.example/sun"}}]}]}]}`
 	richReading := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Sounds like "},{"type":"text","text":"asahi","marks":[{"type":"italic"}]}]}]}`
@@ -407,14 +385,7 @@ func TestVocabFTSIndexesRichTextPlainTextOnly(t *testing.T) {
 
 func TestVocabFTSIndexesRubyBaseAndReadingOnly(t *testing.T) {
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_fts_ruby.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	richMeaning := `{"version":1,"type":"doc","content":[{"type":"paragraph","content":[{"type":"ruby","attrs":{"base":"紅葉","rt":"もみじ"}},{"type":"text","text":" autumn foliage"}]}]}`
 
@@ -496,14 +467,7 @@ func TestVocabFTSIndexesRubyBaseAndReadingOnly(t *testing.T) {
 
 func TestVocabFTSIndexesCalloutTitleAndBodyWithoutTone(t *testing.T) {
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_fts_callout.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	richMeaning := `{"version":1,"type":"doc","content":[{"type":"callout","attrs":{"tone":"warning","title":"Irregular Reading"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Remember exceptions."}]}]}]}`
 

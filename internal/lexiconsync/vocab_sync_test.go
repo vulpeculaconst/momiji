@@ -4,11 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"maps"
-	"path/filepath"
 	"testing"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
-	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/jobs"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
@@ -35,14 +34,7 @@ func (l *vocabMapLoader) Load(_ context.Context, _ SourceConfig, _ map[string]Ca
 
 func TestVocabSyncIntegrationScopeAndMergePreservation(t *testing.T) {
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_sync.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	runner := pkgjobs.NewRunner(jobs.NewSQLiteStore(database), publicid.New, nil)
 	t.Cleanup(func() { _ = runner.Shutdown(ctx) })
@@ -190,14 +182,7 @@ func TestVocabSyncIntegrationScopeAndMergePreservation(t *testing.T) {
 
 func TestVocabSync_WaDokuPrecedenceAndJMdictFallback(t *testing.T) {
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_wadoku.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	runner := pkgjobs.NewRunner(jobs.NewSQLiteStore(database), publicid.New, nil)
 	t.Cleanup(func() { _ = runner.Shutdown(ctx) })

@@ -24,6 +24,7 @@ import (
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/search"
 	pkgjobs "github.com/vulpeculaconst/momiji/pkg/jobs"
@@ -171,18 +172,7 @@ func jobRowToModel(row sqlcgen.JobRun) pkgjobs.Run {
 
 func newTestDB(t *testing.T) *db.DB {
 	t.Helper()
-	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "lexiconsync_test.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
-	return database
+	return dbtest.Open(t)
 }
 
 func newTestRunner(t *testing.T, database *db.DB) *pkgjobs.Runner {

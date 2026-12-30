@@ -8,14 +8,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/vulpeculaconst/momiji/internal/auth"
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/collections"
-	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/overlays"
@@ -50,16 +49,8 @@ func newHTTPTestEnv(t *testing.T, logBuf *bytes.Buffer) (http.Handler, *testFixt
 
 func newHTTPTestEnvWithLimiter(t *testing.T, logBuf *bytes.Buffer, withLimiter bool) (http.Handler, *testFixture) {
 	t.Helper()
-	ctx := t.Context()
 
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "collections_http_test.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	wq := database.WriteQueries()
 	owner := createUser(t, wq, "usrOwner00000001", "hana", authz.RoleUser, false)

@@ -20,23 +20,8 @@ import (
 
 func openTestDB(t *testing.T) (*DB, string) {
 	t.Helper()
-	ctx := t.Context()
-	dbPath := filepath.Join(t.TempDir(), "nested", "momiji.db")
-
-	database, err := Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("Open(%q): %v", dbPath, err)
-	}
-	t.Cleanup(func() {
-		if err := database.Close(); err != nil {
-			t.Errorf("Close(): %v", err)
-		}
-	})
-
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("Migrate(): %v", err)
-	}
-	return database, dbPath
+	database := openTemplateDB(t)
+	return database, database.path
 }
 
 func TestOpenRejectsFileURIs(t *testing.T) {
@@ -56,7 +41,19 @@ func TestOpenRejectsFileURIs(t *testing.T) {
 
 func TestOpenAndMigratePragmasAndPermissions(t *testing.T) {
 	ctx := t.Context()
-	database, dbPath := openTestDB(t)
+	dbPath := filepath.Join(t.TempDir(), "nested", "momiji.db")
+	database, err := Open(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("Open(%q): %v", dbPath, err)
+	}
+	t.Cleanup(func() {
+		if closeErr := database.Close(); closeErr != nil {
+			t.Errorf("Close(): %v", closeErr)
+		}
+	})
+	if err := database.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate(): %v", err)
+	}
 
 	if err := database.Ping(ctx); err != nil {
 		t.Fatalf("Ping(): %v", err)

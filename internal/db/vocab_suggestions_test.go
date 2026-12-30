@@ -170,14 +170,7 @@ func seedSuggestionFixture(ctx context.Context, t *testing.T, d *DB) (l2ID, kanj
 
 func TestVocabSuggestionsQueriesAndPlans(t *testing.T) {
 	ctx := t.Context()
-	d, err := Open(ctx, filepath.Join(t.TempDir(), "suggestions.db"))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("Migrate: %v", err)
-	}
+	d := openTemplateDB(t)
 
 	l2ID, kanjiSeiID, v := seedSuggestionFixture(ctx, t, d)
 	rq := d.ReadQueries()

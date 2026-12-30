@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/kanji"
 	"github.com/vulpeculaconst/momiji/internal/server"
@@ -59,19 +59,8 @@ func newKanjiTestServer(t *testing.T) (http.Handler, *db.DB) {
 
 func newKanjiTestServerWithPublicRead(t *testing.T, publicRead bool) (http.Handler, *db.DB) {
 	t.Helper()
-	ctx := t.Context()
 
-	dbPath := filepath.Join(t.TempDir(), "kanji_test.db")
-	database, err := db.Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	logger := slog.New(slog.DiscardHandler)
 	h := kanji.NewHandler(kanji.NewService(database, publicRead), logger)
@@ -1270,18 +1259,7 @@ func TestKanjiErrorsValidationAndOpenAPIContract(t *testing.T) {
 }
 
 func TestKanjiHandlerStructuredLogging(t *testing.T) {
-	ctx := t.Context()
-	dbPath := filepath.Join(t.TempDir(), "kanji_log_test.db")
-	database, err := db.Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	var logBuf bytes.Buffer
 	handlerLogger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))

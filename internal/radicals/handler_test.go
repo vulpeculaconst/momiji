@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/radicals"
 	"github.com/vulpeculaconst/momiji/internal/server"
@@ -48,19 +48,8 @@ func newRadicalsTestServer(t *testing.T) (http.Handler, *db.DB) {
 
 func newRadicalsTestServerWithPublicRead(t *testing.T, publicRead bool) (http.Handler, *db.DB) {
 	t.Helper()
-	ctx := t.Context()
 
-	dbPath := filepath.Join(t.TempDir(), "radicals_test.db")
-	database, err := db.Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	logger := slog.New(slog.DiscardHandler)
 	h := radicals.NewHandler(radicals.NewService(database, publicRead), logger)
@@ -1070,18 +1059,7 @@ func TestRadicalsConflictsValidationAndErrors(t *testing.T) {
 }
 
 func TestRadicalsStructuredLogging(t *testing.T) {
-	ctx := t.Context()
-	dbPath := filepath.Join(t.TempDir(), "radicals_log_test.db")
-	database, err := db.Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	var logBuf bytes.Buffer
 	handlerLogger := slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))

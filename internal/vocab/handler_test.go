@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/kanji"
 	"github.com/vulpeculaconst/momiji/internal/server"
@@ -35,15 +35,7 @@ func (a staticAuth) Authenticate(_ context.Context, _ server.AuthCredentials) (a
 
 func newVocabTestServerWithFlags(t *testing.T, publicRead bool, role authz.GlobalRole, mustChangePassword bool) (http.Handler, *db.DB) {
 	t.Helper()
-	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_api.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	var authAdapter server.Authenticator
 	if role != "" {

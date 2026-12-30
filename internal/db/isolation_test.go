@@ -107,14 +107,7 @@ type parsedSQLQuery struct {
 func discoverUserOwnedTables(t *testing.T) []string {
 	t.Helper()
 	ctx := t.Context()
-	d, err := Open(ctx, filepath.Join(t.TempDir(), "isolation.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
-	if err := d.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	d := openTemplateDB(t)
 
 	rows, err := d.reader.QueryContext(ctx, `
 		SELECT name FROM sqlite_master

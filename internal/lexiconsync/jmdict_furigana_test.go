@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
-	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/furigana"
 	"github.com/vulpeculaconst/momiji/internal/jobs"
@@ -266,14 +266,7 @@ func TestParseJMdictFuriganaLimits(t *testing.T) {
 
 func TestFuriganaSyncLifecycleAndLocalSourceDir(t *testing.T) {
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "furigana_sync.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	runner := pkgjobs.NewRunner(jobs.NewSQLiteStore(database), publicid.New, nil)
 	t.Cleanup(func() { _ = runner.Shutdown(ctx) })

@@ -2,12 +2,12 @@ package srs
 
 import (
 	"database/sql"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/entryoverlay"
 	"github.com/vulpeculaconst/momiji/internal/studycard"
@@ -24,14 +24,7 @@ type srsFixture struct {
 func newSRSFixture(t *testing.T) *srsFixture {
 	t.Helper()
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "srs.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	createUser := func(pub, name string) authz.Principal {
 		u, err := database.WriteQueries().CreateUser(ctx, sqlcgen.CreateUserParams{

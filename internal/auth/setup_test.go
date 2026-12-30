@@ -5,23 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 )
 
 func TestSetupTokenManagerLifecycle(t *testing.T) {
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "setup.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	// Env token must never be logged.
 	var logBuf bytes.Buffer

@@ -1,25 +1,17 @@
 package vocab
 
 import (
-	"path/filepath"
 	"testing"
 
 	"github.com/vulpeculaconst/momiji/internal/authz"
-	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/pkg/publicid"
 )
 
 func TestCreateAndPatchAlignCustomVocabFurigana(t *testing.T) {
 	ctx := t.Context()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "vocab_furigana.db"))
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = database.Close() })
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("db.Migrate: %v", err)
-	}
+	database := dbtest.Open(t)
 
 	var seiID int64
 	if err := database.WriteTx(ctx, func(q *sqlcgen.Queries) error {

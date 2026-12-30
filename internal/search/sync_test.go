@@ -3,11 +3,11 @@ package search_test
 import (
 	"database/sql"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/vulpeculaconst/momiji/internal/db"
+	"github.com/vulpeculaconst/momiji/internal/db/dbtest"
 	"github.com/vulpeculaconst/momiji/internal/db/sqlcgen"
 	"github.com/vulpeculaconst/momiji/internal/search"
 	"github.com/vulpeculaconst/momiji/pkg/richtext"
@@ -24,21 +24,7 @@ func plainRichDoc(t *testing.T, s string) string {
 
 func openSearchTestDB(t *testing.T) *db.DB {
 	t.Helper()
-	ctx := t.Context()
-	dbPath := filepath.Join(t.TempDir(), "search.db")
-	database, err := db.Open(ctx, dbPath)
-	if err != nil {
-		t.Fatalf("db.Open(%q): %v", dbPath, err)
-	}
-	t.Cleanup(func() {
-		if closeErr := database.Close(); closeErr != nil {
-			t.Errorf("database.Close(): %v", closeErr)
-		}
-	})
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("database.Migrate(): %v", err)
-	}
-	return database
+	return dbtest.Open(t)
 }
 
 func seedTestRadical(

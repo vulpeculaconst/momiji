@@ -3,14 +3,17 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -160,6 +163,35 @@ func chmodSidecars(dbPath string) error {
 		}
 	}
 	return nil
+}
+
+// MigrationsDigest returns a deterministic SHA-256 hex digest over all embedded
+// SQL migration filenames and contents.
+func MigrationsDigest() string {
+	entries, err := fs.ReadDir(migrationsFS, "migrations")
+	if err != nil {
+		return ""
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".sql") {
+			continue
+		}
+		names = append(names, entry.Name())
+	}
+	slices.Sort(names)
+
+	h := sha256.New()
+	for _, name := range names {
+		data, readErr := fs.ReadFile(migrationsFS, "migrations/"+name)
+		if readErr != nil {
+			continue
+		}
+		_, _ = fmt.Fprintf(h, "%s\x00%d\x00", name, len(data))
+		_, _ = h.Write(data)
+		_, _ = h.Write([]byte{'\x00'})
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Migrate runs embedded SQL migrations against the writer pool using a concurrent-safe provider.
