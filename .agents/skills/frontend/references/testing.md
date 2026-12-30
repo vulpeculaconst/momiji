@@ -33,7 +33,14 @@
 | **Accessibility** | Primitives & each view's main states | `vitest-axe` (axe-core) | Zero violations across default, error, empty, and modal states |
 | **E2E** | Full app | Playwright | Future / out of scope for now |
 
-> **Note:** `@testing-library/user-event`, `vitest-axe`, and `msw` are prescribed by this guide and pending installation (follow-up backlog).
+### Performance & Environment Hygiene
+
+- **Leaf UI imports in tests**: Import primitives from leaf paths (e.g., `../../ui/Toast/ToastProvider`, `../../ui/RichTextEditor`) instead of the `../../ui` barrel so isolated workers don't evaluate all 36 primitives.
+- **Node environment for pure tests**: Add `// @vitest-environment node` on line 1 of DOM-free tests under `web/`.
+- **Root-cwd portability**: Tests run both from repo root (`npm run test`) and from `web/`; never assume `process.cwd()` equals `web/`.
+- **Centralized jsdom/`vmThreads` shims**: Keep shared ProseMirror DOM polyfills, `.ProseMirror { white-space: pre-wrap }`, `HTMLCanvasElement.getContext`, `axe-core` rule config, and `node:stream/web` shims in `web/src/__tests__/setup.ts` (never duplicate them in test files). When a library disables runtime style injection for strict CSP (e.g., TipTap `injectCSS: false`), ensure required rules live in static component CSS *and* minimally in `setup.ts` while keeping Vitest `css: false`.
+- **Await post-MSW state transitions**: Wrap assertions on post-response callbacks/navigation (`onClose`, router location) in `waitFor` rather than asserting synchronously right after an MSW request-capture check.
+- **Zero stderr warnings/callouts**: Treat jsdom `Not implemented`, ProseMirror CSS warnings, and Vitest environment callouts as defects to fix cleanly.
 
 ### Security Tests
 
@@ -81,7 +88,7 @@ expect(await axe(container)).toHaveNoViolations();
 - [ ] Queries use role/label/text; real user flows use `user-event`; async uses `findBy*`/`waitFor`.
 - [ ] HTTP is mocked via MSW at the `fetch` boundary — no mocking of internal app modules.
 - [ ] Security checks included where handling user data, URLs, auth, or rendering (text-only, URL schemes, no inline `style=`, fail-closed auth, no PII storage/logs).
-- [ ] `vitest-axe` runs on UI primitives and each view's main states (once installed).
+- [ ] `vitest-axe` runs on UI primitives and each view's main states.
 - [ ] No primary-assertion snapshots, no `setTimeout` sleeps, no implementation-detail assertions.
 
 **See also:** [file-structure.md](./file-structure.md), [accessibility-i18n.md](./accessibility-i18n.md), [gotchas.md](./gotchas.md)

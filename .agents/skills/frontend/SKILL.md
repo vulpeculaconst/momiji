@@ -57,4 +57,4 @@ Run the matching skill/rule before writing code:
 
 - Architecture decisions & workspace boundaries: [`docs/architecture/FRONTEND.md`](../../../docs/architecture/FRONTEND.md).
 - Run `make check` and `make build` before finishing.
-- If unconstrained `vitest run` hits 5s JSDOM timeouts under heavy CPU load: `npm --workspace @momiji/web run test -- --maxWorkers=2`.
+- Root `npm run test` runs all 4 workspaces in one Vitest 5 `test.projects` pass (`vmThreads` + `fsModuleCache: true` on `web`/`react`, `threads` + `isolate: false` on `core`/`icons`); per-workspace `npm --workspace @momiji/<pkg> run test` also works independently.

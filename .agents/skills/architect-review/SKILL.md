@@ -35,7 +35,7 @@ Launch the 3 core **read-only** architects plus any applicable specialist review
    - When adding user-facing guides or complex settings, also run an **everyday non-technical learner copy review** checking plain-language EN/DE naturalness, zero dev/science jargon, short button labels, and practical FAQ coverage.
 
 6. **Test & Edge-Case Auditor** *(on major feature slices)*:
-   - Audit *how* the slice was tested: verify populated DB `N-1 -> N` migration round-trips with explicit Go `PRAGMA foreign_key_check` assertions, negative ReBAC / `404`-concealment paths, multi-layer business invariants, and flag mocked-away assertions or test titles that don't actually exercise what they claim.
+   - Audit *how* the slice was tested: verify `dbtest.Open(t)` / `openTemplateDB(t)` usage (no per-test `db.Migrate`), `t.Parallel()` coverage, dedicated HEAD schema constraint/cascade/trigger tests (plus populated `N-1 -> N` forward-upgrade + `PRAGMA foreign_key_check` verification for new backfill migrations), negative ReBAC / `404`-concealment paths, multi-layer business invariants, clean test stderr (zero jsdom/ProseMirror/Vitest warnings), and flag mocked-away assertions, synchronous post-MSW races, or test titles that don't actually exercise what they claim.
 
 ## 2. Consolidate & Triage Findings
 

@@ -38,7 +38,14 @@ Verify every endpoint against these standards before committing:
 - **Alpha API Policy**: Keep backend URL prefixes stable when UI copy evolves (e.g., `/api/v1/collections*` backing `/decks` SPA routes), and avoid backward-compatibility DTO shims while pre-beta.
 - **Zero External CDNs & No `IsDev` Checks**: Keep `cfg.DocsPath = ""` unconditionally in `server.NewAPI`, and use explicit capability flags (`ExposeOpenAPI`, `SPAOptions`) rather than `isDev` mode-switching.
 
-## 3. Contract Sync & Verification
+## 3. Fast, Race-Safe Handler & Service Tests
+
+- **Use `dbtest.Open(t)` & `t.Parallel()`**: Never call `db.Open` + `db.Migrate` per test; use `dbtest.Open(t)` and mark all isolated tests (and independent `t.Run` subtests) `t.Parallel()`.
+- **Share servers across roles via token-map auth**: Use a token-map `server.Authenticator` (`user-token`, `curator-token`, `admin-token`, `pw-change-token`) so authz matrices share one DB/server per capability flag instead of spinning up one per role.
+- **Fast injectable Argon2id params**: In HTTP/service tests exercising auth flows, inject `auth.NewHasherWithParams(maxConcurrent, auth.Argon2Params{MemoryKiB: 1024, Time: 1, Threads: 1})` (never `isDev` branching); keep production OWASP defaults (`64 MiB, t=3, p=1`) in `cmd/momiji` and `internal/auth/password_test.go`.
+- **Avoid global/timing flakes under `-race`**: Guard any one-time global registration (such as `humaerr.Install`) with `sync.Once`, use generous poll deadlines (e.g., `30s`) for async background jobs, and keep wall-clock burst rate-limit tests sequential (without `t.Parallel()`).
+
+## 4. Contract Sync & Verification
 
 After any DTO, route, or status-code change (never hand-edit `api/openapi.yaml` or `packages/core/src/api/schema.d.ts`):
 

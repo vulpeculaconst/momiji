@@ -47,10 +47,11 @@ make generate
 - **Reader Pool (`db.ReadQueries()`, `db.ReadTx(ctx, fn)`)**: `MaxOpenConns(max(4, NumCPU))` with `query_only(1)` enforced inside SQLite itself. Never run mutations on `ReadQueries()`. Use `ReadTx` for multi-query read fan-outs so reads share a single consistent WAL snapshot without TOCTOU tears.
 - **Migrations & File Hardening**: `internal/db` uses non-global `goose.NewProvider(...)`, rejects `file:` URI paths, and enforces `0o700` dir / `0o600` DB/WAL/SHM permissions.
 
-## 5. Verification
+## 5. Verification & Fast DB Testing
 
-Test against real SQLite files in `t.TempDir()` with embedded migrations applied:
-- **Verify migrations on populated prior-version DBs**: Seed representative rows at version `N-1`, migrate `Up` to `N`, populate the *new* version-`N` tables before calling `DownTo(N-1)`, assert surviving `N-1` rows, and explicitly run `QueryContext(ctx, "PRAGMA foreign_key_check")` in Go asserting 0 rows after `Up(N)`, `DownTo(N-1)`, and re-`Up(N)` (`goose` discards rows from SQL-only `PRAGMA foreign_key_check;`).
+- **Clone pre-migrated templates instead of re-running `Migrate` per test**: Use `dbtest.Open(t)` outside `internal/db` and `openTemplateDB(t)` inside `internal/db`. Both clone a WAL-checkpointed snapshot (cached by `db.MigrationsDigest()`) into `t.TempDir()` and open real split WAL reader/writer pools (`foreign_keys(1)`, `query_only(1)`, `0o700`/`0o600` perms) in ~1ms instead of ~6s under `-race`.
+- **Forward-only immutable migrations**: Treat shipped SQLite migrations as forward-only. `TestOpenAndMigratePragmasAndPermissions` (with `MigrateApplied` filenames, `PRAGMA foreign_key_check`, and `PRAGMA integrity_check`) plus `TestOpenMemorySinglePool` always verify clean `0 → HEAD` migration. Put all permanent HEAD `CHECK`, `UNIQUE`, composite FK, trigger, cascade, index, and sqlc assertions in dedicated `openTemplateDB(t)` tests — never bury them inside historical `Down` round-trip tests. When authoring a *new* complex table-rebuild or data-backfill migration, verify the `N-1 → N` forward upgrade on populated data with `QueryContext(ctx, "PRAGMA foreign_key_check")` during development.
+- **Parallelize & batch seeds**: Add `t.Parallel()` to isolated DB tests and wrap bulk seed loops in a single `database.WriteTx(...)` rather than per-row autocommit loops.
 
 ```bash
 go test -race ./internal/db/...
