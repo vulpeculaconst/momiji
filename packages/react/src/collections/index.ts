@@ -11,6 +11,11 @@ export {
   type PatchKanjiReadingsVars,
   useCollectionItemCompositionMutations,
 } from "./useCollectionItemCompositionMutations.js";
+export {
+  type ExportCollectionVariables,
+  useExportCollection,
+  useImportCollection,
+} from "./useDeckImportExport.js";
 export { useDeckStudyContext } from "./useDeckStudyContext.js";
 export {
   type DeletableCollection,

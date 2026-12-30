@@ -163,6 +163,29 @@ export type VocabSuggestionsDTO = components["schemas"]["VocabSuggestionsDTO"];
 export type ExternalKanjiVocabRefDTO = components["schemas"]["ExternalKanjiVocabRefDTO"];
 export type ExternalKanjiItemDTO = components["schemas"]["ExternalKanjiItemDTO"];
 export type ExternalKanjiReportDTO = components["schemas"]["ExternalKanjiReportDTO"];
+export type DeckExportDTO = components["schemas"]["DeckExportDTO"];
+export type DeckExportNodeDTO = components["schemas"]["DeckExportNodeDTO"];
+export type DeckExportItemDTO = components["schemas"]["DeckExportItemDTO"];
+export type DeckExportAttachedItemDTO = components["schemas"]["DeckExportAttachedItemDTO"];
+export type DeckExportEntryRefDTO = components["schemas"]["DeckExportEntryRefDTO"];
+export type DeckExportOverlayDTO = components["schemas"]["DeckExportOverlayDTO"];
+export type DeckExportLocaleOverlayDTO = components["schemas"]["DeckExportLocaleOverlayDTO"];
+export type DeckExportSettingsDTO = components["schemas"]["DeckExportSettingsDTO"];
+export type ImportCollectionInput = components["schemas"]["ImportCollectionBody"];
+export type DeckImportPayloadInput = components["schemas"]["DeckImportPayloadBody"];
+export type DeckImportNodeInput = components["schemas"]["DeckImportNodeBody"];
+export type DeckImportItemInput = components["schemas"]["DeckImportItemBody"];
+export type DeckImportAttachedItemInput = components["schemas"]["DeckImportAttachedItemBody"];
+export type DeckImportEntryRefInput = components["schemas"]["DeckImportEntryRefBody"];
+export type DeckImportOverlayInput = components["schemas"]["DeckImportOverlayBody"];
+export type DeckImportLocaleOverlayInput = components["schemas"]["DeckImportLocaleOverlayBody"];
+export type DeckImportSettingsInput = components["schemas"]["DeckImportSettingsBody"];
+export type DeckImportResultDTO = components["schemas"]["DeckImportResultDTO"];
+export type DeckImportUnresolvedItemDTO = components["schemas"]["DeckImportUnresolvedItemDTO"];
+export type DeckImportWarningDTO = components["schemas"]["DeckImportWarningDTO"];
+export type UnresolvedEntryPolicy = ImportCollectionInput["unresolvedEntryPolicy"];
+export type UnresolvedEntryReason = DeckImportUnresolvedItemDTO["reason"];
+export type ImportWarningCode = DeckImportWarningDTO["code"];
 
 export type KanjiListParams = NonNullable<paths["/api/v1/kanji"]["get"]["parameters"]["query"]>;
 export type RadicalListParams = NonNullable<
@@ -191,6 +214,9 @@ export type VocabSuggestionsParams = NonNullable<
 >;
 export type ExternalKanjiParams = NonNullable<
   paths["/api/v1/collections/{collectionId}/external-kanji"]["get"]["parameters"]["query"]
+>;
+export type ExportCollectionParams = NonNullable<
+  paths["/api/v1/collections/{collectionId}/export"]["get"]["parameters"]["query"]
 >;
 
 export type StudySessionDetailDTO = components["schemas"]["StudySessionDetailDTO"];
@@ -733,6 +759,12 @@ export interface MomijiApiClient {
       body?: CloneCollectionInput,
       opts?: RequestOptions,
     ) => Promise<CollectionDetailDTO>;
+    export: (
+      collectionId: string,
+      params?: ExportCollectionParams,
+      opts?: RequestOptions,
+    ) => Promise<DeckExportDTO>;
+    import: (body: ImportCollectionInput, opts?: RequestOptions) => Promise<DeckImportResultDTO>;
     subscribe: (collectionId: string, opts?: RequestOptions) => Promise<CollectionSubscriptionDTO>;
     unsubscribe: (collectionId: string, opts?: RequestOptions) => Promise<void>;
     listMembers: (collectionId: string, opts?: RequestOptions) => Promise<CollectionMemberListDTO>;
@@ -1354,6 +1386,20 @@ export function createApiClient(
             ...signalOpt(opts),
           }),
         ),
+      export: (collectionId, params, opts) => {
+        const query = compactQuery(params);
+        return execJson(
+          raw.GET("/api/v1/collections/{collectionId}/export", {
+            params: {
+              path: { collectionId },
+              ...(query ? { query } : {}),
+            },
+            ...signalOpt(opts),
+          }),
+        );
+      },
+      import: (body, opts) =>
+        execJson(raw.POST("/api/v1/collections/import", { body, ...signalOpt(opts) })),
       subscribe: (collectionId, opts) =>
         execJson(
           raw.PUT("/api/v1/collections/{collectionId}/subscription", {

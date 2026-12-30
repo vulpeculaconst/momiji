@@ -174,6 +174,36 @@ describe("i18n catalog parity", () => {
       "Dieser Stapel hat die maximale Anzahl an Einträgen erreicht.",
     );
 
+    const importLimitErr = resolveApiErrorTranslation(
+      new ApiError({
+        status: 422,
+        code: "collection.import.limit_exceeded",
+        message: "limit",
+      }),
+      "collections",
+    );
+    expect(i18nEn.t(importLimitErr.keys, importLimitErr.params)).toBe(
+      "Imported deck exceeds maximum deck or entry limits.",
+    );
+    expect(i18nDe.t(importLimitErr.keys, importLimitErr.params)).toBe(
+      "Der importierte Stapel überschreitet die maximale Anzahl an Stapeln oder Einträgen.",
+    );
+
+    const importUnresolvedIssue = resolveValidationIssueTranslation(
+      {
+        field: "payload.deck.items[0].entry",
+        code: "collection.import.entry_unresolved",
+        params: { kind: "kanji", key: "龍", reason: "not_found" },
+      },
+      "collections",
+    );
+    expect(i18nEn.t(importUnresolvedIssue.keys, importUnresolvedIssue.params)).toBe(
+      'Entry "龍" could not be resolved in the local lexicon.',
+    );
+    expect(i18nDe.t(importUnresolvedIssue.keys, importUnresolvedIssue.params)).toBe(
+      "Eintrag „龍“ konnte im lokalen Lexikon nicht aufgelöst werden.",
+    );
+
     const ttlMaxIssue = resolveValidationIssueTranslation(
       {
         field: "resetLinkTtlSeconds",

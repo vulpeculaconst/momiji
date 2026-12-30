@@ -624,5 +624,6 @@ export const collectionKeys = {
 } as const;
 
 export * from "./deckTree.js";
+export * from "./importExport.js";
 export * from "./readings.js";
 export * from "./vocabPicker.js";

@@ -22,6 +22,7 @@ import CodeIcon from "@momiji/icons/code.svg?react";
 import CodeBlockIcon from "@momiji/icons/code-block.svg?react";
 import CopyIcon from "@momiji/icons/copy.svg?react";
 import DbIcon from "@momiji/icons/db.svg?react";
+import DownloadIcon from "@momiji/icons/download.svg?react";
 import EllipsisHorizontalIcon from "@momiji/icons/ellipsis-horizontal.svg?react";
 import EllipsisVerticalIcon from "@momiji/icons/ellipsis-vertical.svg?react";
 import EntityKanjiHankoIcon from "@momiji/icons/entity-kanji-hanko.svg?react";
@@ -96,6 +97,7 @@ import TrashIcon from "@momiji/icons/trash.svg?react";
 import UndoIcon from "@momiji/icons/undo.svg?react";
 import UnlinkIcon from "@momiji/icons/unlink.svg?react";
 import UnlockIcon from "@momiji/icons/unlock.svg?react";
+import UploadIcon from "@momiji/icons/upload.svg?react";
 import UserIcon from "@momiji/icons/user.svg?react";
 import UsersIcon from "@momiji/icons/users.svg?react";
 import XCircleIcon from "@momiji/icons/x-circle.svg?react";
@@ -124,6 +126,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   "code-block": CodeBlockIcon,
   copy: CopyIcon,
   db: DbIcon,
+  download: DownloadIcon,
   "ellipsis-horizontal": EllipsisHorizontalIcon,
   "ellipsis-vertical": EllipsisVerticalIcon,
   "entity-kanji-hanko": EntityKanjiHankoIcon,
@@ -200,6 +203,7 @@ const ICONS: Record<IconName, ComponentType<SVGProps<SVGSVGElement>>> = {
   undo: UndoIcon,
   unlink: UnlinkIcon,
   unlock: UnlockIcon,
+  upload: UploadIcon,
   user: UserIcon,
   users: UsersIcon,
   "x-circle": XCircleIcon,

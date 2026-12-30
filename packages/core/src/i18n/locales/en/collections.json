@@ -73,6 +73,13 @@
     "clear": "Clear",
     "share": "Share",
     "clone": "Clone",
+    "export_json": "Export JSON",
+    "import": "Import deck",
+    "import_subdeck": "Import nested deck",
+    "exporting": "Exporting…",
+    "exported_toast": "Exported \"{{title}}\".",
+    "export_failed_toast": "Could not export deck.",
+    "imported_toast": "Imported \"{{title}}\".",
     "delete": "Delete",
     "more_actions": "More actions",
     "add_to_collection": "Add to deck",
@@ -379,6 +386,75 @@
     "include_notes": "Copy shared entry notes",
     "submit": "Clone"
   },
+  "import_dialog": {
+    "title": "Import deck",
+    "title_subdeck": "Import deck into \"{{parentTitle}}\"",
+    "subtitle": "Upload a portable .momiji-deck.json file or paste JSON directly.",
+    "subtitle_subdeck": "The imported deck will be added as a nested deck inside \"{{parentTitle}}\".",
+    "source_tabs_label": "Import source",
+    "tab_upload": "Upload file",
+    "tab_paste": "Paste JSON",
+    "dropzone_prompt": "Drop a .json deck file here",
+    "dropzone_browse": "Browse files",
+    "dropzone_replace": "Choose another file",
+    "file_limit_hint": "Portable momiji.deck.v1 JSON · Up to 5 MB",
+    "selected_file_label": "Selected file: {{filename}}",
+    "summary_title": "Deck preview: {{title}}",
+    "summary_decks_one": "{{count}} deck",
+    "summary_decks_other": "{{count}} decks",
+    "summary_items_one": "{{count}} entry",
+    "summary_items_other": "{{count}} entries",
+    "summary_counts": "{{decks}} · {{items}}",
+    "paste_label": "Deck JSON",
+    "paste_placeholder": "Paste exported momiji.deck.v1 JSON here…",
+    "parse_errors": {
+      "too_large": "This file exceeds the 5 MB import limit.",
+      "invalid_json": "Could not parse JSON. Check that the input is valid JSON.",
+      "invalid_format": "Unsupported deck format. Expected format \"momiji.deck.v1\".",
+      "missing_title": "The deck payload is missing a valid title.",
+      "read_failed": "Could not read the selected file."
+    },
+    "title_override_label": "Title override (optional)",
+    "title_override_placeholder": "Leave blank to keep \"{{title}}\"",
+    "title_override_placeholder_empty": "Leave blank to keep the deck's original title",
+    "visibility_hint": "Controls who can view this imported deck.",
+    "include_notes_label": "Import shared entry notes",
+    "policy_label": "If an entry is missing from this lexicon",
+    "policy_skip": "Skip missing entries and report",
+    "policy_fail": "Fail import if any entry is missing",
+    "progress": {
+      "reading": "Reading file…",
+      "validating": "Validating JSON…",
+      "importing": "Importing deck…"
+    },
+    "report": {
+      "heading": "Import complete",
+      "heading_with_issues": "Imported with notes",
+      "decks_created_one": "{{count}} deck created",
+      "decks_created_other": "{{count}} decks created",
+      "items_imported_one": "{{count}} entry imported",
+      "items_imported_other": "{{count}} entries imported",
+      "duplicates_skipped_one": "{{count}} duplicate skipped",
+      "duplicates_skipped_other": "{{count}} duplicates skipped",
+      "unresolved_heading_one": "{{count}} unresolved entry",
+      "unresolved_heading_other": "{{count}} unresolved entries",
+      "warnings_heading_one": "{{count}} normalization warning",
+      "warnings_heading_other": "{{count}} normalization warnings",
+      "unresolved_reasons": {
+        "not_found": "Not found in local lexicon",
+        "ambiguous": "Matched multiple entries",
+        "unsupported_kind": "Unsupported entry kind"
+      },
+      "warnings": {
+        "detached_children_promoted": "Attached entries were promoted to top level in {{deckPath}} ({{detail}}).",
+        "overlay_locale_dropped": "Unsupported overlay language dropped in {{deckPath}} ({{detail}}).",
+        "overlay_rule_pruned": "Incompatible overlay rule pruned in {{deckPath}} ({{detail}})."
+      }
+    },
+    "submit": "Import deck",
+    "open_deck": "Open imported deck",
+    "close": "Close"
+  },
   "delete_dialog": {
     "title": "Delete deck?",
     "body_deck": "This permanently deletes \"{{title}}\" and its entries. Canonical lexicon entries remain intact.",
@@ -499,6 +575,12 @@
         "invalid_role": "Member role must be viewer or editor.",
         "cannot_add_owner": "The deck owner already has full access.",
         "user_unavailable": "No active user was found with that username."
+      },
+      "import": {
+        "limit_exceeded": "Imported deck exceeds maximum deck or entry limits.",
+        "unsupported_format": "Unsupported deck format. Expected a momiji.deck.v1 export file.",
+        "invalid_policy": "Unresolved entry policy must be skip or fail.",
+        "entry_unresolved": "Entry \"{{key}}\" could not be resolved in the local lexicon."
       }
     }
   }

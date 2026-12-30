@@ -73,6 +73,13 @@
     "clear": "Zurücksetzen",
     "share": "Teilen",
     "clone": "Klonen",
+    "export_json": "Als JSON exportieren",
+    "import": "Stapel importieren",
+    "import_subdeck": "Unterstapel importieren",
+    "exporting": "Wird exportiert…",
+    "exported_toast": "„{{title}}“ exportiert.",
+    "export_failed_toast": "Stapel konnte nicht exportiert werden.",
+    "imported_toast": "„{{title}}“ importiert.",
     "delete": "Löschen",
     "more_actions": "Weitere Aktionen",
     "add_to_collection": "Zum Stapel hinzufügen",
@@ -379,6 +386,75 @@
     "include_notes": "Gemeinsame Eintragsnotizen kopieren",
     "submit": "Klonen"
   },
+  "import_dialog": {
+    "title": "Stapel importieren",
+    "title_subdeck": "Stapel in „{{parentTitle}}“ importieren",
+    "subtitle": "Lade eine portable .momiji-deck.json-Datei hoch oder füge JSON direkt ein.",
+    "subtitle_subdeck": "Der importierte Stapel wird als Unterstapel in „{{parentTitle}}“ hinzugefügt.",
+    "source_tabs_label": "Importquelle",
+    "tab_upload": "Datei hochladen",
+    "tab_paste": "JSON einfügen",
+    "dropzone_prompt": "Eine .json-Stapeldatei hier ablegen",
+    "dropzone_browse": "Datei auswählen",
+    "dropzone_replace": "Andere Datei wählen",
+    "file_limit_hint": "Portables momiji.deck.v1-JSON · Bis zu 5 MB",
+    "selected_file_label": "Ausgewählte Datei: {{filename}}",
+    "summary_title": "Stapelvorschau: {{title}}",
+    "summary_decks_one": "{{count}} Stapel",
+    "summary_decks_other": "{{count}} Stapel",
+    "summary_items_one": "{{count}} Eintrag",
+    "summary_items_other": "{{count}} Einträge",
+    "summary_counts": "{{decks}} · {{items}}",
+    "paste_label": "Stapel-JSON",
+    "paste_placeholder": "Exportiertes momiji.deck.v1-JSON hier einfügen…",
+    "parse_errors": {
+      "too_large": "Diese Datei überschreitet das Importlimit von 5 MB.",
+      "invalid_json": "JSON konnte nicht gelesen werden. Prüfe, ob die Eingabe gültiges JSON ist.",
+      "invalid_format": "Nicht unterstütztes Stapelformat. Erwartet wird das Format „momiji.deck.v1“.",
+      "missing_title": "Im Stapel-JSON fehlt ein gültiger Titel.",
+      "read_failed": "Die ausgewählte Datei konnte nicht gelesen werden."
+    },
+    "title_override_label": "Titel überschreiben (optional)",
+    "title_override_placeholder": "Leer lassen, um „{{title}}“ beizubehalten",
+    "title_override_placeholder_empty": "Leer lassen, um den ursprünglichen Titel beizubehalten",
+    "visibility_hint": "Legt fest, wer diesen importierten Stapel sehen kann.",
+    "include_notes_label": "Gemeinsame Eintragsnotizen importieren",
+    "policy_label": "Wenn ein Eintrag im lokalen Lexikon fehlt",
+    "policy_skip": "Fehlende Einträge überspringen und melden",
+    "policy_fail": "Import abbrechen, falls ein Eintrag fehlt",
+    "progress": {
+      "reading": "Datei wird gelesen…",
+      "validating": "JSON wird geprüft…",
+      "importing": "Stapel wird importiert…"
+    },
+    "report": {
+      "heading": "Import abgeschlossen",
+      "heading_with_issues": "Mit Hinweisen importiert",
+      "decks_created_one": "{{count}} Stapel erstellt",
+      "decks_created_other": "{{count}} Stapel erstellt",
+      "items_imported_one": "{{count}} Eintrag importiert",
+      "items_imported_other": "{{count}} Einträge importiert",
+      "duplicates_skipped_one": "{{count}} Duplikat übersprungen",
+      "duplicates_skipped_other": "{{count}} Duplikate übersprungen",
+      "unresolved_heading_one": "{{count}} nicht aufgelöster Eintrag",
+      "unresolved_heading_other": "{{count}} nicht aufgelöste Einträge",
+      "warnings_heading_one": "{{count}} Hinweis zur Normalisierung",
+      "warnings_heading_other": "{{count}} Hinweise zur Normalisierung",
+      "unresolved_reasons": {
+        "not_found": "Im lokalen Lexikon nicht gefunden",
+        "ambiguous": "Mehrdeutiger Treffer im Lexikon",
+        "unsupported_kind": "Nicht unterstützte Eintragsart"
+      },
+      "warnings": {
+        "detached_children_promoted": "Zugeordnete Einträge wurden in {{deckPath}} auf die oberste Ebene verschoben ({{detail}}).",
+        "overlay_locale_dropped": "Nicht unterstützte Overlay-Sprache in {{deckPath}} verworfen ({{detail}}).",
+        "overlay_rule_pruned": "Unvereinbare Overlay-Regel in {{deckPath}} entfernt ({{detail}})."
+      }
+    },
+    "submit": "Stapel importieren",
+    "open_deck": "Importierten Stapel öffnen",
+    "close": "Schließen"
+  },
   "delete_dialog": {
     "title": "Stapel löschen?",
     "body_deck": "Dadurch wird „{{title}}“ samt Eintragsliste dauerhaft gelöscht. Kanonische Lexikon-Einträge bleiben erhalten.",
@@ -499,6 +575,12 @@
         "invalid_role": "Die Mitgliedsrolle muss Betrachter oder Bearbeiter sein.",
         "cannot_add_owner": "Die eigentumsberechtigte Person hat bereits vollen Zugriff.",
         "user_unavailable": "Kein aktiver Benutzer mit diesem Benutzernamen gefunden."
+      },
+      "import": {
+        "limit_exceeded": "Der importierte Stapel überschreitet die maximale Anzahl an Stapeln oder Einträgen.",
+        "unsupported_format": "Nicht unterstütztes Stapelformat. Erwartet wird eine momiji.deck.v1-Exportdatei.",
+        "invalid_policy": "Die Richtlinie für nicht gefundene Einträge muss Überspringen oder Abbrechen sein.",
+        "entry_unresolved": "Eintrag „{{key}}“ konnte im lokalen Lexikon nicht aufgelöst werden."
       }
     }
   }

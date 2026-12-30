@@ -16,6 +16,8 @@ import {
   type CollectionMemberListDTO,
   type CollectionSubscriptionDTO,
   createApiClient,
+  type DeckExportDTO,
+  type DeckImportResultDTO,
   type EffectiveCollectionItemDTO,
   type ExternalKanjiReportDTO,
   type KanjiDetail,
@@ -718,6 +720,23 @@ describe("createApiClient", () => {
       updatedAt: "2026-12-13T00:00:00Z",
     };
     const sampleMembers: CollectionMemberListDTO = { items: [sampleMember], total: 1 };
+    const sampleExport: DeckExportDTO = {
+      format: "momiji.deck.v1",
+      exportedAt: "2026-12-30T00:00:00Z",
+      deck: {
+        title: "Spring Deck",
+        items: [{ entry: { kind: "kanji", character: "海" } }],
+        children: [],
+      },
+    };
+    const sampleImportResult: DeckImportResultDTO = {
+      collection: sampleDetail,
+      deckCount: 1,
+      importedItemCount: 1,
+      skippedDuplicateCount: 0,
+      unresolvedItems: [],
+      warnings: [],
+    };
 
     const fetchMock = vi.fn(async (req: MockRequest) => {
       calls.push({ method: req.method, url: req.url });
@@ -777,6 +796,12 @@ describe("createApiClient", () => {
       }
       if (req.method === "POST" && req.url.endsWith("/api/v1/collections/col_1/clone")) {
         return fakeResponse(201, sampleDetail);
+      }
+      if (req.method === "GET" && req.url.includes("/api/v1/collections/col_1/export")) {
+        return fakeResponse(200, sampleExport);
+      }
+      if (req.method === "POST" && req.url.endsWith("/api/v1/collections/import")) {
+        return fakeResponse(201, sampleImportResult);
       }
       if (req.method === "PUT" && req.url.endsWith("/api/v1/collections/col_1/subscription")) {
         return fakeResponse(200, sampleSub);
@@ -843,6 +868,15 @@ describe("createApiClient", () => {
     await client.collections.removeItem("col_1", "kanji_umi");
     await client.collections.reorderItems("col_1", { entryIds: ["kanji_umi"] });
     await client.collections.clone("col_1");
+    const exportedDefault = await client.collections.export("col_1");
+    expect(exportedDefault.format).toBe("momiji.deck.v1");
+    const exportedNoNotes = await client.collections.export("col_1", { includeNotes: false });
+    expect(exportedNoNotes.deck.title).toBe("Spring Deck");
+    const imported = await client.collections.import({
+      payload: sampleExport,
+      unresolvedEntryPolicy: "skip",
+    });
+    expect(imported.deckCount).toBe(1);
     await client.collections.subscribe("col_1");
     await client.collections.unsubscribe("col_1");
     await client.collections.listMembers("col_1");
@@ -887,6 +921,12 @@ describe("createApiClient", () => {
       { method: "DELETE", url: "http://localhost/api/v1/collections/col_1/items/kanji_umi" },
       { method: "PUT", url: "http://localhost/api/v1/collections/col_1/items/order" },
       { method: "POST", url: "http://localhost/api/v1/collections/col_1/clone" },
+      { method: "GET", url: "http://localhost/api/v1/collections/col_1/export" },
+      {
+        method: "GET",
+        url: "http://localhost/api/v1/collections/col_1/export?includeNotes=false",
+      },
+      { method: "POST", url: "http://localhost/api/v1/collections/import" },
       { method: "PUT", url: "http://localhost/api/v1/collections/col_1/subscription" },
       { method: "DELETE", url: "http://localhost/api/v1/collections/col_1/subscription" },
       { method: "GET", url: "http://localhost/api/v1/collections/col_1/members" },
