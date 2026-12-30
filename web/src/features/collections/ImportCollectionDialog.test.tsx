@@ -280,8 +280,10 @@ describe("ImportCollectionDialog", () => {
       titleOverride: "Custom Override",
       unresolvedEntryPolicy: "skip",
     });
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId("router-location")).toHaveTextContent("/decks/col_pasted");
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("router-location")).toHaveTextContent("/decks/col_pasted");
+    });
   });
 
   it("renders calm Import Report with EntityStamp icons, fallback badge for unknown kinds, inline summary, focus transfer, and zero axe violations", async () => {

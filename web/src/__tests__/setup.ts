@@ -1,6 +1,30 @@
+import { ReadableStream, TransformStream, WritableStream } from "node:stream/web";
 import { expect } from "vitest";
 import { configureAxe } from "vitest-axe";
 import * as axeMatchers from "vitest-axe/matchers";
+
+// Vitest's vmThreads/vmForks jsdom sandbox omits Web Streams globals needed by msw v3.
+if (typeof globalThis.ReadableStream === "undefined") {
+  Object.defineProperty(globalThis, "ReadableStream", {
+    configurable: true,
+    writable: true,
+    value: ReadableStream,
+  });
+}
+if (typeof globalThis.WritableStream === "undefined") {
+  Object.defineProperty(globalThis, "WritableStream", {
+    configurable: true,
+    writable: true,
+    value: WritableStream,
+  });
+}
+if (typeof globalThis.TransformStream === "undefined") {
+  Object.defineProperty(globalThis, "TransformStream", {
+    configurable: true,
+    writable: true,
+    value: TransformStream,
+  });
+}
 
 expect.extend(axeMatchers);
 

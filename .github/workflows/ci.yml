@@ -81,7 +81,7 @@ jobs:
                     ;;
                 esac
                 case "$f" in
-                  web/*|packages/*|package.json|package-lock.json|tsconfig.json|biome.json|.github/workflows/ci.yml)
+                  web/*|packages/*|package.json|package-lock.json|tsconfig.json|vitest.config.ts|biome.json|.github/workflows/ci.yml)
                     web_changed="true"
                     ;;
                 esac

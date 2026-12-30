@@ -56,18 +56,23 @@ function readModalDialogCss(): string {
     globalThis as {
       process?: {
         cwd?: () => string;
-        getBuiltinModule?: (id: string) => {
-          readFileSync: (path: string, encoding: "utf8") => string;
-        };
+        getBuiltinModule?: (id: string) => unknown;
       };
     }
   ).process;
-  const fs = nodeProcess?.getBuiltinModule?.("node:fs");
+  const fs = nodeProcess?.getBuiltinModule?.("node:fs") as
+    | {
+        existsSync: (path: string) => boolean;
+        readFileSync: (path: string, encoding: "utf8") => string;
+      }
+    | undefined;
   const cwd = nodeProcess?.cwd?.();
   if (!fs || !cwd) {
     return "";
   }
-  return fs.readFileSync(`${cwd}/src/ui/ModalDialog/ModalDialog.css`, "utf8");
+  const fromRoot = `${cwd}/web/src/ui/ModalDialog/ModalDialog.css`;
+  const fromWeb = `${cwd}/src/ui/ModalDialog/ModalDialog.css`;
+  return fs.readFileSync(fs.existsSync(fromWeb) ? fromWeb : fromRoot, "utf8");
 }
 
 function installClientHeight(value: number) {

@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import mdx from "@mdx-js/rollup";
 import react from "@vitejs/plugin-react";
 import rehypeSlug from "rehype-slug";
@@ -26,7 +27,10 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    maxWorkers: 2,
+    pool: "vmThreads",
+    maxWorkers: Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2))),
+    sequence: { groupOrder: 1 },
+    fsModuleCache: true,
     setupFiles: ["./src/__tests__/setup.ts"],
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
   },
