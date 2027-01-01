@@ -3,6 +3,7 @@ import { createI18nInstance } from "@momiji/core/i18n";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
+import { Link, MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { Menu } from "./Menu";
@@ -145,5 +146,54 @@ describe("Menu", () => {
     expect(document.activeElement).toBe(attach);
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("supports Link and anchor menu items with roving keyboard focus, click-to-close, and zero axe violations", async () => {
+    const { container } = await renderWithI18n(
+      <MemoryRouter>
+        <Menu align="end">
+          <Menu.Trigger>Deck actions</Menu.Trigger>
+          <Menu.Content ariaLabel="Deck actions">
+            <Menu.Item icon="play">Practice</Menu.Item>
+            <Menu.Item as={Link} to="/decks/1/edit" icon="pencil">
+              Edit
+            </Menu.Item>
+            <Menu.Item as="a" href="https://example.com/docs" icon="external-link">
+              Docs
+            </Menu.Item>
+          </Menu.Content>
+        </Menu>
+      </MemoryRouter>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Deck actions" });
+    fireEvent.click(trigger);
+
+    const menu = screen.getByRole("menu", { name: "Deck actions" });
+    const practiceItem = screen.getByRole("menuitem", { name: "Practice" });
+    const editLink = screen.getByRole("menuitem", { name: "Edit" });
+    const docsLink = screen.getByRole("menuitem", { name: "Docs" });
+
+    expect(editLink.tagName).toBe("A");
+    expect(editLink).toHaveAttribute("href", "/decks/1/edit");
+    expect(editLink).toHaveClass("momiji-menu-item");
+    expect(editLink.querySelector("svg.icon-sm")).toBeInTheDocument();
+
+    expect(docsLink.tagName).toBe("A");
+    expect(docsLink).toHaveAttribute("href", "https://example.com/docs");
+
+    practiceItem.focus();
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(editLink);
+    expect(editLink).toHaveAttribute("tabindex", "0");
+    expect(practiceItem).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(docsLink);
+
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.click(editLink);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 });

@@ -1,5 +1,6 @@
 import { createApiClient } from "@momiji/core/api";
 import { collectionKeys } from "@momiji/core/collections";
+import { srsKeys } from "@momiji/core/srs";
 import {
   QueryClient,
   QueryClientProvider,
@@ -21,6 +22,7 @@ import {
   useDeckStudyContext,
   useDeleteCollection,
   useEditableDeckTree,
+  useToggleCollectionSubscription,
 } from "./index.js";
 
 function jsonResponse(payload: unknown, status = 200): Response {
@@ -396,6 +398,78 @@ describe("@momiji/react/collections", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: collectionKeys.detail("parent_1"),
     });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.enrollments() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.summary() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.deckSummaries() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.lessonCandidatesRoot() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.reviewQueues() });
+  });
+
+  it("supports dynamic targets in useDeleteCollection via openConfirm(target)", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url, method } = requestInfo(input, init);
+      if (url.endsWith("/api/v1/collections/root_b") && method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+    });
+    const { queryClient, wrapper } = setup(fetchMock);
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    const onDeleted = vi.fn();
+    const targetB = { id: "root_b", title: "Deck B", parentId: null };
+
+    const { result } = renderHook(() => useDeleteCollection(undefined, { onDeleted }), {
+      wrapper,
+    });
+    expect(result.current.open).toBe(false);
+    expect(result.current.target).toBeUndefined();
+
+    act(() => result.current.openConfirm(targetB));
+    expect(result.current.open).toBe(true);
+    expect(result.current.target).toEqual(targetB);
+
+    act(() => result.current.confirmDelete());
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(targetB));
+    expect(result.current.open).toBe(false);
+    // Retains target after closing so ModalDialog can remain mounted for focus restoration.
+    expect(result.current.target).toEqual(targetB);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.lists() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.enrollments() });
+  });
+
+  it("subscribes and unsubscribes via useToggleCollectionSubscription and invalidates detail + list caches", async () => {
+    const calls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url, method } = requestInfo(input, init);
+      calls.push(`${method} ${url}`);
+      if (url.endsWith("/api/v1/collections/col_sub/subscription") && method === "PUT") {
+        return jsonResponse({ collectionId: "col_sub", subscribedAt: "2027-01-01T00:00:00Z" });
+      }
+      if (url.endsWith("/api/v1/collections/col_sub/subscription") && method === "DELETE") {
+        return new Response(null, { status: 204 });
+      }
+      return jsonResponse({ code: "not_found", message: "Not found" }, 404);
+    });
+    const { queryClient, wrapper } = setup(fetchMock);
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const { result } = renderHook(() => useToggleCollectionSubscription(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ collectionId: "col_sub", subscribe: true });
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.detail("col_sub") });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.lists() });
+
+    invalidateSpy.mockClear();
+    await act(async () => {
+      await result.current.mutateAsync({ collectionId: "col_sub", subscribe: false });
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.detail("col_sub") });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.lists() });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatch(/^PUT /);
+    expect(calls[1]).toMatch(/^DELETE /);
   });
 
   it("keeps the confirm dialog open and surfaces the error when delete fails", async () => {

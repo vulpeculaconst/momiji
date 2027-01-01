@@ -32,6 +32,10 @@ export {
   useSmartVocabPickerState,
 } from "./useSmartVocabPickerState.js";
 export {
+  type ToggleCollectionSubscriptionVariables,
+  useToggleCollectionSubscription,
+} from "./useToggleCollectionSubscription.js";
+export {
   externalKanjiQueryOptions,
   vocabSuggestionsInfiniteOptions,
 } from "./vocabSuggestionsQueries.js";

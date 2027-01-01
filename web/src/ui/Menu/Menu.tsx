@@ -1,7 +1,7 @@
 import "./Menu.css";
 import { isImeComposingEvent } from "@momiji/core/shortcuts";
 import {
-  type ButtonHTMLAttributes,
+  type ComponentPropsWithRef,
   createContext,
   type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Link, type LinkProps, type To } from "react-router";
 import { Icon, type IconName } from "../Icon/Icon";
 import {
   Popover,
@@ -41,11 +42,49 @@ export interface MenuContentProps {
 
 export type MenuItemVariant = "default" | "danger";
 
-export interface MenuItemProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  ref?: Ref<HTMLButtonElement>;
+interface MenuItemOwnProps {
   variant?: MenuItemVariant;
   icon?: IconName;
   closeOnClick?: boolean;
+  children?: ReactNode;
+}
+
+type MenuItemButtonProps = { as?: "button"; href?: never; to?: never } & Omit<
+  ComponentPropsWithRef<"button">,
+  keyof MenuItemOwnProps
+>;
+
+type MenuItemAnchorProps = { as: "a"; href: string; to?: never; type?: never } & Omit<
+  ComponentPropsWithRef<"a">,
+  keyof MenuItemOwnProps | "type" | "role"
+> & {
+    role?: "menuitem";
+  };
+
+type MenuItemRouterLinkProps = {
+  as: typeof Link;
+  to: To;
+  href?: never;
+  type?: never;
+} & Omit<LinkProps, keyof MenuItemOwnProps | "type"> & {
+    ref?: Ref<HTMLAnchorElement>;
+  };
+
+export type MenuItemProps =
+  | (MenuItemOwnProps & MenuItemButtonProps)
+  | (MenuItemOwnProps & MenuItemAnchorProps)
+  | (MenuItemOwnProps & MenuItemRouterLinkProps);
+
+function isAnchorMenuItemProps(
+  props: MenuItemProps,
+): props is MenuItemOwnProps & MenuItemAnchorProps {
+  return props.as === "a";
+}
+
+function isRouterLinkMenuItemProps(
+  props: MenuItemProps,
+): props is MenuItemOwnProps & MenuItemRouterLinkProps {
+  return props.as === Link;
 }
 
 export interface MenuDividerProps {
@@ -195,38 +234,124 @@ function MenuContent({ ariaLabel, ariaLabelledBy, className, children }: MenuCon
   );
 }
 
-/** Accessible `role="menuitem"` action item that closes the enclosing menu on click by default. */
-function MenuItem({
-  variant = "default",
-  icon,
-  closeOnClick = true,
-  type = "button",
-  role = "menuitem",
-  className,
-  onClick,
-  children,
-  ref,
-  ...props
-}: MenuItemProps) {
+/**
+ * Accessible `role="menuitem"` action item supporting `"button"` (default), `"a"`, and
+ * React Router `Link`. Closes the enclosing menu on click by default.
+ */
+function MenuItem(props: MenuItemProps) {
+  const {
+    variant = "default",
+    icon,
+    closeOnClick = true,
+    role = "menuitem",
+    className,
+    children,
+  } = props;
   const close = usePopoverClose();
   const itemClasses = className ? `momiji-menu-item ${className}` : "momiji-menu-item";
+  const dataVariant = variant === "danger" ? "danger" : undefined;
+  const content = (
+    <>
+      {icon && <Icon name={icon} className="icon-sm" />}
+      {children}
+    </>
+  );
+
+  if (isAnchorMenuItemProps(props)) {
+    const {
+      as: _as,
+      variant: _variant,
+      icon: _icon,
+      closeOnClick: _closeOnClick,
+      role: _role,
+      className: _className,
+      children: _children,
+      to: _to,
+      type: _type,
+      onClick,
+      ...anchorProps
+    } = props;
+    return (
+      // biome-ignore lint/a11y/useKeyWithClickEvents: native <a href> activates on Enter and dispatches click
+      <a
+        {...anchorProps}
+        role="menuitem"
+        className={itemClasses}
+        data-variant={dataVariant}
+        // biome-ignore lint/a11y/useValidAnchor: genuine navigation anchor that closes the enclosing menu on click
+        onClick={(event) => {
+          onClick?.(event);
+          if (closeOnClick && !event.defaultPrevented) {
+            close();
+          }
+        }}
+      >
+        {content}
+      </a>
+    );
+  }
+
+  if (isRouterLinkMenuItemProps(props)) {
+    const {
+      as: _as,
+      variant: _variant,
+      icon: _icon,
+      closeOnClick: _closeOnClick,
+      role: _role,
+      className: _className,
+      children: _children,
+      href: _href,
+      type: _type,
+      onClick,
+      ...linkProps
+    } = props;
+    return (
+      <Link
+        role={role}
+        className={itemClasses}
+        data-variant={dataVariant}
+        onClick={(event) => {
+          onClick?.(event);
+          if (closeOnClick && !event.defaultPrevented) {
+            close();
+          }
+        }}
+        {...linkProps}
+      >
+        {content}
+      </Link>
+    );
+  }
+
+  const {
+    as: _as,
+    variant: _variant,
+    icon: _icon,
+    closeOnClick: _closeOnClick,
+    role: _role,
+    className: _className,
+    children: _children,
+    href: _href,
+    to: _to,
+    type = "button",
+    onClick,
+    ...buttonProps
+  } = props;
   return (
     <button
-      ref={ref}
       type={type}
       role={role}
       className={itemClasses}
-      data-variant={variant === "danger" ? "danger" : undefined}
+      data-variant={dataVariant}
       onClick={(event) => {
         onClick?.(event);
         if (closeOnClick && !event.defaultPrevented) {
           close();
         }
       }}
-      {...props}
+      {...buttonProps}
     >
-      {icon && <Icon name={icon} className="icon-sm" />}
-      {children}
+      {content}
     </button>
   );
 }
