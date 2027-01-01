@@ -271,6 +271,7 @@ describe("CollectionViewPage", () => {
     expect(enrollBtn).toHaveClass("btn-primary");
     const practiceBtn = within(headerActions).getByRole("button", { name: "Practice deck" });
     expect(practiceBtn).toHaveClass("btn-secondary");
+    expect(practiceBtn.querySelector("svg.icon-sm")).not.toBeNull();
     const editLink = within(headerActions).getByRole("link", { name: "Edit" });
     expect(editLink).toHaveAttribute("href", "/decks/col_ch4/edit");
     expect(editLink).toHaveClass("btn-secondary");
@@ -356,9 +357,16 @@ describe("CollectionViewPage", () => {
     expect(container.querySelector(".srs-deck-panel")).not.toBeNull();
     expect(await screen.findByRole("button", { name: "Learn" })).toHaveClass("btn-primary");
 
-    // Open More actions overflow menu -> trigger Delete error inside ConfirmDialog
+    // Open More actions overflow menu -> verify divider precedes Delete, then trigger Delete error inside ConfirmDialog
     fireEvent.click(within(headerActions).getByRole("button", { name: "More actions" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const overflowMenu = screen.getByRole("menu", { name: "More actions" });
+    const menuDivider = overflowMenu.querySelector("hr.momiji-menu-divider");
+    const deleteItem = within(overflowMenu).getByRole("menuitem", { name: "Delete" });
+    expect(menuDivider).not.toBeNull();
+    expect(
+      (menuDivider?.compareDocumentPosition(deleteItem) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(deleteItem);
     const confirmDialog = await screen.findByRole("dialog", { name: "Delete deck?" });
     fireEvent.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
     expect(await within(confirmDialog).findByRole("alert")).toHaveTextContent(
@@ -1100,6 +1108,9 @@ describe("CollectionViewPage accessibility & security", () => {
 
     await renderDecksRoutes("/decks/col_clone_only");
     expect(await screen.findByRole("heading", { name: "Viewer Clone Only" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Subscribe" }).querySelector("svg.icon-sm"),
+    ).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     expect(await screen.findByRole("menuitem", { name: "Export JSON" })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Import nested deck" })).not.toBeInTheDocument();

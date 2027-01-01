@@ -85,15 +85,12 @@ function isTextInputTarget(target: EventTarget | null): boolean {
   return Boolean(target.closest("textarea, input[type='text'], input[type='search']"));
 }
 
-function resolveDragKind(event: DragEvent<HTMLElement>, sourceTab: ImportSourceTab): DragKind {
+function resolveDragKind(event: DragEvent<HTMLElement>): DragKind {
   const types = getTransferTypes(event.dataTransfer);
   if (types.includes("Files")) {
     return "file";
   }
   if (types.includes("text/plain")) {
-    if (sourceTab === "paste" && isTextInputTarget(event.target)) {
-      return null;
-    }
     if (isTextInputTarget(event.target)) {
       return null;
     }
@@ -283,7 +280,7 @@ export function ImportCollectionDialog({
   };
 
   const handleFormDragEnter = (event: DragEvent<HTMLFormElement>) => {
-    const kind = resolveDragKind(event, sourceTab);
+    const kind = resolveDragKind(event);
     if (!kind) {
       return;
     }
@@ -297,7 +294,7 @@ export function ImportCollectionDialog({
   };
 
   const handleFormDragOver = (event: DragEvent<HTMLFormElement>) => {
-    const kind = resolveDragKind(event, sourceTab);
+    const kind = resolveDragKind(event);
     if (!kind) {
       return;
     }
@@ -317,7 +314,7 @@ export function ImportCollectionDialog({
   };
 
   const handleFormDrop = (event: DragEvent<HTMLFormElement>) => {
-    const kind = resolveDragKind(event, sourceTab);
+    const kind = resolveDragKind(event);
     if (!kind) {
       return;
     }

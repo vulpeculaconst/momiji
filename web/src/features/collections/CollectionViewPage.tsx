@@ -2,11 +2,9 @@ import "./collections.css";
 import "./deckAuthoring.css";
 import type { CollectionItemDTO, OverlayEntryKind } from "@momiji/core/api";
 import {
-  buildDeckExportFilename,
   buildUnifiedDeckEntries,
   COLLECTION_LIMITS,
   COLLECTION_VIEW_ITEMS_PAGE_SIZE,
-  collectionKeys,
   flattenDeckRadicalsWithParent,
   flattenDeckVocabWithParent,
 } from "@momiji/core/collections";
@@ -15,7 +13,7 @@ import { useDebouncedSearch, useLocale } from "@momiji/react";
 import {
   collectionDetailQueryOptions,
   collectionItemsInfiniteOptions,
-  useExportCollection,
+  useToggleCollectionSubscription,
 } from "@momiji/react/collections";
 import {
   useSRSDeckSummaryQuery,
@@ -23,12 +21,11 @@ import {
   useUpsertSRSEnrollmentMutation,
 } from "@momiji/react/srs";
 import { useActiveStudySessionsQuery } from "@momiji/react/study";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { apiClient } from "../../lib/api";
-import { downloadJsonFile } from "../../lib/downloadJson";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   ApiErrorBanner,
@@ -40,7 +37,6 @@ import {
   FormField,
   Icon,
   ListPagination,
-  Menu,
   PageHeader,
   RichTextRenderer,
   SegmentedControl,
@@ -53,6 +49,7 @@ import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
 import { StudyLaunchDialog } from "../study/StudyLaunchDialog";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
 import { CollectionNotFoundState } from "./CollectionNotFoundState";
+import { DeckOverflowMenu } from "./DeckOverflowMenu";
 import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
 import { ImportCollectionDialog } from "./ImportCollectionDialog";
 import { ShareCollectionDialog } from "./ShareCollectionDialog";
@@ -64,6 +61,7 @@ import {
   DeckRadicalRow,
   DeckStandaloneVocabRow,
 } from "./UnifiedDeckRows";
+import { useDeckExportAction } from "./useDeckExportAction";
 import { useDeleteCollectionDialog } from "./useDeleteCollectionDialog";
 
 const EMPTY_ITEMS: CollectionItemDTO[] = [];
@@ -72,7 +70,6 @@ export function CollectionViewPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
   const { t } = useTranslation(["collections", "lexicon", "study", "srs", "common"]);
   const locale = useLocale();
-  const queryClient = useQueryClient();
   const toast = useToast();
 
   const headingId = useId();
@@ -85,13 +82,26 @@ export function CollectionViewPage() {
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [openKanjiIds, setOpenKanjiIds] = useState<ReadonlySet<string>>(() => new Set());
 
+  const enrollMutation = useUpsertSRSEnrollmentMutation();
+  const subscribeMutation = useToggleCollectionSubscription();
+  const resetEnroll = enrollMutation.reset;
+  const resetSubscribe = subscribeMutation.reset;
+
   const prevCollectionIdRef = useRef(collectionId);
   useEffect(() => {
     if (prevCollectionIdRef.current !== collectionId) {
       prevCollectionIdRef.current = collectionId;
+      setShareOpen(false);
+      setCloneOpen(false);
       setImportSubdeckOpen(false);
+      setPracticeOpen(false);
+      setOpenKanjiIds(new Set());
+      setKindFilter("");
+      setDebouncedQuery(undefined);
+      resetEnroll();
+      resetSubscribe();
     }
-  }, [collectionId]);
+  }, [collectionId, resetEnroll, resetSubscribe]);
 
   const search = useDebouncedSearch(
     debouncedQuery,
@@ -104,9 +114,7 @@ export function CollectionViewPage() {
 
   const collection = detailQuery.data;
 
-  const canFetchSrs = Boolean(
-    collection && (collection.totalItemCount > 0 || collection.itemCount > 0),
-  );
+  const canFetchSrs = Boolean(collection && collection.totalItemCount > 0);
   const deckSummaryQuery = useSRSDeckSummaryQuery(collectionId, canFetchSrs);
   const isEnrolledInSrs = Boolean(deckSummaryQuery.data?.enrolled);
   const enrollmentsQuery = useSRSEnrollmentsQuery(canFetchSrs && isEnrolledInSrs);
@@ -118,7 +126,6 @@ export function CollectionViewPage() {
       undefined,
     [enrollmentsQuery.data?.items, rootCollectionId],
   );
-  const enrollMutation = useUpsertSRSEnrollmentMutation();
 
   const activeSessionsQuery = useActiveStudySessionsQuery(collectionId, Boolean(collection));
   const activeSessions = activeSessionsQuery.data?.items ?? [];
@@ -165,35 +172,8 @@ export function CollectionViewPage() {
     [t],
   );
 
-  const subscribeMutation = useMutation({
-    mutationFn: async (nextSubscribed: boolean): Promise<void> => {
-      if (nextSubscribed) {
-        await apiClient.collections.subscribe(collectionId ?? "");
-      } else {
-        await apiClient.collections.unsubscribe(collectionId ?? "");
-      }
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.detail(collectionId ?? "") });
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
-    },
-  });
-
   const deleteDialog = useDeleteCollectionDialog(collection);
-  const exportMutation = useExportCollection(apiClient);
-
-  const handleExportJson = async () => {
-    if (!collection || exportMutation.isPending) {
-      return;
-    }
-    try {
-      const exported = await exportMutation.mutateAsync({ collectionId: collection.id });
-      downloadJsonFile(buildDeckExportFilename(collection.title), exported);
-      toast.show(t("collections:actions.exported_toast", { title: collection.title }), "success");
-    } catch {
-      toast.show(t("collections:actions.export_failed_toast"), "error");
-    }
-  };
+  const exportAction = useDeckExportAction();
 
   const handleEnroll = async () => {
     if (!rootCollectionId || enrollMutation.isPending) {
@@ -242,14 +222,12 @@ export function CollectionViewPage() {
 
   const descriptionDoc = collection.description as RichDoc | null;
   const hasChildren = collection.children.length > 0;
-  const canPractice = collection.totalItemCount > 0 || collection.itemCount > 0;
+  const canPractice = collection.totalItemCount > 0;
   const canEnroll = Boolean(canPractice && deckSummaryQuery.data && !isEnrolledInSrs);
   const showEntriesSection =
     items.length > 0 || !hasChildren || Boolean(kindFilter) || Boolean(debouncedQuery);
   const canImportSubdeck =
     collection.permissions.canEdit && collection.depth < COLLECTION_LIMITS.maxDepth;
-  const showOverflowMenu =
-    collection.permissions.canClone || collection.permissions.canDelete || canImportSubdeck;
   const displayedCount =
     kindFilter === "vocab"
       ? flattenedVocab.length
@@ -314,7 +292,7 @@ export function CollectionViewPage() {
               </Button>
             )}
             {canPractice && (
-              <Button variant="secondary" onClick={() => setPracticeOpen(true)}>
+              <Button variant="secondary" leadingIcon="play" onClick={() => setPracticeOpen(true)}>
                 {t("study:actions.practice_deck")}
               </Button>
             )}
@@ -336,57 +314,37 @@ export function CollectionViewPage() {
             {collection.permissions.canSubscribe && (
               <Button
                 variant="secondary"
-                leadingIcon={collection.isSubscribed ? "check" : "plus"}
+                leadingIcon={collection.isSubscribed ? "check" : "bookmark-shiori"}
                 aria-pressed={collection.isSubscribed}
                 disabled={subscribeMutation.isPending}
-                onClick={() => subscribeMutation.mutate(!collection.isSubscribed)}
+                onClick={() =>
+                  subscribeMutation.mutate({
+                    collectionId: collection.id,
+                    subscribe: !collection.isSubscribed,
+                  })
+                }
               >
                 {collection.isSubscribed
                   ? t("collections:actions.subscribed")
                   : t("collections:actions.subscribe")}
               </Button>
             )}
-            {showOverflowMenu && (
-              <Menu align="end">
-                <Menu.Trigger
-                  className="btn btn-secondary btn-icon"
-                  aria-label={t("collections:actions.more_actions")}
-                >
-                  <Icon name="ellipsis-horizontal" className="icon-sm" />
-                </Menu.Trigger>
-                <Menu.Content ariaLabel={t("collections:actions.more_actions")}>
-                  {collection.permissions.canClone && (
-                    <Menu.Item icon="copy" onClick={() => setCloneOpen(true)}>
-                      {t("collections:actions.clone")}
-                    </Menu.Item>
-                  )}
-
-                  {collection.permissions.canClone && (
-                    <Menu.Item
-                      icon="download"
-                      disabled={exportMutation.isPending}
-                      onClick={() => void handleExportJson()}
-                    >
-                      {exportMutation.isPending
-                        ? t("collections:actions.exporting")
-                        : t("collections:actions.export_json")}
-                    </Menu.Item>
-                  )}
-
-                  {canImportSubdeck && (
-                    <Menu.Item icon="upload" onClick={() => setImportSubdeckOpen(true)}>
-                      {t("collections:actions.import_subdeck")}
-                    </Menu.Item>
-                  )}
-
-                  {collection.permissions.canDelete && (
-                    <Menu.Item variant="danger" icon="trash" onClick={deleteDialog.openConfirm}>
-                      {t("collections:actions.delete")}
-                    </Menu.Item>
-                  )}
-                </Menu.Content>
-              </Menu>
-            )}
+            <DeckOverflowMenu
+              triggerVariant="header"
+              ariaLabel={t("collections:actions.more_actions")}
+              onClone={collection.permissions.canClone ? () => setCloneOpen(true) : undefined}
+              onExport={
+                collection.permissions.canClone
+                  ? () =>
+                      void exportAction.exportDeck({ id: collection.id, title: collection.title })
+                  : undefined
+              }
+              isExporting={exportAction.isPending}
+              onImportSubdeck={canImportSubdeck ? () => setImportSubdeckOpen(true) : undefined}
+              onDelete={
+                collection.permissions.canDelete ? () => deleteDialog.openConfirm() : undefined
+              }
+            />
           </div>
         }
       />
@@ -703,6 +661,7 @@ export function CollectionViewPage() {
       )}
 
       <StudyLaunchDialog
+        key={`practice-${collection.id}`}
         open={practiceOpen}
         onClose={() => setPracticeOpen(false)}
         collection={collection}
@@ -710,6 +669,7 @@ export function CollectionViewPage() {
       />
 
       <ShareCollectionDialog
+        key={`share-${collection.id}`}
         open={shareOpen}
         onClose={() => setShareOpen(false)}
         collectionId={collection.id}
@@ -717,6 +677,7 @@ export function CollectionViewPage() {
       />
 
       <CloneCollectionDialog
+        key={`clone-${collection.id}`}
         open={cloneOpen}
         onClose={() => setCloneOpen(false)}
         collectionId={collection.id}

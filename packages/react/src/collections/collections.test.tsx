@@ -405,7 +405,7 @@ describe("@momiji/react/collections", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.reviewQueues() });
   });
 
-  it("supports dynamic targets in useDeleteCollection via openConfirm(target)", async () => {
+  it("supports dynamic targets in useDeleteCollection via openConfirmFor(target)", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const { url, method } = requestInfo(input, init);
       if (url.endsWith("/api/v1/collections/root_b") && method === "DELETE") {
@@ -424,7 +424,7 @@ describe("@momiji/react/collections", () => {
     expect(result.current.open).toBe(false);
     expect(result.current.target).toBeUndefined();
 
-    act(() => result.current.openConfirm(targetB));
+    act(() => result.current.openConfirmFor(targetB));
     expect(result.current.open).toBe(true);
     expect(result.current.target).toEqual(targetB);
 

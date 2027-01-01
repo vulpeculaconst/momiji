@@ -60,12 +60,16 @@ export function useDeleteCollection(
     target: resolvedTarget,
     isPending: mutation.isPending,
     error: mutation.error,
-    openConfirm: (explicitTarget?: DeletableCollection) => {
+    openConfirm: () => {
       reset();
-      const next = explicitTarget ?? collection;
-      if (next !== undefined) {
-        setActiveTarget(next);
+      if (collection !== undefined) {
+        setActiveTarget(collection);
       }
+      setOpen(true);
+    },
+    openConfirmFor: (explicitTarget: DeletableCollection) => {
+      reset();
+      setActiveTarget(explicitTarget);
       setOpen(true);
     },
     closeConfirm: () => {
