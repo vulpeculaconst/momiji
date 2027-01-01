@@ -1,7 +1,9 @@
 {
   "skip_to_content": "Zum Inhalt springen",
   "actions": {
-    "clear": "Zurücksetzen"
+    "clear": "Zurücksetzen",
+    "show_more": "Mehr anzeigen",
+    "show_less": "Weniger anzeigen"
   },
   "entity": {
     "radical": "Radikal",

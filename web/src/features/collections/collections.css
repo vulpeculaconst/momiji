@@ -5,6 +5,11 @@
     gap: var(--space-5);
   }
 
+  .collection-masthead {
+    display: grid;
+    gap: var(--space-3);
+  }
+
   .collections-head-actions {
     display: flex;
     flex-wrap: wrap;
@@ -801,6 +806,13 @@
 
     .collection-card-link {
       flex-basis: 100%;
+    }
+
+    .collection-card-desc {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
     }
   }
 

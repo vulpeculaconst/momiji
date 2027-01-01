@@ -24,6 +24,15 @@ export {
   type IconButtonVariant,
 } from "./Button/Button";
 export {
+  Collapsible,
+  type CollapsibleProps,
+  type CollapsibleSize,
+  type CollapsibleToggleState,
+  type UseCollapsibleOptions,
+  type UseCollapsibleResult,
+  useCollapsible,
+} from "./Collapsible";
+export {
   Combobox,
   type ComboboxAlign,
   type ComboboxEmptyProps,

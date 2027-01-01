@@ -30,6 +30,7 @@ import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   ApiErrorBanner,
   Button,
+  Collapsible,
   Divider,
   EmptyState,
   EntryRow,
@@ -278,134 +279,134 @@ export function CollectionViewPage() {
         </nav>
       )}
 
-      <PageHeader
-        backLink={
-          collection.ancestors.length === 0
-            ? { to: "/decks", label: t("collections:actions.back_to_collections") }
-            : undefined
-        }
-        title={collection.title}
-        titleId={headingId}
-        divider
-        actions={
-          <div className="collections-head-actions">
-            {canEnroll && (
-              <Button
-                variant="primary"
-                leadingIcon="plus"
-                disabled={enrollMutation.isPending}
-                aria-busy={enrollMutation.isPending || undefined}
-                onClick={() => void handleEnroll()}
-              >
-                {t("srs:deck.enroll")}
-              </Button>
-            )}
-            {canPractice && (
-              <Button variant="secondary" leadingIcon="play" onClick={() => setPracticeOpen(true)}>
-                {t("study:actions.practice_deck")}
-              </Button>
-            )}
-            {collection.permissions.canEdit && (
-              <Button
-                as={Link}
-                variant="secondary"
-                leadingIcon="pencil"
-                to={`/decks/${encodeURIComponent(collection.id)}/edit`}
-              >
-                {t("collections:actions.edit")}
-              </Button>
-            )}
-            {collection.permissions.canManageMembers && (
-              <Button variant="secondary" leadingIcon="users" onClick={() => setShareOpen(true)}>
-                {t("collections:actions.share")}
-              </Button>
-            )}
-            {collection.permissions.canSubscribe && (
-              <Button
-                variant="secondary"
-                leadingIcon={collection.isSubscribed ? "check" : "bookmark-shiori"}
-                aria-pressed={collection.isSubscribed}
-                aria-busy={subscribeMutation.isPending || undefined}
-                disabled={subscribeMutation.isPending}
-                onClick={() =>
-                  subscribeMutation.mutate({
-                    collectionId: collection.id,
-                    subscribe: !collection.isSubscribed,
-                  })
+      <div className="collection-masthead">
+        <PageHeader
+          backLink={
+            collection.ancestors.length === 0
+              ? { to: "/decks", label: t("collections:actions.back_to_collections") }
+              : undefined
+          }
+          title={collection.title}
+          titleId={headingId}
+          divider={false}
+          actions={
+            <div className="collections-head-actions">
+              {canEnroll && (
+                <Button
+                  variant="primary"
+                  leadingIcon="plus"
+                  disabled={enrollMutation.isPending}
+                  aria-busy={enrollMutation.isPending || undefined}
+                  onClick={() => void handleEnroll()}
+                >
+                  {t("srs:deck.enroll")}
+                </Button>
+              )}
+              {canPractice && (
+                <Button
+                  variant="secondary"
+                  leadingIcon="play"
+                  onClick={() => setPracticeOpen(true)}
+                >
+                  {t("study:actions.practice_deck")}
+                </Button>
+              )}
+              {collection.permissions.canEdit && (
+                <Button
+                  as={Link}
+                  variant="secondary"
+                  leadingIcon="pencil"
+                  to={`/decks/${encodeURIComponent(collection.id)}/edit`}
+                >
+                  {t("collections:actions.edit")}
+                </Button>
+              )}
+              {collection.permissions.canManageMembers && (
+                <Button variant="secondary" leadingIcon="users" onClick={() => setShareOpen(true)}>
+                  {t("collections:actions.share")}
+                </Button>
+              )}
+              {collection.permissions.canSubscribe && (
+                <Button
+                  variant="secondary"
+                  leadingIcon={collection.isSubscribed ? "check" : "bookmark-shiori"}
+                  aria-pressed={collection.isSubscribed}
+                  aria-busy={subscribeMutation.isPending || undefined}
+                  disabled={subscribeMutation.isPending}
+                  onClick={() =>
+                    subscribeMutation.mutate({
+                      collectionId: collection.id,
+                      subscribe: !collection.isSubscribed,
+                    })
+                  }
+                >
+                  {collection.isSubscribed
+                    ? t("collections:actions.subscribed")
+                    : t("collections:actions.subscribe")}
+                </Button>
+              )}
+              <DeckOverflowMenu
+                triggerVariant="header"
+                ariaLabel={t("collections:actions.more_actions")}
+                onClone={collection.permissions.canClone ? () => setCloneOpen(true) : undefined}
+                onExport={
+                  collection.permissions.canClone
+                    ? () =>
+                        void exportAction.exportDeck({ id: collection.id, title: collection.title })
+                    : undefined
                 }
-              >
-                {collection.isSubscribed
-                  ? t("collections:actions.subscribed")
-                  : t("collections:actions.subscribe")}
-              </Button>
-            )}
-            <DeckOverflowMenu
-              triggerVariant="header"
-              ariaLabel={t("collections:actions.more_actions")}
-              onClone={collection.permissions.canClone ? () => setCloneOpen(true) : undefined}
-              onExport={
-                collection.permissions.canClone
-                  ? () =>
-                      void exportAction.exportDeck({ id: collection.id, title: collection.title })
-                  : undefined
-              }
-              isExporting={exportAction.isPending}
-              onImportSubdeck={canImportSubdeck ? () => setImportSubdeckOpen(true) : undefined}
-              onUnenroll={
-                isEnrolledInSrs && rootCollectionId ? () => setUnenrollOpen(true) : undefined
-              }
-              onDelete={
-                collection.permissions.canDelete ? () => deleteDialog.openConfirm() : undefined
-              }
-            />
-          </div>
-        }
-      />
-
-      {!isEmptyRichDoc(descriptionDoc) && (
-        <RichTextRenderer
-          doc={descriptionDoc}
-          headingLevelOffset={0}
-          className="collection-view-description prose"
-        />
-      )}
-
-      <div className="collection-card-meta">
-        <span className="collection-card-badges">
-          <span className="badge">{t(`collections:visibility.${collection.visibility}`)}</span>
-          {deckSummaryQuery.data?.enrolled &&
-            deckSummaryQuery.data.enrollmentStatus === "active" && (
-              <span className="badge badge-success">{t("srs:deck.enrolled_badge")}</span>
-            )}
-          {deckSummaryQuery.data?.enrolled &&
-            deckSummaryQuery.data.enrollmentStatus === "paused" && (
-              <span className="badge">{t("srs:home.paused")}</span>
-            )}
-          {collection.isSubscribed && (
-            <span className="chip">
-              <Icon name="bookmark-shiori" className="icon-sm" />
-              <span>{t("collections:actions.subscribed")}</span>
-            </span>
-          )}
-        </span>
-
-        <UserIdentity
-          displayName={collection.owner.displayName}
-          username={collection.owner.username}
-          size="xs"
+                isExporting={exportAction.isPending}
+                onImportSubdeck={canImportSubdeck ? () => setImportSubdeckOpen(true) : undefined}
+                onUnenroll={
+                  isEnrolledInSrs && rootCollectionId ? () => setUnenrollOpen(true) : undefined
+                }
+                onDelete={
+                  collection.permissions.canDelete ? () => deleteDialog.openConfirm() : undefined
+                }
+              />
+            </div>
+          }
         />
 
-        <span className="collection-tabular-meta">
-          {collection.childCount > 0
-            ? `${t("collections:counts.decks", { count: collection.childCount })} · ${t("collections:counts.items", { count: collection.totalItemCount })}`
-            : t("collections:counts.items", { count: collection.itemCount })}
-        </span>
+        <div className="collection-card-meta">
+          <span className="collection-card-badges">
+            <span className="badge">{t(`collections:visibility.${collection.visibility}`)}</span>
+            {deckSummaryQuery.data?.enrolled &&
+              deckSummaryQuery.data.enrollmentStatus === "active" && (
+                <span className="badge badge-success">{t("srs:deck.enrolled_badge")}</span>
+              )}
+            {deckSummaryQuery.data?.enrolled &&
+              deckSummaryQuery.data.enrollmentStatus === "paused" && (
+                <span className="badge">{t("srs:home.paused")}</span>
+              )}
+            {collection.isSubscribed && (
+              <span className="chip">
+                <Icon name="bookmark-shiori" className="icon-sm" />
+                <span>{t("collections:actions.subscribed")}</span>
+              </span>
+            )}
+          </span>
 
-        <FormattedTime
-          value={collection.updatedAt}
-          mode="auto"
-          className="collection-tabular-meta"
-        />
+          <UserIdentity
+            displayName={collection.owner.displayName}
+            username={collection.owner.username}
+            size="xs"
+          />
+
+          <span className="collection-tabular-meta">
+            {collection.childCount > 0
+              ? `${t("collections:counts.decks", { count: collection.childCount })} · ${t("collections:counts.items", { count: collection.totalItemCount })}`
+              : t("collections:counts.items", { count: collection.itemCount })}
+          </span>
+
+          <FormattedTime
+            value={collection.updatedAt}
+            mode="auto"
+            className="collection-tabular-meta"
+          />
+        </div>
+
+        <Divider variant="section" spacing="none" />
       </div>
 
       {subscribeMutation.isError && (
@@ -424,6 +425,12 @@ export function CollectionViewPage() {
 
       {activeSessions.length > 0 && (
         <ActivePracticeSessionsBar sessions={activeSessions} showDeckTitle={false} />
+      )}
+
+      {!isEmptyRichDoc(descriptionDoc) && (
+        <Collapsible resetKey={collection.id} className="collection-view-description">
+          <RichTextRenderer doc={descriptionDoc} headingLevelOffset={0} className="prose" />
+        </Collapsible>
       )}
 
       {hasChildren && (

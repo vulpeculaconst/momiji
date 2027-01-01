@@ -1,0 +1,80 @@
+@layer components {
+  .momiji-collapsible {
+    --collapsible-max-height: 11rem;
+    interpolate-size: allow-keywords;
+    position: relative;
+    display: grid;
+    justify-items: start;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .momiji-collapsible[data-size="sm"] {
+    --collapsible-max-height: 8rem;
+  }
+
+  .momiji-collapsible[data-size="md"] {
+    --collapsible-max-height: 11rem;
+  }
+
+  .momiji-collapsible[data-size="lg"] {
+    --collapsible-max-height: 16rem;
+  }
+
+  .momiji-collapsible-cap-probe {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: 0;
+    block-size: var(--collapsible-max-height);
+    pointer-events: none;
+    visibility: hidden;
+  }
+
+  .momiji-collapsible-content {
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .momiji-collapsible-content[data-overflow="true"] {
+    block-size: auto;
+    overflow: clip;
+    overflow-clip-margin: 6px;
+    transition: block-size 260ms var(--ease-out);
+  }
+
+  .momiji-collapsible-content[data-collapsed="true"] {
+    block-size: var(--collapsible-max-height);
+    overflow-clip-margin: 0;
+    mask-image: linear-gradient(to bottom, var(--color-text) calc(100% - 3rem), transparent);
+    transition: block-size 180ms var(--ease-out);
+  }
+
+  .momiji-collapsible-toggle {
+    min-block-size: 2.75rem;
+    margin-inline-start: calc(-1 * var(--space-2));
+    padding-inline: var(--space-2);
+
+    & .icon {
+      transition: transform 180ms var(--ease-out);
+    }
+
+    &[aria-expanded="true"] .icon {
+      transform: rotate(180deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .momiji-collapsible-content[data-overflow="true"],
+    .momiji-collapsible-content[data-collapsed="true"],
+    .momiji-collapsible-toggle .icon {
+      transition: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .momiji-collapsible-content[data-collapsed="true"] {
+      mask-image: none;
+    }
+  }
+}

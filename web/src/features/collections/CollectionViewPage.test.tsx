@@ -355,6 +355,15 @@ describe("CollectionViewPage", () => {
       headerActions.querySelectorAll(":scope > a, :scope > button").length,
     ).toBeLessThanOrEqual(3);
     expect(container.querySelector(".srs-deck-panel")).not.toBeNull();
+    const mastheadMeta = container.querySelector(".collection-card-meta") as HTMLElement;
+    const srsPanel = container.querySelector(".srs-deck-panel") as HTMLElement;
+    const deckDesc = container.querySelector(".collection-view-description") as HTMLElement;
+    expect(
+      mastheadMeta.compareDocumentPosition(srsPanel) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      srsPanel.compareDocumentPosition(deckDesc) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(await screen.findByText("Studying")).toHaveClass("badge", "badge-success");
     expect(await screen.findByRole("button", { name: "Learn" })).toHaveClass("btn-primary");
 

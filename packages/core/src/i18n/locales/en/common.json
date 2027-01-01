@@ -1,7 +1,9 @@
 {
   "skip_to_content": "Skip to content",
   "actions": {
-    "clear": "Clear"
+    "clear": "Clear",
+    "show_more": "Show more",
+    "show_less": "Show less"
   },
   "entity": {
     "radical": "Radical",
