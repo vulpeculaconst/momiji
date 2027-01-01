@@ -56,12 +56,31 @@
     color: inherit;
   }
 
-  .collection-card-practice-btn {
+  .collection-card-actions {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-1);
     flex: none;
+    margin-inline-start: auto;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .collection-card-primary-action {
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
-    margin-inline-start: auto;
     white-space: nowrap;
+  }
+
+  .collection-card-action-placeholder {
+    display: inline-block;
+    min-inline-size: 5.5rem;
+    block-size: 2.75rem;
+    border-radius: var(--radius-squircle-sm);
+    background-color: var(--color-surface);
   }
 
   .collection-card-top {
@@ -769,9 +788,19 @@
     }
   }
 
+  @media (max-width: 36rem), (pointer: coarse) {
+    .collection-card-actions {
+      gap: var(--space-2);
+    }
+  }
+
   @media (max-width: 36rem) {
     .collection-card-row {
       gap: var(--space-2);
+    }
+
+    .collection-card-link {
+      flex-basis: 100%;
     }
   }
 
@@ -891,6 +920,10 @@
       border-color: GrayText;
       background-color: Canvas;
       color: GrayText;
+    }
+
+    .collection-card-action-placeholder {
+      border: 1px solid CanvasText;
     }
   }
 

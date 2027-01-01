@@ -1,66 +1,66 @@
 import "./collections.css";
 import type {
   CollectionSummaryDTO,
-  CollectionVisibility,
-  IncludeComponentsMode,
+  SRSEnrollmentDTO,
+  StudySessionSummaryDTO,
 } from "@momiji/core/api";
 import {
   COLLECTION_HUB_TABS,
   type CollectionFilterState,
   type CollectionScope,
-  canPublishCollections,
-  collectionKeys,
   countActiveCollectionFilters,
   parseCollectionFilters,
   serializeCollectionFilters,
 } from "@momiji/core/collections";
-import { type RichDoc, richDocExcerpt } from "@momiji/core/richtext";
+import type { RichDoc } from "@momiji/core/richtext";
 import CollectionPublishedEmptySvg from "@momiji/icons/collection-published-empty.svg?react";
 import CollectionSharedEmptySvg from "@momiji/icons/collection-shared-empty.svg?react";
 import CollectionSubscribedEmptySvg from "@momiji/icons/collection-subscribed-empty.svg?react";
 import CollectionWahonEmptySvg from "@momiji/icons/collection-wahon-empty.svg?react";
-import { useDebouncedSearch, useLocale } from "@momiji/react";
+import { useDebouncedSearch } from "@momiji/react";
 import { collectionListInfiniteOptions } from "@momiji/react/collections";
+import { useSRSEnrollmentsQuery } from "@momiji/react/srs";
 import { useActiveStudySessionsQuery } from "@momiji/react/study";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   type ComponentType,
-  type FormEvent,
   type SVGProps,
   useCallback,
+  useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { apiClient } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/useDocumentTitle";
 import {
   ApiErrorBanner,
   Button,
-  Divider,
   EmptyState,
-  FormattedTime,
   FormField,
   getTabId,
-  Icon,
   type IconName,
   ListPagination,
-  ModalDialog,
   PageHeader,
-  Surface,
   type TabItem,
   Tabs,
-  UserIdentity,
-  useToast,
 } from "../../ui";
-import { useAuth } from "../auth";
 import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
 import { StudyLaunchDialog } from "../study/StudyLaunchDialog";
-import { CollectionMetaFields, toApiRichDoc } from "./CollectionMetaFields";
-import { CollectionPolicyFields } from "./CollectionPolicyFields";
+import { CloneCollectionDialog } from "./CloneCollectionDialog";
+import { CreateCollectionDialog } from "./CreateCollectionDialog";
+import { type DeckHubEnrollmentState, DeckHubRow } from "./DeckHubRow";
+import { DeleteCollectionConfirm } from "./DeleteCollectionConfirm";
 import { ImportCollectionDialog } from "./ImportCollectionDialog";
+import { ShareCollectionDialog } from "./ShareCollectionDialog";
+import { useDeleteCollectionDialog } from "./useDeleteCollectionDialog";
+
+const EMPTY_ITEMS: CollectionSummaryDTO[] = [];
+const EMPTY_ENROLLMENTS: SRSEnrollmentDTO[] = [];
+const EMPTY_SESSIONS: StudySessionSummaryDTO[] = [];
 
 const HUB_TAB_ICONS: Record<CollectionScope, IconName> = {
   accessible: "layers",
@@ -81,13 +81,15 @@ const EMPTY_ART_BY_SCOPE: Record<
   published: { id: "published", Component: CollectionPublishedEmptySvg },
 };
 
+interface RowDialogState {
+  open: boolean;
+  target: CollectionSummaryDTO | null;
+}
+
+const CLOSED_DIALOG: RowDialogState = { open: false, target: null };
+
 export function CollectionsHubPage() {
-  const { t } = useTranslation(["collections", "common", "study"]);
-  const locale = useLocale();
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const toast = useToast();
+  const { t } = useTranslation(["collections", "common"]);
 
   const headingId = useId();
   const tabBaseId = useId();
@@ -127,68 +129,101 @@ export function CollectionsHubPage() {
   const collectionsQuery = useInfiniteQuery(
     collectionListInfiniteOptions(apiClient, effectiveFilters),
   );
+  const enrollmentsQuery = useSRSEnrollmentsQuery();
   const activeSessionsQuery = useActiveStudySessionsQuery();
-  const activeSessions = activeSessionsQuery.data?.items ?? [];
+  const activeSessions = activeSessionsQuery.data?.items ?? EMPTY_SESSIONS;
 
   const items = useMemo(
-    () => collectionsQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    () => collectionsQuery.data?.pages.flatMap((page) => page.items) ?? EMPTY_ITEMS,
     [collectionsQuery.data],
   );
   const total = collectionsQuery.data?.pages[0]?.total ?? 0;
   const activeFilterCount = countActiveCollectionFilters(effectiveFilters);
 
+  const enrollmentById = useMemo(() => {
+    const map = new Map<string, SRSEnrollmentDTO>();
+    for (const enrollment of enrollmentsQuery.data?.items ?? EMPTY_ENROLLMENTS) {
+      map.set(enrollment.rootCollectionId, enrollment);
+    }
+    return map;
+  }, [enrollmentsQuery.data?.items]);
+
+  const resolveEnrollmentState = (collectionId: string): DeckHubEnrollmentState => {
+    if (enrollmentsQuery.isPending) {
+      return "loading";
+    }
+    if (enrollmentsQuery.isError) {
+      return "error";
+    }
+    const enrollment = enrollmentById.get(collectionId);
+    if (!enrollment) {
+      return "unenrolled";
+    }
+    return enrollment.status;
+  };
+
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [practiceTarget, setPracticeTarget] = useState<CollectionSummaryDTO | null>(null);
-  const [newTitle, setNewTitle] = useState("");
-  const [newDescription, setNewDescription] = useState<RichDoc | null>(null);
-  const [newVisibility, setNewVisibility] = useState<CollectionVisibility>("private");
-  const [newIncludeComponents, setNewIncludeComponents] = useState<IncludeComponentsMode>("none");
-  const [newSkipEarlier, setNewSkipEarlier] = useState(true);
-  const [newEnabledLocales, setNewEnabledLocales] = useState<string[]>([locale]);
-  const [newPrimaryLocale, setNewPrimaryLocale] = useState<string>(locale);
 
-  const allowPublish = canPublishCollections(user);
+  // Retain target while closing so ModalDialog stays mounted to restore focus to the row trigger.
+  const [practiceDialog, setPracticeDialog] = useState<RowDialogState>(CLOSED_DIALOG);
+  const [shareDialog, setShareDialog] = useState<RowDialogState>(CLOSED_DIALOG);
+  const [cloneDialog, setCloneDialog] = useState<RowDialogState>(CLOSED_DIALOG);
+  const [importSubdeckDialog, setImportSubdeckDialog] = useState<RowDialogState>(CLOSED_DIALOG);
+  const [deleteTargetIsNested, setDeleteTargetIsNested] = useState(false);
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      apiClient.collections.create({
-        title: newTitle.trim(),
-        description: newDescription ? toApiRichDoc(newDescription) : undefined,
-        visibility: allowPublish ? newVisibility : "private",
-        settings: {
-          defaultIncludeComponents: newIncludeComponents,
-          defaultSkipEarlierItems: newSkipEarlier,
-          enabledLocales: newEnabledLocales,
-          primaryLocale: newPrimaryLocale,
-        },
-      }),
-    onSuccess: async (created) => {
-      setCreateOpen(false);
-      await queryClient.invalidateQueries({ queryKey: collectionKeys.lists() });
-      toast.show(t("collections:form.created_toast", { title: created.title }), "success");
-      void navigate(`/decks/${encodeURIComponent(created.id)}/edit`);
+  const rowLinkRefs = useRef(new Map<string, HTMLAnchorElement>());
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingFocusAfterDeleteRef = useRef<{
+    deletedId: string;
+    fallbackIds: string[];
+  } | null>(null);
+
+  const deleteDialog = useDeleteCollectionDialog(undefined, {
+    navigateOnDelete: false,
+    onAfterDelete: (deleted) => {
+      const idx = items.findIndex((item) => item.id === deleted.id);
+      const fallbackIds: string[] = [];
+      if (idx >= 0) {
+        const nextItem = items[idx + 1];
+        const prevItem = items[idx - 1];
+        if (nextItem) {
+          fallbackIds.push(nextItem.id);
+        }
+        if (prevItem) {
+          fallbackIds.push(prevItem.id);
+        }
+      }
+      pendingFocusAfterDeleteRef.current = { deletedId: deleted.id, fallbackIds };
     },
   });
 
-  const handleOpenCreate = () => {
-    createMutation.reset();
-    setNewTitle("");
-    setNewDescription(null);
-    setNewVisibility("private");
-    setNewIncludeComponents("none");
-    setNewSkipEarlier(true);
-    setNewEnabledLocales([locale]);
-    setNewPrimaryLocale(locale);
-    setCreateOpen(true);
-  };
-
-  const handleCreateSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!newTitle.trim()) {
+  useEffect(() => {
+    const pending = pendingFocusAfterDeleteRef.current;
+    if (!pending) {
       return;
     }
-    createMutation.mutate();
+    if (items.some((item) => item.id === pending.deletedId)) {
+      return;
+    }
+    pendingFocusAfterDeleteRef.current = null;
+    for (const candidateId of pending.fallbackIds) {
+      const el = rowLinkRefs.current.get(candidateId);
+      if (el?.isConnected) {
+        el.focus({ preventScroll: true });
+        return;
+      }
+    }
+    searchInputRef.current?.focus({ preventScroll: true });
+  }, [items]);
+
+  const handleOpenDelete = (collection: CollectionSummaryDTO) => {
+    setDeleteTargetIsNested(collection.childCount > 0);
+    deleteDialog.openConfirmFor({
+      id: collection.id,
+      title: collection.title,
+      parentId: null,
+    });
   };
 
   const clearFilters = () => {
@@ -227,7 +262,7 @@ export function CollectionsHubPage() {
       </Button>
     ) : activeScope === "mine" ? (
       <>
-        <Button variant="primary" leadingIcon="plus" onClick={handleOpenCreate}>
+        <Button variant="primary" leadingIcon="plus" onClick={() => setCreateOpen(true)}>
           {t("collections:hub.new_collection")}
         </Button>
         <Button as={Link} to="/guides/deck-authoring" variant="ghost" leadingIcon="book-open">
@@ -252,7 +287,7 @@ export function CollectionsHubPage() {
             <Button variant="secondary" leadingIcon="upload" onClick={() => setImportOpen(true)}>
               {t("collections:actions.import")}
             </Button>
-            <Button variant="primary" leadingIcon="plus" onClick={handleOpenCreate}>
+            <Button variant="primary" leadingIcon="plus" onClick={() => setCreateOpen(true)}>
               {t("collections:hub.new_collection")}
             </Button>
           </div>
@@ -281,6 +316,7 @@ export function CollectionsHubPage() {
           <FormField as="search" className="collections-search-field">
             <FormField.Label>{t("collections:hub.filters.search_label")}</FormField.Label>
             <FormField.Input
+              ref={searchInputRef}
               type="search"
               startIcon="search"
               placeholder={t("collections:hub.filters.search_placeholder")}
@@ -337,69 +373,25 @@ export function CollectionsHubPage() {
 
         {items.length > 0 && (
           <ul className="collections-list">
-            {items.map((col) => {
-              // CollectionSummaryDTO.itemCount is already the recursive subtree total.
-              const canPractice = col.itemCount > 0;
-              const descriptionExcerpt = richDocExcerpt(col.description as RichDoc | null, 180);
-              return (
-                <li key={col.id} className="collection-card-row">
-                  <Link
-                    className="collection-card-link"
-                    to={`/decks/${encodeURIComponent(col.id)}`}
-                  >
-                    <div className="collection-card-top">
-                      <span className="collection-card-title">{col.title}</span>
-                      <span className="collection-card-badges">
-                        <span className="badge">
-                          {t(`collections:visibility.${col.visibility}`)}
-                        </span>
-                        {col.isSubscribed && (
-                          <span className="chip">
-                            <Icon name="bookmark-shiori" className="icon-sm" />
-                            <span>{t("collections:actions.subscribed")}</span>
-                          </span>
-                        )}
-                      </span>
-                    </div>
-
-                    {descriptionExcerpt && (
-                      <p className="collection-card-desc prose">{descriptionExcerpt}</p>
-                    )}
-
-                    <div className="collection-card-meta">
-                      <UserIdentity
-                        displayName={col.owner.displayName}
-                        username={col.owner.username}
-                        size="xs"
-                      />
-
-                      <span className="collection-tabular-meta">
-                        {col.childCount > 0
-                          ? `${t("collections:counts.decks", { count: col.childCount })} · ${t("collections:counts.items", { count: col.itemCount })}`
-                          : t("collections:counts.items", { count: col.itemCount })}
-                      </span>
-
-                      <FormattedTime
-                        value={col.updatedAt}
-                        mode="auto"
-                        className="collection-tabular-meta"
-                      />
-                    </div>
-                  </Link>
-
-                  {canPractice && (
-                    <Button
-                      variant="secondary"
-                      className="collection-card-practice-btn"
-                      aria-label={t("study:actions.practice_aria", { title: col.title })}
-                      onClick={() => setPracticeTarget(col)}
-                    >
-                      {t("study:actions.practice")}
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
+            {items.map((col) => (
+              <DeckHubRow
+                key={col.id}
+                collection={col}
+                enrollmentState={resolveEnrollmentState(col.id)}
+                linkRef={(el) => {
+                  if (el) {
+                    rowLinkRefs.current.set(col.id, el);
+                  } else {
+                    rowLinkRefs.current.delete(col.id);
+                  }
+                }}
+                onPractice={(target) => setPracticeDialog({ open: true, target })}
+                onShare={(target) => setShareDialog({ open: true, target })}
+                onClone={(target) => setCloneDialog({ open: true, target })}
+                onImportSubdeck={(target) => setImportSubdeckDialog({ open: true, target })}
+                onDelete={handleOpenDelete}
+              />
+            ))}
           </ul>
         )}
 
@@ -414,103 +406,61 @@ export function CollectionsHubPage() {
         )}
       </div>
 
-      {practiceTarget && (
+      {practiceDialog.target && (
         <StudyLaunchDialog
-          open
-          onClose={() => setPracticeTarget(null)}
-          collection={practiceTarget}
-          activeSessions={activeSessions.filter((s) => s.source.collectionId === practiceTarget.id)}
+          key={`practice-${practiceDialog.target.id}`}
+          open={practiceDialog.open}
+          onClose={() => setPracticeDialog((prev) => ({ ...prev, open: false }))}
+          collection={practiceDialog.target}
+          activeSessions={activeSessions.filter(
+            (s) => s.source.collectionId === practiceDialog.target?.id,
+          )}
         />
       )}
 
+      {shareDialog.target && (
+        <ShareCollectionDialog
+          key={`share-${shareDialog.target.id}`}
+          open={shareDialog.open}
+          onClose={() => setShareDialog((prev) => ({ ...prev, open: false }))}
+          collectionId={shareDialog.target.id}
+          collectionTitle={shareDialog.target.title}
+        />
+      )}
+
+      {cloneDialog.target && (
+        <CloneCollectionDialog
+          key={`clone-${cloneDialog.target.id}`}
+          open={cloneDialog.open}
+          onClose={() => setCloneDialog((prev) => ({ ...prev, open: false }))}
+          collectionId={cloneDialog.target.id}
+          initialTitle={cloneDialog.target.title}
+          initialDescription={cloneDialog.target.description as RichDoc | null}
+        />
+      )}
+
+      {importSubdeckDialog.target && (
+        <ImportCollectionDialog
+          key={`import-${importSubdeckDialog.target.id}`}
+          open={importSubdeckDialog.open}
+          onClose={() => setImportSubdeckDialog((prev) => ({ ...prev, open: false }))}
+          parentId={importSubdeckDialog.target.id}
+          parentTitle={importSubdeckDialog.target.title}
+        />
+      )}
+
+      <DeleteCollectionConfirm
+        open={deleteDialog.open}
+        collectionTitle={deleteDialog.target?.title ?? ""}
+        isNested={deleteTargetIsNested}
+        isPending={deleteDialog.isPending}
+        error={deleteDialog.error}
+        onConfirm={deleteDialog.confirmDelete}
+        onCancel={deleteDialog.closeConfirm}
+      />
+
       <ImportCollectionDialog open={importOpen} onClose={() => setImportOpen(false)} />
-
-      <ModalDialog
-        open={createOpen}
-        onClose={() => {
-          createMutation.reset();
-          setCreateOpen(false);
-        }}
-        busy={createMutation.isPending}
-        size="md"
-        title={t("collections:form.create_title")}
-      >
-        {createOpen && (
-          <form onSubmit={handleCreateSubmit}>
-            <ModalDialog.Body className="collection-dialog-form">
-              <CollectionMetaFields
-                title={newTitle}
-                onTitleChange={setNewTitle}
-                description={newDescription}
-                onDescriptionChange={setNewDescription}
-                descriptionEditorVariant="compact"
-                error={createMutation.error}
-                disabled={createMutation.isPending}
-              />
-
-              <Surface variant="well" tone="recessed" padding="none" radius="squircle-sm">
-                <details className="collections-details">
-                  <summary className="collections-details-summary">
-                    <Icon name="sliders" className="icon-sm" />
-                    <span>{t("collections:form.more_options")}</span>
-                  </summary>
-                  <Divider variant="inset" spacing="none" />
-                  <div className="collections-details-body">
-                    <CollectionPolicyFields
-                      variant="modal"
-                      showVisibility={allowPublish}
-                      visibility={newVisibility}
-                      onVisibilityChange={setNewVisibility}
-                      allowPublishedOption={allowPublish}
-                      defaultIncludeComponents={newIncludeComponents}
-                      onDefaultIncludeComponentsChange={setNewIncludeComponents}
-                      defaultSkipEarlier={newSkipEarlier}
-                      onDefaultSkipEarlierChange={setNewSkipEarlier}
-                      enabledLocales={newEnabledLocales}
-                      onEnabledLocalesChange={setNewEnabledLocales}
-                      primaryLocale={newPrimaryLocale}
-                      onPrimaryLocaleChange={setNewPrimaryLocale}
-                      error={createMutation.error}
-                      disabled={createMutation.isPending}
-                    />
-                  </div>
-                </details>
-              </Surface>
-
-              {createMutation.isError && (
-                <ApiErrorBanner
-                  error={createMutation.error}
-                  namespace="collections"
-                  highlightedFields={
-                    allowPublish ? ["title", "description", "visibility"] : ["title", "description"]
-                  }
-                />
-              )}
-            </ModalDialog.Body>
-
-            <ModalDialog.Footer>
-              <Button
-                variant="ghost"
-                disabled={createMutation.isPending}
-                onClick={() => {
-                  createMutation.reset();
-                  setCreateOpen(false);
-                }}
-              >
-                {t("collections:actions.cancel")}
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={createMutation.isPending || !newTitle.trim()}
-                aria-busy={createMutation.isPending || undefined}
-              >
-                {t("collections:form.create_submit")}
-              </Button>
-            </ModalDialog.Footer>
-          </form>
-        )}
-      </ModalDialog>
+      <CreateCollectionDialog open={createOpen} onClose={() => setCreateOpen(false)} />
     </section>
   );
 }
