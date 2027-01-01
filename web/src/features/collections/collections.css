@@ -77,7 +77,7 @@
 
   .collection-card-action-placeholder {
     display: inline-block;
-    min-inline-size: 5.5rem;
+    min-inline-size: 6.5rem;
     block-size: 2.75rem;
     border-radius: var(--radius-squircle-sm);
     background-color: var(--color-surface);

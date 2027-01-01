@@ -195,5 +195,33 @@ describe("Menu", () => {
 
     fireEvent.click(editLink);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    // Space activates link menu items and closes the menu.
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Edit" }), { key: " " });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("blocks click and menu close on aria-disabled link items", async () => {
+    const onDisabledClick = vi.fn();
+    await renderWithI18n(
+      <MemoryRouter>
+        <Menu>
+          <Menu.Trigger>Actions</Menu.Trigger>
+          <Menu.Content ariaLabel="Actions">
+            <Menu.Item as={Link} to="/locked" aria-disabled="true" onClick={onDisabledClick}>
+              Locked
+            </Menu.Item>
+          </Menu.Content>
+        </Menu>
+      </MemoryRouter>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Actions" });
+    fireEvent.click(trigger);
+    const locked = screen.getByRole("menuitem", { name: "Locked" });
+    fireEvent.click(locked);
+    expect(onDisabledClick).not.toHaveBeenCalled();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
   });
 });

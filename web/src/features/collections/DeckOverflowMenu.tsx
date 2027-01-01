@@ -18,6 +18,7 @@ export interface DeckOverflowMenuProps {
   onExport?: () => void;
   isExporting?: boolean;
   onImportSubdeck?: () => void;
+  onUnenroll?: () => void;
   onDelete?: () => void;
 }
 
@@ -39,15 +40,23 @@ export function DeckOverflowMenu({
   onExport,
   isExporting = false,
   onImportSubdeck,
+  onUnenroll,
   onDelete,
 }: DeckOverflowMenuProps) {
-  const { t } = useTranslation(["collections", "study"]);
+  const { t } = useTranslation(["collections", "study", "srs"]);
 
   const studyGroup: ReactNode[] = [];
   if (onPractice) {
     studyGroup.push(
       <Menu.Item key="practice" icon="play" onClick={onPractice}>
         {t("study:actions.practice")}
+      </Menu.Item>,
+    );
+  }
+  if (onUnenroll) {
+    studyGroup.push(
+      <Menu.Item key="unenroll" icon="log-out" onClick={onUnenroll}>
+        {t("srs:configure.unenroll")}
       </Menu.Item>,
     );
   }
@@ -73,6 +82,7 @@ export function DeckOverflowMenu({
         key="subscribe"
         icon={isSubscribed ? "x-circle" : "bookmark-shiori"}
         disabled={isSubscribing}
+        aria-busy={isSubscribing || undefined}
         onClick={onToggleSubscribe}
       >
         {isSubscribed ? t("collections:actions.unsubscribe") : t("collections:actions.subscribe")}
@@ -90,7 +100,13 @@ export function DeckOverflowMenu({
   }
   if (onExport) {
     transferGroup.push(
-      <Menu.Item key="export" icon="download" disabled={isExporting} onClick={onExport}>
+      <Menu.Item
+        key="export"
+        icon="download"
+        disabled={isExporting}
+        aria-busy={isExporting || undefined}
+        onClick={onExport}
+      >
         {isExporting ? t("collections:actions.exporting") : t("collections:actions.export_json")}
       </Menu.Item>,
     );

@@ -1,6 +1,7 @@
 import type { CollectionDetailDTO } from "@momiji/core/api";
 import { collectionKeys } from "@momiji/core/collections";
 import { srsKeys } from "@momiji/core/srs";
+import { studyKeys } from "@momiji/core/study";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useApiClient } from "../api/ApiClientProvider.js";
@@ -32,13 +33,20 @@ export function useDeleteCollection(
     mutationFn: (target) => apiClient.collections.remove(target.id),
     onSuccess: async (_data, deleted) => {
       setOpen(false);
+      queryClient.removeQueries({
+        queryKey: collectionKeys.detail(deleted.id),
+        exact: true,
+      });
       const invalidations: Promise<unknown>[] = [
         queryClient.invalidateQueries({ queryKey: collectionKeys.lists() }),
         queryClient.invalidateQueries({ queryKey: srsKeys.enrollments() }),
+        queryClient.invalidateQueries({ queryKey: srsKeys.cardsRoot() }),
         queryClient.invalidateQueries({ queryKey: srsKeys.summary() }),
         queryClient.invalidateQueries({ queryKey: srsKeys.deckSummaries() }),
         queryClient.invalidateQueries({ queryKey: srsKeys.lessonCandidatesRoot() }),
+        queryClient.invalidateQueries({ queryKey: srsKeys.lessonSessionLists() }),
         queryClient.invalidateQueries({ queryKey: srsKeys.reviewQueues() }),
+        queryClient.invalidateQueries({ queryKey: studyKeys.lists() }),
       ];
       if (deleted.parentId) {
         invalidations.push(

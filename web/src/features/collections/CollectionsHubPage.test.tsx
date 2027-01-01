@@ -575,7 +575,7 @@ describe("CollectionsHubPage accessibility & security", () => {
     expect(parentBtn).toHaveClass("btn", "btn-secondary");
     expect(parentBtn.closest("a")).toBeNull();
     const parentRow = parentBtn.closest("li") as HTMLElement;
-    expect(within(parentRow).getByText("Enrolled")).toHaveClass("badge", "badge-success");
+    expect(within(parentRow).getByText("Studying")).toHaveClass("badge", "badge-success");
     await user.click(within(parentRow).getByRole("button", { name: "More actions for Genki I" }));
     expect(screen.queryByRole("menuitem", { name: "Practice" })).not.toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Edit" })).toHaveAttribute(
@@ -589,8 +589,8 @@ describe("CollectionsHubPage accessibility & security", () => {
     const pausedRow = pausedBtn.closest("li") as HTMLElement;
     expect(within(pausedRow).getByText("Paused")).toHaveClass("badge");
 
-    // Unenrolled deck: inline Enroll + Practice inside overflow menu.
-    const enrollBtn = screen.getByRole("button", { name: "Enroll JLPT N4 in SRS" });
+    // Unenrolled deck: inline Add to Study + Practice inside overflow menu.
+    const enrollBtn = screen.getByRole("button", { name: "Add JLPT N4 to Study" });
     expect(enrollBtn).toHaveClass("btn", "btn-secondary");
     const unenrolledRow = enrollBtn.closest("li") as HTMLElement;
     await user.click(
@@ -729,16 +729,16 @@ describe("CollectionsHubPage accessibility & security", () => {
     );
 
     await renderDecksRoutes("/decks");
-    const enrollA = await screen.findByRole("button", { name: "Enroll Deck A in SRS" });
-    const enrollB = screen.getByRole("button", { name: "Enroll Deck B in SRS" });
+    const enrollA = await screen.findByRole("button", { name: "Add Deck A to Study" });
+    const enrollB = screen.getByRole("button", { name: "Add Deck B to Study" });
 
     enrollA.focus();
     await user.click(enrollA);
 
-    // Per-row pending state: Deck A shows Enrolling… disabled; Deck B stays enabled.
+    // Per-row pending state: Deck A shows Adding… disabled; Deck B stays enabled.
     await waitFor(() => {
       expect(enrollA).toBeDisabled();
-      expect(enrollA).toHaveTextContent("Enrolling…");
+      expect(enrollA).toHaveTextContent("Adding…");
     });
     expect(enrollB).not.toBeDisabled();
 
@@ -747,13 +747,13 @@ describe("CollectionsHubPage accessibility & security", () => {
     const practiceA = await screen.findByRole("button", { name: "Practice Deck A" });
     expect(enrollPayloads).toEqual([{ id: "col_a", body: { status: "active" } }]);
     const rowA = practiceA.closest("li") as HTMLElement;
-    expect(within(rowA).getByText("Enrolled")).toHaveClass("badge", "badge-success");
+    expect(within(rowA).getByText("Studying")).toHaveClass("badge", "badge-success");
     await waitFor(() => {
       expect(document.activeElement).toBe(practiceA);
     });
 
     const toastRegion = screen.getByRole("region", { name: "Notifications" });
-    expect(within(toastRegion).getByText("Enrolled Deck A in SRS")).toBeInTheDocument();
+    expect(within(toastRegion).getByText("Added Deck A to Study")).toBeInTheDocument();
     await user.click(within(toastRegion).getByRole("button", { name: "Go to Study" }));
     await waitFor(() => {
       expect(screen.getByTestId("router-location")).toHaveTextContent(/^\/$/);
@@ -788,7 +788,9 @@ describe("CollectionsHubPage accessibility & security", () => {
     const { container } = await renderDecksRoutes("/decks");
     expect(await screen.findByText("Loading Deck")).toBeInTheDocument();
     expect(container.querySelector(".collection-card-action-placeholder")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Enroll Loading Deck/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Add Loading Deck to Study/ }),
+    ).not.toBeInTheDocument();
 
     shouldFail = true;
     releaseEnrollments();
@@ -956,5 +958,201 @@ describe("CollectionsHubPage accessibility & security", () => {
     });
     expect(container.querySelectorAll("[style]:not(.toast)")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("un-enrolls an enrolled deck from the overflow menu with lazy unique-card count and error fallback", async () => {
+    const user = userEvent.setup();
+    let isEnrolled = true;
+    let releaseSummary!: () => void;
+    const summaryGate = new Promise<void>((resolve) => {
+      releaseSummary = resolve;
+    });
+    let summaryHits = 0;
+    let summaryShouldFail = false;
+    const deleteCalls: string[] = [];
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/collections", () =>
+        HttpResponse.json({
+          items: [makeSummary({ id: "col_enr", title: "Enrolled Deck", itemCount: 12 })],
+          total: 1,
+        }),
+      ),
+      http.get("*/api/v1/srs/enrollments", () =>
+        HttpResponse.json({
+          items: isEnrolled
+            ? [
+                {
+                  rootCollectionId: "col_enr",
+                  title: "Enrolled Deck",
+                  accessible: true,
+                  status: "active",
+                  priority: 0,
+                  dailyNewFacetsLimit: null,
+                  localeOverride: null,
+                  primaryLocale: "en",
+                  enabledLocales: ["en"],
+                  overrideCardTypes: false,
+                  enabledCardTypes: [],
+                  effectiveCardTypes: ["kanji_meaning"],
+                  createdAt: "2026-12-22T10:00:00Z",
+                  updatedAt: "2026-12-22T10:00:00Z",
+                },
+              ]
+            : [],
+        }),
+      ),
+      http.get("*/api/v1/srs/decks/col_enr/summary", async () => {
+        summaryHits += 1;
+        await summaryGate;
+        if (summaryShouldFail) {
+          return HttpResponse.json({ code: "internal", message: "Oops" }, { status: 500 });
+        }
+        return HttpResponse.json({
+          collectionId: "col_enr",
+          enrolled: true,
+          enrollmentStatus: "active",
+          totalEntries: 12,
+          knownEntries: 2,
+          learnedEntries: 2,
+          inProgressEntries: 2,
+          newEntries: 6,
+          suspendedEntries: 0,
+          dueReviewFacets: 3,
+          newFacets: 6,
+          uniqueActiveCardCount: 4,
+        });
+      }),
+      http.delete("*/api/v1/srs/enrollments/col_enr", ({ request }) => {
+        deleteCalls.push(request.url);
+        isEnrolled = false;
+        return new Response(null, { status: 204 });
+      }),
+    );
+
+    const { container } = await renderDecksRoutes("/decks");
+    const trigger = await screen.findByRole("button", {
+      name: "More actions for Enrolled Deck",
+    });
+    // Zero upfront deck-summary requests before opening Remove from Study.
+    expect(summaryHits).toBe(0);
+
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitem", { name: "Remove from Study" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Remove from Study?" });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Checking unique cards…");
+    const confirmBtn = within(dialog).getByRole("button", { name: "Remove from Study" });
+    expect(confirmBtn).toBeDisabled();
+
+    releaseSummary();
+
+    const checkbox = await within(dialog).findByRole("checkbox", {
+      name: "Also suspend 4 unique cards",
+    });
+    expect(confirmBtn).not.toBeDisabled();
+    await user.click(checkbox);
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(deleteCalls).toHaveLength(1);
+    });
+    expect(deleteCalls[0]).toContain("suspendUnique=true");
+    expect(
+      await screen.findByRole("button", { name: "Add Enrolled Deck to Study" }),
+    ).toBeInTheDocument();
+
+    // Unenrolled deck no longer shows Remove from Study in ⋮.
+    await user.click(trigger);
+    expect(screen.queryByRole("menuitem", { name: "Remove from Study" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    // Confirm summary error still keeps Remove from Study usable with reassuring note + Retry.
+    summaryShouldFail = true;
+    isEnrolled = true;
+    cleanup();
+    await renderDecksRoutes("/decks");
+    const trigger2 = await screen.findByRole("button", {
+      name: "More actions for Enrolled Deck",
+    });
+    await user.click(trigger2);
+    await user.click(screen.getByRole("menuitem", { name: "Remove from Study" }));
+    const dialog2 = await screen.findByRole("dialog", { name: "Remove from Study?" });
+    expect(await within(dialog2).findByRole("alert")).toBeInTheDocument();
+    expect(within(dialog2).getByText(/Could not check deck-only cards/)).toBeInTheDocument();
+    expect(within(dialog2).getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(within(dialog2).getByRole("button", { name: "Remove from Study" })).not.toBeDisabled();
+    expect(container.querySelectorAll("[style]:not(.toast)")).toHaveLength(0);
+  });
+
+  it("focuses the search input when deleting the last remaining deck and surfaces enroll/subscribe error toasts", async () => {
+    const user = userEvent.setup();
+    let deleted = false;
+
+    server.use(
+      ...mswAuthHandlers(),
+      http.get("*/api/v1/study/sessions", () => HttpResponse.json({ items: [], total: 0 })),
+      http.get("*/api/v1/srs/enrollments", () => HttpResponse.json({ items: [] })),
+      http.get("*/api/v1/collections", () =>
+        HttpResponse.json({
+          items: deleted
+            ? []
+            : [
+                makeSummary({
+                  id: "col_only",
+                  title: "Only Deck",
+                  itemCount: 5,
+                  childCount: 0,
+                  permissions: {
+                    canEdit: true,
+                    canDelete: true,
+                    canManageMembers: false,
+                    canChangeVisibility: false,
+                    canSubscribe: true,
+                    canClone: false,
+                  },
+                }),
+              ],
+          total: deleted ? 0 : 1,
+        }),
+      ),
+      http.put("*/api/v1/srs/enrollments/col_only", () =>
+        HttpResponse.json({ code: "internal", message: "Nope" }, { status: 500 }),
+      ),
+      http.put("*/api/v1/collections/col_only/subscription", () =>
+        HttpResponse.json({ code: "internal", message: "Nope" }, { status: 500 }),
+      ),
+      http.delete("*/api/v1/collections/col_only", () => {
+        deleted = true;
+        return new Response(null, { status: 204 });
+      }),
+    );
+
+    await renderDecksRoutes("/decks");
+    await user.click(await screen.findByRole("button", { name: "Add Only Deck to Study" }));
+    const toastRegion = await screen.findByRole("region", { name: "Notifications" });
+    expect(
+      await within(toastRegion).findByText("Could not add deck to Study."),
+    ).toBeInTheDocument();
+
+    const trigger = screen.getByRole("button", { name: "More actions for Only Deck" });
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitem", { name: "Subscribe" }));
+    expect(
+      await within(toastRegion).findByText("Could not update subscription."),
+    ).toBeInTheDocument();
+
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const deleteDialog = await screen.findByRole("dialog", { name: "Delete deck?" });
+    await user.click(within(deleteDialog).getByRole("button", { name: "Delete" }));
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search decks" });
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: /Only Deck/ })).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(searchInput);
+    });
   });
 });

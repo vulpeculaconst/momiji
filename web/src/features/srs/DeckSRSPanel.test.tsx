@@ -120,7 +120,7 @@ describe("DeckSRSPanel", () => {
   it("renders read-only coverage summary without Enroll button when unenrolled with prior progress", async () => {
     const { container } = await renderPanel(baseSummary);
     expect(screen.getByText("5 known · 5 learning · 15 new")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Enroll" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to Study" })).not.toBeInTheDocument();
     expect(container.querySelectorAll("[style]")).toHaveLength(0);
     expect(await axe(container)).toHaveNoViolations();
   });

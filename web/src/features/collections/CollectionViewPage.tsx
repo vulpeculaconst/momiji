@@ -1,6 +1,6 @@
 import "./collections.css";
 import "./deckAuthoring.css";
-import type { CollectionItemDTO, OverlayEntryKind } from "@momiji/core/api";
+import type { CollectionItemDTO, OverlayEntryKind, StudySessionSummaryDTO } from "@momiji/core/api";
 import {
   buildUnifiedDeckEntries,
   COLLECTION_LIMITS,
@@ -44,6 +44,7 @@ import {
   UserIdentity,
   useToast,
 } from "../../ui";
+import { UnenrollDeckDialog } from "../srs";
 import { DeckSRSPanel } from "../srs/DeckSRSPanel";
 import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
 import { StudyLaunchDialog } from "../study/StudyLaunchDialog";
@@ -65,6 +66,7 @@ import { useDeckExportAction } from "./useDeckExportAction";
 import { useDeleteCollectionDialog } from "./useDeleteCollectionDialog";
 
 const EMPTY_ITEMS: CollectionItemDTO[] = [];
+const EMPTY_SESSIONS: StudySessionSummaryDTO[] = [];
 
 export function CollectionViewPage() {
   const { collectionId } = useParams<{ collectionId: string }>();
@@ -79,6 +81,7 @@ export function CollectionViewPage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
   const [importSubdeckOpen, setImportSubdeckOpen] = useState(false);
+  const [unenrollOpen, setUnenrollOpen] = useState(false);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [openKanjiIds, setOpenKanjiIds] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -87,6 +90,21 @@ export function CollectionViewPage() {
   const resetEnroll = enrollMutation.reset;
   const resetSubscribe = subscribeMutation.reset;
 
+  const search = useDebouncedSearch(
+    debouncedQuery,
+    useCallback((nextQ) => {
+      setDebouncedQuery(nextQ);
+    }, []),
+  );
+  const { resetInput: resetSearchInput } = search;
+
+  const detailQuery = useQuery(collectionDetailQueryOptions(apiClient, collectionId, locale));
+
+  const collection = detailQuery.data;
+  const deleteDialog = useDeleteCollectionDialog(collection);
+  const closeDeleteConfirmRef = useRef(deleteDialog.closeConfirm);
+  closeDeleteConfirmRef.current = deleteDialog.closeConfirm;
+
   const prevCollectionIdRef = useRef(collectionId);
   useEffect(() => {
     if (prevCollectionIdRef.current !== collectionId) {
@@ -94,25 +112,17 @@ export function CollectionViewPage() {
       setShareOpen(false);
       setCloneOpen(false);
       setImportSubdeckOpen(false);
+      setUnenrollOpen(false);
       setPracticeOpen(false);
       setOpenKanjiIds(new Set());
       setKindFilter("");
       setDebouncedQuery(undefined);
+      resetSearchInput();
       resetEnroll();
       resetSubscribe();
+      closeDeleteConfirmRef.current();
     }
-  }, [collectionId, resetEnroll, resetSubscribe]);
-
-  const search = useDebouncedSearch(
-    debouncedQuery,
-    useCallback((nextQ) => {
-      setDebouncedQuery(nextQ);
-    }, []),
-  );
-
-  const detailQuery = useQuery(collectionDetailQueryOptions(apiClient, collectionId, locale));
-
-  const collection = detailQuery.data;
+  }, [collectionId, resetEnroll, resetSearchInput, resetSubscribe]);
 
   const canFetchSrs = Boolean(collection && collection.totalItemCount > 0);
   const deckSummaryQuery = useSRSDeckSummaryQuery(collectionId, canFetchSrs);
@@ -128,7 +138,7 @@ export function CollectionViewPage() {
   );
 
   const activeSessionsQuery = useActiveStudySessionsQuery(collectionId, Boolean(collection));
-  const activeSessions = activeSessionsQuery.data?.items ?? [];
+  const activeSessions = activeSessionsQuery.data?.items ?? EMPTY_SESSIONS;
 
   useDocumentTitle(
     collection
@@ -172,7 +182,6 @@ export function CollectionViewPage() {
     [t],
   );
 
-  const deleteDialog = useDeleteCollectionDialog(collection);
   const exportAction = useDeckExportAction();
 
   const handleEnroll = async () => {
@@ -316,6 +325,7 @@ export function CollectionViewPage() {
                 variant="secondary"
                 leadingIcon={collection.isSubscribed ? "check" : "bookmark-shiori"}
                 aria-pressed={collection.isSubscribed}
+                aria-busy={subscribeMutation.isPending || undefined}
                 disabled={subscribeMutation.isPending}
                 onClick={() =>
                   subscribeMutation.mutate({
@@ -341,6 +351,9 @@ export function CollectionViewPage() {
               }
               isExporting={exportAction.isPending}
               onImportSubdeck={canImportSubdeck ? () => setImportSubdeckOpen(true) : undefined}
+              onUnenroll={
+                isEnrolledInSrs && rootCollectionId ? () => setUnenrollOpen(true) : undefined
+              }
               onDelete={
                 collection.permissions.canDelete ? () => deleteDialog.openConfirm() : undefined
               }
@@ -360,6 +373,14 @@ export function CollectionViewPage() {
       <div className="collection-card-meta">
         <span className="collection-card-badges">
           <span className="badge">{t(`collections:visibility.${collection.visibility}`)}</span>
+          {deckSummaryQuery.data?.enrolled &&
+            deckSummaryQuery.data.enrollmentStatus === "active" && (
+              <span className="badge badge-success">{t("srs:deck.enrolled_badge")}</span>
+            )}
+          {deckSummaryQuery.data?.enrolled &&
+            deckSummaryQuery.data.enrollmentStatus === "paused" && (
+              <span className="badge">{t("srs:home.paused")}</span>
+            )}
           {collection.isSubscribed && (
             <span className="chip">
               <Icon name="bookmark-shiori" className="icon-sm" />
@@ -695,9 +716,24 @@ export function CollectionViewPage() {
         />
       )}
 
+      {rootCollectionId && (
+        <UnenrollDeckDialog
+          key={`unenroll-${rootCollectionId}`}
+          open={unenrollOpen}
+          collectionId={rootCollectionId}
+          deckTitle={rootCollectionTitle}
+          uniqueActiveCardCount={
+            collection.ancestors.length === 0
+              ? deckSummaryQuery.data?.uniqueActiveCardCount
+              : undefined
+          }
+          onClose={() => setUnenrollOpen(false)}
+        />
+      )}
+
       <DeleteCollectionConfirm
         open={deleteDialog.open}
-        collectionTitle={collection.title}
+        collectionTitle={deleteDialog.target?.title ?? collection.title}
         isNested={hasChildren || collection.depth > 0}
         isPending={deleteDialog.isPending}
         error={deleteDialog.error}

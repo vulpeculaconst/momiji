@@ -48,6 +48,7 @@ import {
   type TabItem,
   Tabs,
 } from "../../ui";
+import { UnenrollDeckDialog } from "../srs";
 import { ActivePracticeSessionsBar } from "../study/ActivePracticeSessionsBar";
 import { StudyLaunchDialog } from "../study/StudyLaunchDialog";
 import { CloneCollectionDialog } from "./CloneCollectionDialog";
@@ -170,11 +171,14 @@ export function CollectionsHubPage() {
   const [shareDialog, setShareDialog] = useState<RowDialogState>(CLOSED_DIALOG);
   const [cloneDialog, setCloneDialog] = useState<RowDialogState>(CLOSED_DIALOG);
   const [importSubdeckDialog, setImportSubdeckDialog] = useState<RowDialogState>(CLOSED_DIALOG);
+  const [unenrollDialog, setUnenrollDialog] = useState<RowDialogState>(CLOSED_DIALOG);
   const [deleteTargetIsNested, setDeleteTargetIsNested] = useState(false);
 
   const rowLinkRefs = useRef(new Map<string, HTMLAnchorElement>());
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const pendingFocusAfterDeleteRef = useRef<{
+  // Capture neighbor IDs BEFORE delete mutation/invalidation runs so list refetches cannot race.
+  const preDeleteFallbacksRef = useRef<Map<string, string[]>>(new Map());
+  const [pendingFocusAfterDelete, setPendingFocusAfterDelete] = useState<{
     deletedId: string;
     fallbackIds: string[];
   } | null>(null);
@@ -182,32 +186,22 @@ export function CollectionsHubPage() {
   const deleteDialog = useDeleteCollectionDialog(undefined, {
     navigateOnDelete: false,
     onAfterDelete: (deleted) => {
-      const idx = items.findIndex((item) => item.id === deleted.id);
-      const fallbackIds: string[] = [];
-      if (idx >= 0) {
-        const nextItem = items[idx + 1];
-        const prevItem = items[idx - 1];
-        if (nextItem) {
-          fallbackIds.push(nextItem.id);
-        }
-        if (prevItem) {
-          fallbackIds.push(prevItem.id);
-        }
-      }
-      pendingFocusAfterDeleteRef.current = { deletedId: deleted.id, fallbackIds };
+      const fallbackIds = preDeleteFallbacksRef.current.get(deleted.id) ?? [];
+      preDeleteFallbacksRef.current.delete(deleted.id);
+      setPendingFocusAfterDelete({ deletedId: deleted.id, fallbackIds });
     },
   });
 
   useEffect(() => {
-    const pending = pendingFocusAfterDeleteRef.current;
-    if (!pending) {
+    if (!pendingFocusAfterDelete) {
       return;
     }
-    if (items.some((item) => item.id === pending.deletedId)) {
+    if (items.some((item) => item.id === pendingFocusAfterDelete.deletedId)) {
       return;
     }
-    pendingFocusAfterDeleteRef.current = null;
-    for (const candidateId of pending.fallbackIds) {
+    const { fallbackIds } = pendingFocusAfterDelete;
+    setPendingFocusAfterDelete(null);
+    for (const candidateId of fallbackIds) {
       const el = rowLinkRefs.current.get(candidateId);
       if (el?.isConnected) {
         el.focus({ preventScroll: true });
@@ -215,9 +209,22 @@ export function CollectionsHubPage() {
       }
     }
     searchInputRef.current?.focus({ preventScroll: true });
-  }, [items]);
+  }, [items, pendingFocusAfterDelete]);
 
   const handleOpenDelete = (collection: CollectionSummaryDTO) => {
+    const idx = items.findIndex((item) => item.id === collection.id);
+    const fallbackIds: string[] = [];
+    if (idx >= 0) {
+      const nextItem = items[idx + 1];
+      const prevItem = items[idx - 1];
+      if (nextItem) {
+        fallbackIds.push(nextItem.id);
+      }
+      if (prevItem) {
+        fallbackIds.push(prevItem.id);
+      }
+    }
+    preDeleteFallbacksRef.current.set(collection.id, fallbackIds);
     setDeleteTargetIsNested(collection.childCount > 0);
     deleteDialog.openConfirmFor({
       id: collection.id,
@@ -389,6 +396,7 @@ export function CollectionsHubPage() {
                 onShare={(target) => setShareDialog({ open: true, target })}
                 onClone={(target) => setCloneDialog({ open: true, target })}
                 onImportSubdeck={(target) => setImportSubdeckDialog({ open: true, target })}
+                onUnenroll={(target) => setUnenrollDialog({ open: true, target })}
                 onDelete={handleOpenDelete}
               />
             ))}
@@ -446,6 +454,16 @@ export function CollectionsHubPage() {
           onClose={() => setImportSubdeckDialog((prev) => ({ ...prev, open: false }))}
           parentId={importSubdeckDialog.target.id}
           parentTitle={importSubdeckDialog.target.title}
+        />
+      )}
+
+      {unenrollDialog.target && (
+        <UnenrollDeckDialog
+          key={`unenroll-${unenrollDialog.target.id}`}
+          open={unenrollDialog.open}
+          collectionId={unenrollDialog.target.id}
+          deckTitle={unenrollDialog.target.title}
+          onClose={() => setUnenrollDialog((prev) => ({ ...prev, open: false }))}
         />
       )}
 

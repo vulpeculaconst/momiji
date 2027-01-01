@@ -66,8 +66,9 @@ type MenuItemRouterLinkProps = {
   to: To;
   href?: never;
   type?: never;
-} & Omit<LinkProps, keyof MenuItemOwnProps | "type"> & {
+} & Omit<LinkProps, keyof MenuItemOwnProps | "type" | "role"> & {
     ref?: Ref<HTMLAnchorElement>;
+    role?: "menuitem";
   };
 
 export type MenuItemProps =
@@ -162,15 +163,35 @@ function MenuContent({ ariaLabel, ariaLabelledBy, className, children }: MenuCon
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
-    if (!isOpen) {
+    const menu = menuRef.current;
+    if (!isOpen || !menu) {
       return;
     }
-    const items = getEnabledMenuItems(menuRef.current);
-    const active =
-      items.find((item) => item === document.activeElement) ??
-      items.find((item) => item.tabIndex === 0) ??
-      items[0];
-    syncMenuRovingTabIndex(items, active);
+    if (!menu) {
+      return;
+    }
+    const sync = () => {
+      const items = getEnabledMenuItems(menu);
+      const active =
+        items.find((item) => item === document.activeElement) ??
+        items.find((item) => item.tabIndex === 0) ??
+        items[0];
+      syncMenuRovingTabIndex(items, active);
+    };
+    sync();
+    if (typeof MutationObserver === "undefined") {
+      return;
+    }
+    const observer = new MutationObserver(sync);
+    observer.observe(menu, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "aria-disabled"],
+    });
+    return () => {
+      observer.disconnect();
+    };
   }, [isOpen]);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -234,6 +255,25 @@ function MenuContent({ ariaLabel, ariaLabelledBy, className, children }: MenuCon
   );
 }
 
+function isAriaDisabledValue(value: unknown): boolean {
+  return value === true || value === "true";
+}
+
+function handleLinkMenuItemKeyDown<T extends HTMLAnchorElement>(
+  event: ReactKeyboardEvent<T>,
+  ariaDisabled: boolean,
+  onKeyDown?: (event: ReactKeyboardEvent<T>) => void,
+) {
+  onKeyDown?.(event);
+  if (event.defaultPrevented || isImeComposingEvent(event.nativeEvent) || event.key !== " ") {
+    return;
+  }
+  event.preventDefault();
+  if (!ariaDisabled) {
+    event.currentTarget.click();
+  }
+}
+
 /**
  * Accessible `role="menuitem"` action item supporting `"button"` (default), `"a"`, and
  * React Router `Link`. Closes the enclosing menu on click by default.
@@ -250,6 +290,7 @@ function MenuItem(props: MenuItemProps) {
   const close = usePopoverClose();
   const itemClasses = className ? `momiji-menu-item ${className}` : "momiji-menu-item";
   const dataVariant = variant === "danger" ? "danger" : undefined;
+  const ariaDisabled = isAriaDisabledValue(props["aria-disabled"]);
   const content = (
     <>
       {icon && <Icon name={icon} className="icon-sm" />}
@@ -269,17 +310,22 @@ function MenuItem(props: MenuItemProps) {
       to: _to,
       type: _type,
       onClick,
+      onKeyDown,
       ...anchorProps
     } = props;
     return (
-      // biome-ignore lint/a11y/useKeyWithClickEvents: native <a href> activates on Enter and dispatches click
       <a
         {...anchorProps}
         role="menuitem"
         className={itemClasses}
         data-variant={dataVariant}
+        onKeyDown={(event) => handleLinkMenuItemKeyDown(event, ariaDisabled, onKeyDown)}
         // biome-ignore lint/a11y/useValidAnchor: genuine navigation anchor that closes the enclosing menu on click
         onClick={(event) => {
+          if (ariaDisabled) {
+            event.preventDefault();
+            return;
+          }
           onClick?.(event);
           if (closeOnClick && !event.defaultPrevented) {
             close();
@@ -303,20 +349,26 @@ function MenuItem(props: MenuItemProps) {
       href: _href,
       type: _type,
       onClick,
+      onKeyDown,
       ...linkProps
     } = props;
     return (
       <Link
-        role={role}
+        {...linkProps}
+        role="menuitem"
         className={itemClasses}
         data-variant={dataVariant}
+        onKeyDown={(event) => handleLinkMenuItemKeyDown(event, ariaDisabled, onKeyDown)}
         onClick={(event) => {
+          if (ariaDisabled) {
+            event.preventDefault();
+            return;
+          }
           onClick?.(event);
           if (closeOnClick && !event.defaultPrevented) {
             close();
           }
         }}
-        {...linkProps}
       >
         {content}
       </Link>
@@ -339,17 +391,21 @@ function MenuItem(props: MenuItemProps) {
   } = props;
   return (
     <button
+      {...buttonProps}
       type={type}
       role={role}
       className={itemClasses}
       data-variant={dataVariant}
       onClick={(event) => {
+        if (ariaDisabled) {
+          event.preventDefault();
+          return;
+        }
         onClick?.(event);
         if (closeOnClick && !event.defaultPrevented) {
           close();
         }
       }}
-      {...buttonProps}
     >
       {content}
     </button>

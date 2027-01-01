@@ -746,7 +746,7 @@ describe("Momiji React App", () => {
     expect(await screen.findByRole("heading", { name: "Decks" })).toBeInTheDocument();
     expect(screen.getByTestId("app-location")).toHaveTextContent("/decks");
 
-    fireEvent.click(await screen.findByRole("link", { name: /Core N5/ }));
+    fireEvent.click(await screen.findByRole("link", { name: /^Core N5/ }));
     expect(await screen.findByRole("heading", { name: "Core N5" })).toBeInTheDocument();
     expect(screen.getByTestId("app-location")).toHaveTextContent("/decks/col_1");
 

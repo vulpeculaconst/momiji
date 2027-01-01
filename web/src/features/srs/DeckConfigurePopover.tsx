@@ -266,7 +266,7 @@ export function DeckConfigurePopover({
               <Button
                 variant="danger-ghost"
                 size="sm"
-                leadingIcon="trash"
+                leadingIcon="log-out"
                 onClick={() => {
                   close();
                   setUnenrollOpen(true);

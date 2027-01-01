@@ -301,14 +301,14 @@ describe("SRSHomeDashboard", () => {
     expect(within(dialog).getByRole("button", { name: "Increase daily cap" })).toBeDisabled();
     expect(patchBody).toBeNull();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Un-enroll deck" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove from Study" }));
 
-    const confirmDialog = await screen.findByRole("dialog", { name: "Un-enroll deck?" });
+    const confirmDialog = await screen.findByRole("dialog", { name: "Remove from Study?" });
     const suspendBox = within(confirmDialog).getByRole("checkbox", {
       name: "Also suspend 4 unique cards",
     });
     fireEvent.click(suspendBox);
-    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Un-enroll deck" }));
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Remove from Study" }));
 
     await waitFor(() => {
       expect(deletedUrl).toContain("suspendUnique=true");

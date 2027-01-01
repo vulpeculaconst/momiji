@@ -1,6 +1,7 @@
 import { createApiClient } from "@momiji/core/api";
 import { collectionKeys } from "@momiji/core/collections";
 import { srsKeys } from "@momiji/core/srs";
+import { studyKeys } from "@momiji/core/study";
 import {
   QueryClient,
   QueryClientProvider,
@@ -376,6 +377,7 @@ describe("@momiji/react/collections", () => {
     });
     const { queryClient, wrapper } = setup(fetchMock);
     const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+    const removeSpy = vi.spyOn(queryClient, "removeQueries");
     const onDeleted = vi.fn();
     const collection = { id: "child_1", title: "Child", parentId: "parent_1" };
 
@@ -394,15 +396,22 @@ describe("@momiji/react/collections", () => {
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(collection));
     expect(result.current.open).toBe(false);
+    expect(removeSpy).toHaveBeenCalledWith({
+      queryKey: collectionKeys.detail("child_1"),
+      exact: true,
+    });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: collectionKeys.lists() });
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: collectionKeys.detail("parent_1"),
     });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.enrollments() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.cardsRoot() });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.summary() });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.deckSummaries() });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.lessonCandidatesRoot() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.lessonSessionLists() });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: srsKeys.reviewQueues() });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: studyKeys.lists() });
   });
 
   it("supports dynamic targets in useDeleteCollection via openConfirmFor(target)", async () => {

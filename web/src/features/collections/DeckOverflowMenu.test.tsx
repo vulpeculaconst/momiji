@@ -37,6 +37,7 @@ describe("DeckOverflowMenu", () => {
     const onClone = vi.fn();
     const onExport = vi.fn();
     const onImportSubdeck = vi.fn();
+    const onUnenroll = vi.fn();
     const onDelete = vi.fn();
 
     const { container } = await renderMenu(
@@ -51,6 +52,7 @@ describe("DeckOverflowMenu", () => {
         onClone={onClone}
         onExport={onExport}
         onImportSubdeck={onImportSubdeck}
+        onUnenroll={onUnenroll}
         onDelete={onDelete}
       />,
     );
@@ -65,6 +67,7 @@ describe("DeckOverflowMenu", () => {
     const items = screen.getAllByRole("menuitem");
     expect(items.map((el) => el.textContent?.trim())).toEqual([
       "Practice",
+      "Remove from Study",
       "Edit",
       "Share",
       "Subscribe",
@@ -78,8 +81,18 @@ describe("DeckOverflowMenu", () => {
     expect(editLink.tagName).toBe("A");
     expect(editLink).toHaveAttribute("href", "/decks/col_1/edit");
 
+    const unenrollItem = screen.getByRole("menuitem", { name: "Remove from Study" });
+    expect(unenrollItem).not.toHaveAttribute("data-variant", "danger");
+
     const deleteItem = screen.getByRole("menuitem", { name: "Delete" });
     expect(deleteItem).toHaveAttribute("data-variant", "danger");
+
+    fireEvent.click(unenrollItem);
+    expect(onUnenroll).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Practice" }));
+    expect(onPractice).toHaveBeenCalledTimes(1);
 
     expect(await axe(container)).toHaveNoViolations();
   });

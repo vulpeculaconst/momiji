@@ -171,6 +171,7 @@
   .srs-unenroll-body {
     display: grid;
     gap: var(--space-3);
+    min-block-size: 4.5rem;
   }
 
   /* =========================================================================

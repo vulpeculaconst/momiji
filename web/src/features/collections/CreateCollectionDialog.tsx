@@ -2,7 +2,7 @@ import "./collections.css";
 import type { CollectionVisibility, IncludeComponentsMode } from "@momiji/core/api";
 import { canPublishCollections, collectionKeys } from "@momiji/core/collections";
 import type { RichDoc } from "@momiji/core/richtext";
-import { useLocale } from "@momiji/react";
+import { useApiFieldError, useLocale } from "@momiji/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,6 +26,7 @@ export function CreateCollectionDialog({ open, onClose }: CreateCollectionDialog
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
+  const fieldError = useApiFieldError("collections");
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState<RichDoc | null>(null);
@@ -34,6 +35,7 @@ export function CreateCollectionDialog({ open, onClose }: CreateCollectionDialog
   const [skipEarlier, setSkipEarlier] = useState(true);
   const [enabledLocales, setEnabledLocales] = useState<string[]>([locale]);
   const [primaryLocale, setPrimaryLocale] = useState<string>(locale);
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
   const allowPublish = canPublishCollections(user);
 
@@ -80,8 +82,15 @@ export function CreateCollectionDialog({ open, onClose }: CreateCollectionDialog
       setSkipEarlier(true);
       setEnabledLocales([locale]);
       setPrimaryLocale(locale);
+      setOptionsOpen(false);
     }
   }, [locale, open, resetCreate]);
+
+  useEffect(() => {
+    if (allowPublish && fieldError(createMutation.error, "visibility")) {
+      setOptionsOpen(true);
+    }
+  }, [allowPublish, createMutation.error, fieldError]);
 
   const handleClose = () => {
     resetCreate();
@@ -90,7 +99,7 @@ export function CreateCollectionDialog({ open, onClose }: CreateCollectionDialog
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!title.trim()) {
+    if (createMutation.isPending || !title.trim()) {
       return;
     }
     createMutation.mutate();
@@ -118,7 +127,11 @@ export function CreateCollectionDialog({ open, onClose }: CreateCollectionDialog
             />
 
             <Surface variant="well" tone="recessed" padding="none" radius="squircle-sm">
-              <details className="collections-details">
+              <details
+                className="collections-details"
+                open={optionsOpen}
+                onToggle={(event) => setOptionsOpen(event.currentTarget.open)}
+              >
                 <summary className="collections-details-summary">
                   <Icon name="sliders" className="icon-sm" />
                   <span>{t("form.more_options")}</span>

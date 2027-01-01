@@ -20,6 +20,7 @@ export interface DeckHubRowProps {
   onShare: (collection: CollectionSummaryDTO) => void;
   onClone: (collection: CollectionSummaryDTO) => void;
   onImportSubdeck: (collection: CollectionSummaryDTO) => void;
+  onUnenroll: (collection: CollectionSummaryDTO) => void;
   onDelete: (collection: CollectionSummaryDTO) => void;
 }
 
@@ -36,6 +37,7 @@ export function DeckHubRow({
   onShare,
   onClone,
   onImportSubdeck,
+  onUnenroll,
   onDelete,
 }: DeckHubRowProps) {
   const { t } = useTranslation(["collections", "study", "srs"]);
@@ -52,16 +54,21 @@ export function DeckHubRow({
   // Restore focus to the swapped Practice button once enrollment settles as active,
   // unless the user intentionally moved focus elsewhere while the request was in flight.
   useEffect(() => {
-    if (restoreFocusAfterEnrollRef.current && enrollmentState === "active") {
+    if (
+      restoreFocusAfterEnrollRef.current &&
+      (enrollmentState === "active" || enrollmentState === "paused" || enrollmentState === "error")
+    ) {
       restoreFocusAfterEnrollRef.current = false;
-      const active = document.activeElement;
-      if (
-        !active ||
-        active === document.body ||
-        active === document.documentElement ||
-        active === primaryActionRef.current
-      ) {
-        primaryActionRef.current?.focus({ preventScroll: true });
+      if (enrollmentState !== "error") {
+        const active = document.activeElement;
+        if (
+          !active ||
+          active === document.body ||
+          active === document.documentElement ||
+          active === primaryActionRef.current
+        ) {
+          primaryActionRef.current?.focus({ preventScroll: true });
+        }
       }
     }
   }, [enrollmentState]);
@@ -224,8 +231,14 @@ export function DeckHubRow({
               : undefined
           }
           isExporting={exportAction.isPending}
+          // /decks only lists root collections (depth === 0), so nested import is always within maxDepth.
           onImportSubdeck={
             collection.permissions.canEdit ? () => onImportSubdeck(collection) : undefined
+          }
+          onUnenroll={
+            enrollmentState === "active" || enrollmentState === "paused"
+              ? () => onUnenroll(collection)
+              : undefined
           }
           onDelete={collection.permissions.canDelete ? () => onDelete(collection) : undefined}
         />

@@ -263,7 +263,7 @@ describe("CollectionViewPage", () => {
 
     // Header actions (unenrolled): Enroll is primary, Practice deck/Edit/Share are secondary (<= 4 direct controls; Enroll disappears once enrolled).
     const headerActions = container.querySelector(".collections-head-actions") as HTMLElement;
-    const enrollBtn = await within(headerActions).findByRole("button", { name: "Enroll" });
+    const enrollBtn = await within(headerActions).findByRole("button", { name: "Add to Study" });
     expect(
       headerActions.querySelectorAll(":scope > a, :scope > button").length,
     ).toBeLessThanOrEqual(4);
@@ -345,21 +345,26 @@ describe("CollectionViewPage", () => {
     });
     expect(enrolledBody).toEqual({ status: "active" });
     const toastRegion = screen.getByRole("region", { name: "Notifications" });
-    expect(await within(toastRegion).findByText("Enrolled Genki I in SRS")).toBeInTheDocument();
+    expect(await within(toastRegion).findByText("Added Genki I to Study")).toBeInTheDocument();
     await waitFor(() => {
       expect(
-        within(headerActions).queryByRole("button", { name: "Enroll" }),
+        within(headerActions).queryByRole("button", { name: "Add to Study" }),
       ).not.toBeInTheDocument();
     });
     expect(
       headerActions.querySelectorAll(":scope > a, :scope > button").length,
     ).toBeLessThanOrEqual(3);
     expect(container.querySelector(".srs-deck-panel")).not.toBeNull();
+    expect(await screen.findByText("Studying")).toHaveClass("badge", "badge-success");
     expect(await screen.findByRole("button", { name: "Learn" })).toHaveClass("btn-primary");
 
-    // Open More actions overflow menu -> verify divider precedes Delete, then trigger Delete error inside ConfirmDialog
+    // Open More actions overflow menu -> verify Remove from Study (neutral) and divider precede Delete, then trigger Delete error inside ConfirmDialog
     fireEvent.click(within(headerActions).getByRole("button", { name: "More actions" }));
     const overflowMenu = screen.getByRole("menu", { name: "More actions" });
+    const removeFromStudy = within(overflowMenu).getByRole("menuitem", {
+      name: "Remove from Study",
+    });
+    expect(removeFromStudy).not.toHaveAttribute("data-variant", "danger");
     const menuDivider = overflowMenu.querySelector("hr.momiji-menu-divider");
     const deleteItem = within(overflowMenu).getByRole("menuitem", { name: "Delete" });
     expect(menuDivider).not.toBeNull();

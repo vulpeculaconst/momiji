@@ -21,20 +21,21 @@
       background-color var(--duration-fast) var(--ease-out),
       color var(--duration-fast) var(--ease-out);
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled):not([aria-disabled="true"]) {
       background-color: var(--color-wash-hover);
     }
 
-    &:disabled {
+    &:disabled,
+    &[aria-disabled="true"] {
       opacity: 1;
       color: var(--color-text-muted);
       cursor: not-allowed;
     }
 
-    &[data-variant="danger"]:not(:disabled) {
+    &[data-variant="danger"]:not(:disabled):not([aria-disabled="true"]) {
       color: var(--color-danger);
 
-      &:hover:not(:disabled) {
+      &:hover:not(:disabled):not([aria-disabled="true"]) {
         background-color: var(--color-danger-bg);
       }
     }
@@ -60,13 +61,14 @@
   }
 
   @media (forced-colors: active) {
-    .momiji-menu-item:hover:not(:disabled) {
+    .momiji-menu-item:hover:not(:disabled):not([aria-disabled="true"]) {
       forced-color-adjust: none;
       background-color: Highlight;
       color: HighlightText;
     }
 
-    .momiji-menu-item:disabled {
+    .momiji-menu-item:disabled,
+    .momiji-menu-item[aria-disabled="true"] {
       color: GrayText;
     }
 

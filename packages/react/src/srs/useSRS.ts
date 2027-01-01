@@ -175,8 +175,8 @@ export function useUpsertSRSEnrollmentMutation() {
 
   return useMutation<SRSEnrollmentDTO, Error, UpsertSRSEnrollmentVariables>({
     mutationFn: ({ collectionId, body }) => apiClient.srs.upsertEnrollment(collectionId, body),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: srsKeys.enrollments() });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: srsKeys.enrollments() });
       invalidateCoverageAndQueues(queryClient);
     },
   });
