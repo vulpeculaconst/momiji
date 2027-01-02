@@ -1,59 +1,40 @@
 # Frontend Gotchas
-> Hard-won React 19, TanStack Query v5, dialog/IME, CSP, and Workbox edge cases in Momiji.
+> Hard-won React 19, TanStack Query, dialog/IME, and CSP footguns in Momiji, plus easy-to-miss UI conventions.
 
-**Read when:** Editing forms, modals, popovers, query/mutation hooks, keyboard shortcuts, drag-and-drop lists, or Vite/Workbox PWA config in `web/`.
+**Read when:** Editing forms, modals, popovers, query/mutation hooks, keyboard shortcuts, or drag-and-drop lists in `web/`.
 
-## Rules
-| Do | Don't |
-|---|---|
-| Define module-level `EMPTY_*` constants (e.g. `const EMPTY_ITEMS: Item[] = []`) as fallbacks for query data passed into `useEffect` hooks that call `mutation.reset()`. | Pass inline `query.data?.items ?? []` into a `useEffect` calling `mutation.reset()`—TanStack Query v5 notifies observers on new refs, causing `Maximum update depth exceeded` and test hangs. |
-| Gate dialog resets on an `open: true -> false` transition ref (`wasOpenRef`), guard draft `useEffect` syncs against dirty state or pending reorder/write mutations (`isPending`), and clear local optimistic overrides on mutation `onError`/`onSettled` (not only on close). | Reset drafts unconditionally on query refetches (clobbers unsaved edits or in-flight reorders), or leave failed optimistic overrides visible until a popover/dialog closes. |
-| Wrap `<ModalDialog.Body>` and `<ModalDialog.Footer>` inside the `<form>`, placing `Save`/`Cancel` in `<ModalDialog.Footer>` so actions stay sticky. | Put `Save`/`Cancel` at the bottom of scrollable modal body content where they fall below the fold. |
-| Wire field errors with `role="alert"` (`FormField.Error`, `FieldErrorText`, `CollectionFieldError`); omit or return `null` from top-level `"Please check the highlighted fields."` banners when every `422 validation.failed` issue is already highlighted inline. | Show a redundant top-level summary banner alongside inline field errors that already cover every `422 validation.failed` issue. |
-| Pin clear controls inside fields with zero layout shift (`FormField.Input`/`Textarea` inset `×`; trailing `Clear` text inside `TokenChipInput` to avoid duplicate-`×` ambiguity). | Shift field geometry when a clear control mounts/unmounts, or put an `×` clear icon inside chip inputs that already render `×` per chip. |
-| Restore focus explicitly via a user-triggered ref guard when a mode toggle unmounts its trigger (`Edit` ↔ `Save`/`Cancel`, `Manage readings` ↔ `Done`). | Drop focus to `document.body` after toggling a control that unmounts itself. |
-| Guard global study keyboard shortcuts against `event.isComposing \|\| event.keyCode === 229 \|\| event.defaultPrevented`; inside a `<form>`, call `event.preventDefault()` alongside `isImeComposingEvent`. | Handle `Enter` or study hotkeys without IME guards—WebKit `keyCode === 229` can fire an implicit form submit mid-composition. |
-| Build `@dnd-kit` `<SortableList>` motion with `useLayoutEffect` CSSOM `--dnd-transform`/`--dnd-transition`, localized `announcements`, `aria-live` step feedback, and narrow-container two-band wrapping so `375px` mobile rows stay readable. | Pass `@dnd-kit` transforms via inline `style={...}`, skip screen-reader announcements, or force single-row layouts that overflow or crush text at `375px`. |
-| Render popovers in the Top Layer (`popover="manual"`) so ancestor `overflow` cannot clip them, and guard `<dialog>` backdrop clicks when a descendant `[popover]:popover-open` is active. | Nest overflow-clipped popovers inside `<dialog>` or let a click that dismisses an open popover bubble into closing the parent `<dialog>`. |
-| Keep `.woff`/`.woff2` out of Workbox `globPatterns` (rely on `vite.config.ts` `CacheFirst` `runtimeCaching`) and keep `navigateFallbackDenylist` excluding `/^\/api(?:\/|$)/` and `/^\/healthz$/`. | Precache `.woff`/`.woff2` in `globPatterns` (200+ CJK subsets installed up front) or let SPA fallback capture `/api` or `/healthz`. |
-| Format both canonical and custom readings with `formatReadingDisplay` dot notation (`た.べます`), omit redundant `Kun`/`On` tags on chips where hiragana vs. katakana is already clear, and avoid repeating a kanji glyph in a heading beside an emblem that already displays it. | Mix okurigana formats (`た.べる` vs. `た（べます）`), stamp redundant `Kun`/`On` labels onto kana chips, or duplicate the kanji character in both an emblem and the adjacent title. |
-| Scope `display: grid`/`flex` on `<Popover.Content className="...">` to `&:where(:popover-open, .\:popover-open, [data-open="true"])` (it shares the element with `.momiji-popover-panel { display: none }`), and clamp `position-area` popovers with `max-block-size: calc(100% - var(--space-2))` | Put unconditional `display: grid`/`flex` on a custom popover panel class, or use `100dvb` inside `position-area` (can clip below the anchor on short viewports) |
-| Reuse `.check-row` (`web/src/styles/components/primitives.css`) for checkboxes to preserve carved squircles, `44×44px` hitboxes, dashed `:disabled`, and `forced-colors` `Highlight` | Create custom `<input type="checkbox">` wrapper classes with raw browser checkboxes |
+## Runtime, Browser & Library Footguns
+| Symptom / Trigger | Cause | Fix |
+|---|---|---|
+| `Maximum update depth exceeded` or hang in `useEffect` calling `mutation.reset()` | Inline `query.data?.items ?? []` creates a new array reference on every render | Define module-level `EMPTY_*` constants (e.g. `const EMPTY_ITEMS: Item[] = []`) as fallbacks for query data |
+| Dialog/editor draft resets on refetch, or failed optimistic overrides linger until close | Unconditional draft resets on query refetches, or missing error/settled cleanup | Gate resets on `open: true -> false` (`wasOpenRef`), dirty state, pending mutations (`isPending`), or an explicit `resetKey`; clear optimistic overrides on `onError`/`onSettled` |
+| Implicit `<form>` submit or stray study hotkey fires mid-IME composition (WebKit `keyCode === 229`) | `Enter` or global shortcut handlers run without checking IME composition state | Guard global shortcuts against `event.isComposing \|\| event.keyCode === 229 \|\| event.defaultPrevented`; inside a `<form>`, call `event.preventDefault()` alongside `isImeComposingEvent` |
+| `@dnd-kit` `<SortableList>` violates CSP, drops screen-reader feedback, or overflows at `375px` | Inline `style={...}` transforms, missing `announcements`, or forced single-row layouts at `375px` | Apply `--dnd-transform`/`--dnd-transition` via `useLayoutEffect` CSSOM, add localized `announcements` and `aria-live` step feedback, and use `375px` two-band wrapping |
+| Popover clipped by ancestor `overflow`, or dismissing a popover closes the parent `<dialog>` | Overflow-clipped nesting inside `<dialog>`, or unguarded `<dialog>` backdrop clicks while a popover is open | Render popovers in the Top Layer (`popover="manual"`) and guard `<dialog>` backdrop clicks when a descendant `[popover]:popover-open` is active |
+| Custom `<Popover.Content className="...">` stays visible when closed, or clips on short viewports | Unconditional `display: grid`/`flex` overrides `.momiji-popover-panel { display: none }`, or `100dvb` inside `position-area` exceeds available space | Scope `display: grid`/`flex` to `&:where(:popover-open, .\:popover-open, [data-open="true"])`, and clamp `position-area` with `max-block-size: calc(100% - var(--space-2))` |
+| Focus drops to `document.body` after toggling a control | Mode toggle unmounted its trigger | Restore focus via a user-triggered ref guard ([accessibility-i18n.md](./accessibility-i18n.md)) |
+| SW install caches 200+ CJK fonts or captures `/api`/`/healthz` | `.woff`/`.woff2` in Workbox `globPatterns` or missing `navigateFallbackDenylist` | Remove font globs from `globPatterns` and add `/api`/`/healthz` to `navigateFallbackDenylist` ([styling-csp.md](./styling-csp.md)) |
 
 ```tsx
 const EMPTY_ITEMS: Item[] = [];
 const wasOpenRef = useRef(open);
-
 useEffect(() => {
-  if (wasOpenRef.current && !open) {
-    mutation.reset();
-    resetDraft();
-  }
+  if (wasOpenRef.current && !open) { mutation.reset(); resetDraft(); }
   wasOpenRef.current = open;
 }, [open, mutation, resetDraft]);
 ```
 
 ```tsx
-if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) {
-  return;
-}
+if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
 // Inside a <form> onKeyDown handler for Enter:
-if (event.key === "Enter" && isImeComposingEvent(event)) {
-  event.preventDefault();
-}
+if (event.key === "Enter" && isImeComposingEvent(event)) event.preventDefault();
 ```
 
-## Checklist
-- [ ] No inline `?? []` fallback feeds a `useEffect` that calls `mutation.reset()`; `EMPTY_*` constants are module-level.
-- [ ] Dialog/editor draft resets are gated on `wasOpenRef` (`true -> false`), dirty state, pending mutations (`isPending`), or an explicit `resetKey`; local optimistic overrides clear on `onError`/`onSettled`.
-- [ ] Modal `<form>` wraps both `<ModalDialog.Body>` and `<ModalDialog.Footer>`.
-- [ ] Inline `422 validation.failed` errors use `role="alert"` and suppress duplicate top-level banners.
-- [ ] Clear controls cause zero reflow (`Clear` text inside `TokenChipInput`), and unmounting mode toggles restore focus via a ref guard.
-- [ ] Study shortcuts and `<form>` `Enter` handlers guard against IME composition (`isComposing`, `keyCode === 229`, `defaultPrevented`).
-- [ ] `<SortableList>` uses CSSOM `--dnd-transform`/`--dnd-transition`, localized `announcements`, `aria-live`, and `375px` two-band wrapping.
-- [ ] Popovers inside `<dialog>` use Top Layer and guard backdrop clicks against descendant `[popover]:popover-open`.
-- [ ] Workbox excludes `.woff`/`.woff2` from `globPatterns` and excludes `/^\/api(?:\/|$)/` and `/^\/healthz$/` in `navigateFallbackDenylist`.
-- [ ] Custom `<Popover.Content>` classes scope `display: grid`/`flex` to open states only and clamp `position-area` height against `100%`; checkboxes reuse `.check-row`.
-- [ ] If unconstrained Vitest hits 5s JSDOM timeouts under heavy parallel CPU load, re-run with `npm --workspace @momiji/web run test -- --maxWorkers=2` (see `../SKILL.md`).
+## Easy-to-Miss UI Conventions
+- **Sticky modal footer:** Wrap both `<ModalDialog.Body>` and `<ModalDialog.Footer>` inside the `<form>`, placing `Save`/`Cancel` in `<ModalDialog.Footer>` (never at the bottom of scrollable body content below the fold).
+- **Inline field errors:** Wire field errors with `role="alert"` (`FormField.Error`, `FieldErrorText`, `CollectionFieldError`); suppress redundant top-level `"Please check the highlighted fields."` banners when every `422 validation.failed` issue is shown inline.
+- **Zero-shift clear controls:** Pin clear controls inside fields with zero layout shift—inset `×` in `FormField.Input`/`Textarea`, and trailing `Clear` text inside `TokenChipInput` (never an `×` clear icon alongside per-chip `×` buttons).
+- **Readings & glyphs:** Format canonical and custom readings with `formatReadingDisplay` dot notation (`た.べます`, never mixed formats like `た.べる` vs. `た（べます）`), omit redundant `Kun`/`On` labels on kana chips, and avoid repeating a kanji glyph beside an emblem already showing it.
+- **Checkboxes:** Reuse `.check-row` (`web/src/styles/components/primitives.css`) for carved squircles, `44×44px` hitboxes, dashed `:disabled`, and `forced-colors` `Highlight`—never custom `<input type="checkbox">` wrapper classes with raw browser checkboxes.
 
-**See also:** [styling-csp.md](./styling-csp.md) · [accessibility-i18n.md](./accessibility-i18n.md) · [shared-logic.md](./shared-logic.md) · [testing.md](./testing.md) · [../SKILL.md](../SKILL.md)
+**See also:** [styling-csp.md](./styling-csp.md) · [accessibility-i18n.md](./accessibility-i18n.md) · [testing.md](./testing.md)
