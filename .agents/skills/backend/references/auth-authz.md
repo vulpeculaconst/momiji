@@ -1,36 +1,42 @@
 # AuthN, AuthZ & Identity Separation
-> Least-privilege authorization model, 4-way identity schema, typed route policies, and drop-in OIDC contract for Momiji.
+> Least-privilege authorization model, 4-way identity schema, and typed route policies for Momiji.
 
-**Read when:** Implementing `internal/authz`, `internal/auth`, `internal/oidc`, route registration in `internal/httpapi`, or user-owned queries.
+**Read when:** Implementing `internal/authz`, `internal/auth`, route registration in `internal/httpapi`, or user-owned queries.
 
 ## Rules
 
-| Do | Don't |
-|---|---|
-| Keep `internal/authz` a pure leaf package: stdlib-only, zero internal imports, zero PII, central `Scope` constants. | Import `http`, `sql`, feature packages, or scatter `Scope` strings across features. |
-| Construct immutable `Actor` (unexported fields) via `NewSessionActor` (full interactive scopes) or `NewAPIKeyActor`. | Export mutable `Actor` fields or forge actors from raw headers/claims. |
-| Reject zero-value `authz.Actor{}` and empty `userID`/`ownerID` in every `internal/authz` check helper (e.g., `RequireScope`, `RequireOwner`); see `internal/authz` for the live API. | Compare `actor.userID == ownerID` without emptiness checks (`"" == ""` bypass). |
-| Pass `actor authz.Actor` explicitly into every feature service method. | Pull actors from `context.Context` outside `internal/httpapi`'s unexported key. |
-| Enforce `Allowed = Authenticated ∧ HasScope ∧ (RoleGrants ∨ Owns ∨ ResourceGrant)` using the live DB role every request. | Cache roles in tokens/cookies or authorize by role or scope alone. |
-| Fail closed on `ScopeSet` (no `*` wildcards) and on malformed/unknown DB `scopes` JSON. | Treat unknown/empty/malformed scopes as allowed or mint admin scopes onto API keys. |
-| Register every route through one of the five typed policy tiers (public, interactive user, curator-or-admin, user-or-API-key with non-admin scope, interactive admin); see `internal/httpapi` and `internal/authz` for exact wrapper/helper identifiers. | Use path-prefix middleware (e.g., `/api/v1/admin/*`) or an API-key blocklist. |
-| Enforce two-layer tenant isolation: service AuthZ + SQL `AND user_id = @user_id`. | Omit `user_id` predicates on tenant rows or return `403` for foreign private IDs. |
+- **Pure stdlib leaf:** Keep `internal/authz` stdlib-only with zero internal imports, zero PII, and central `Scope` constants (never import `http`, `sql`, or feature packages, or scatter `Scope` strings across features).
+- **Immutable `Actor`:** Construct `Actor` with unexported fields only via `NewSessionActor` (full interactive scopes) or `NewAPIKeyActor` (never forge actors from raw headers/claims); reject zero-value `Actor{}` and empty `userID`/`ownerID` in every helper to prevent `"" == ""` bypasses.
+- **Explicit `actor` argument:** Pass `actor authz.Actor` explicitly into every feature service method (never pull actors from `context.Context` outside `internal/httpapi`'s unexported key).
+- **Live combined check:** Enforce `Allowed = Authenticated ∧ HasScope ∧ (RoleGrants ∨ Owns ∨ ResourceGrant)` against the live DB role on every request (never cache roles in tokens/cookies or authorize by role or scope alone).
+- **Fail-closed `ScopeSet`:** Reject `*` wildcards, unknown, empty, or malformed DB `scopes` JSON as denied, and never mint admin scopes onto API keys.
+- **Typed route policy tiers:** Register every route through one of the five typed policy tiers below (not `/api/v1/admin/*` path-prefix middleware or an API-key blocklist); see `internal/httpapi` and `internal/authz`.
+- **Two-layer tenant isolation:** Enforce service AuthZ plus SQL `AND user_id = @user_id` on every tenant row, and return `404` (not `403`) for foreign private IDs.
 
-### `internal/authz` Core & Default-Deny Route Policy
+### `internal/authz` Core & Role Matrix
 - **Types & errors:** `Role` (`user`, `curator`, `admin`), `AuthMethod` (`cookie`, `bearer`, `api_key`), central `Scope` constants (`resource:action`, no `*`), and fail-closed `ScopeSet`. Define authz sentinel errors and a typed missing-scope error for HTTP translation; see `internal/authz`.
-- **Global roles matrix (`user` | `curator` | `admin`):**
-  - `user` creates/edits/nests/shares own **private** resources, subscribes/enrolls/clones visible decks, writes personal overlays, and manages own profile/sessions/SRS.
-  - `curator` adds **publishing decks** (`visibility: "published"`) and canonical lexicon writes (without admin privileges).
-  - `admin` adds instance administration capabilities (user, role, credential, session, invite, and config management; live contract in `api/openapi.yaml`) guarded by self-modification and atomic last-admin protections. Invites can **never** grant `admin` (non-admin roles only, e.g., `user | curator`).
-- **Per-deck sharing & visibility (root collection only; children inherit):** `visibility: private | published` (root only; `published` requires `curator`/`admin`); members `viewer | editor` (root only; `owner` is stored separately and cannot be added as a member or self-subscribe; `editor`/`viewer` can self-leave; `move` requires the same owner; `owner` manages members and deletes; personal overlays are canonical-entry-scoped and never mutate deck content). Per-deck grants feed `ResourceGrant` checks without changing `Actor` or API keys; see `internal/collections` and `api/openapi.yaml` for exact rules and wire codes.
-- **Five architectural policy tiers (default-deny):**
-  1. **Public:** unauthenticated endpoints.
-  2. **Interactive user:** authenticated interactive session only.
-  3. **Curator-or-admin:** interactive session holding `curator` or `admin` role.
-  4. **User-or-API-key (non-admin scope):** interactive session or API key holding the required non-admin `Scope`.
-  5. **Interactive admin:** interactive session holding `admin` role.
-  API keys can never be minted with admin scopes and never reach interactive or admin tiers. See `internal/httpapi` and `internal/authz` for exact wrapper/helper identifiers.
+
+| Role / Grant | Scope | Allowed Capabilities | Hard Limits |
+|---|---|---|---|
+| `user` | Global | Create/edit/nest/share own **private** resources; subscribe/enroll/clone visible decks; personal overlays; own profile/sessions/SRS | Cannot publish decks, write canonical lexicon, or call admin routes |
+| `curator` | Global | All `user` capabilities + **publish decks** (`visibility: "published"`) and canonical lexicon writes | No admin privileges |
+| `admin` | Global | All `curator` capabilities + instance admin (user, role, credential, session, invite, config management; `api/openapi.yaml`) | Self-modification & atomic last-admin guards apply; invites can **never** grant `admin` (`user \| curator` only) |
+| `viewer` / `editor` | Root deck | Resource grant on root collection (`children` inherit); feeds `ResourceGrant` without changing `Actor` or API keys; can self-leave | `owner` is stored separately (cannot be added as member or self-subscribe); `owner` manages members & deletes |
+
+- **Sharing & visibility rules:** `visibility: private | published` applies at root collection only (`published` requires `curator`/`admin`; children inherit); `move` requires the same owner; personal overlays are canonical-entry-scoped and never mutate deck content. See `internal/collections` and `api/openapi.yaml` for exact rules and wire codes.
 - **Demoted admin & last-admin protection:** live DB role re-check immediately denies admin operations with `403` (never escalates), and revoking an admin role leaves existing sessions/keys strictly scoped to current-role authority. Guard admin demotion/disable atomically in one writer tx so the last active `admin` cannot be removed (`RowsAffected() == 1`).
+
+### Route Policy Tiers (Default-Deny)
+
+| Tier | Callers | Required Proof | Notes |
+|---|---|---|---|
+| **1. Public** | Unauthenticated | None | Explicit allowlist only |
+| **2. Interactive user** | Web/bearer session | Authenticated interactive session | API keys never reach this tier |
+| **3. Curator-or-admin** | Web/bearer session | Interactive session + `curator` or `admin` role | Publishing & canonical lexicon writes |
+| **4. User-or-API-key** | Session or API key | Required non-admin `Scope` | API keys cannot hold admin scopes |
+| **5. Interactive admin** | Web/bearer session | Interactive session + `admin` role | API keys never reach this tier |
+
+See `internal/httpapi` and `internal/authz` for exact wrapper/helper identifiers.
 
 ### AuthN & Admin Lifecycle Invariants
 Concrete paths, error subcodes, and flags live in `api/openapi.yaml` and `internal/config`:
@@ -71,14 +77,6 @@ Schema constraints and SQL statements live in `internal/sqlite/migrations/` and 
 - **Last-factor unlink:** execute atomically in one writer tx guarded by remaining factor count (`> 1` remaining for the user) and require `RowsAffected() == 1` (see `internal/sqlite/queries/`).
 - **Password change:** self-service change revokes all *other* sessions while keeping the rotated current session (reset-link confirm revokes **all** sessions). API keys remain valid only for non-admin user scopes while the user is not disabled.
 
-### Drop-In Multi-Provider OIDC (`internal/oidc`) & Mobile Invariants
-Expose a small consumer-owned `auth.ExternalIdentityProvider` interface implemented per configured provider by `internal/oidc` (`coreos/go-oidc/v3` + `golang.org/x/oauth2`), injected into `auth.Service` via a static immutable registry keyed by validated provider ID (live route paths in `api/openapi.yaml`; handshake schema and atomic consumption queries in `internal/sqlite/migrations/` and `internal/sqlite/queries/`):
-- **Provider config & slugs:** validate slugs against `^[a-z0-9][a-z0-9-]{0,31}$` (reserve `"providers"`, lowercase exact match only) at startup and per request; unknown, malformed, or disabled `{provider}` returns `404` (`APIError`). Refuse startup on invalid/duplicate slug, empty `displayName`, missing credentials, non-`https://` issuer (or userinfo/query/fragment), or duplicate/ambiguous issuer (lowercase scheme/host with trailing `/` trimmed for uniqueness; exact string compare at runtime). Never build outbound URLs, SQL identifiers, or log labels from raw `{provider}`.
-- **Public discovery:** optional public discovery endpoint (e.g., `GET /api/v1/auth/oidc/providers`, public tier, `Cache-Control: no-store`) returns only each enabled provider's opaque ID and `displayName` (`[]` when none enabled, disabled omitted; zero `client_id`, secrets, `issuer`, endpoints, or upstream status/errors).
-- **Start, callback & mix-up defense:** initiate via a CSRF-protected `POST` start route (e.g., `POST /api/v1/auth/oidc/{provider}/start`, avoids CSP `form-action 'self'`; bans `Idempotency-Key`), using `response_mode=query`, PKCE `S256`, and a unique per-provider `redirect_uri` built from the configured public base URL (`internal/config`) + validated provider ID (sent on authorize and token requests). Persist handshake state server-side with validated provider ID, pinned issuer, hashed state, nonce, PKCE verifier, browser-binding hash, and purpose (login vs link). On the callback route (e.g., `GET /api/v1/auth/oidc/{provider}/callback`), reject duplicate `code`/`state`/`iss`; match `iss` exact byte-for-byte when present (and require it when discovery advertises `authorization_response_iss_parameter_supported: true`); assert stored handshake provider ID and pinned issuer match the route provider before token exchange. Atomically consume the unexpired handshake matching hashed state, binding hash, and provider ID **before** token exchange; return one fixed error enum on mismatch (log specific reason at `Warn` with validated provider ID only).
-- **Claims, crypto & errors:** pin static issuers; set `SupportedSigningAlgs` to `RS256`/`ES256`/`EdDSA` (never `none`/`HS*`); verify `iss`, `aud`, `azp`, `exp`, `iat`, `nbf`, `nonce`, and `sub`—never skip checks. Map callback errors to fixed enums (never reflect `error_description`).
-- **Linking, rename & unlink:** never auto-link by email. Link flows bind the authenticated user, active session, target provider, and link purpose with step-up (`auth_time` ≤ 5–10 min or re-auth); re-verify active session and enabled user on callback. Return `409` without leaking owner if `(provider, issuer, subject)` belongs to another user. Never overwrite local email when `email_verified != true`. Resolve `displayName`/`configured` on reads by canonical issuer (neutral fallback if removed), and unlink strictly by opaque identity record ID so renamed/removed providers remain unlinkable.
-- **Isolation, outbound safety & redirects:** give each provider its own JWKS cache, `singleflight.Group`, refresh `rate.Limiter`, and bounded HTTPS-only HTTP client timeouts/size caps (no redirects to non-`https://`). Run discovery lazily per provider with `singleflight` + negative-cache backoff so one down IdP returns `503` + `Retry-After` only for itself without blocking startup or other providers; verify discovered `issuer` matches pinned `issuer` and endpoints use `https://`, and confirm a matching unexpired handshake exists before triggering cold discovery on `/callback`. Validate `returnTo` (wire `camelCase`) with `url.Parse` rejecting `\`, `%2f`, `%5c`, control chars, `Scheme`, `Host`, `User`, and `Opaque`.
-- **Expo mobile:** store tokens in `expo-secure-store`, use HTTPS Universal/App Links + PKCE `S256` (no `client_secret`), support per-device session revocation, and disable cookie jar reuse on Bearer requests.
+Multi-provider OIDC protocol & open decisions live in [oidc.md](./oidc.md).
 
-**See also:** [security-hardening.md](./security-hardening.md) · [domain-service.md](./domain-service.md) · [BACKEND.md](../../../../docs/architecture/BACKEND.md)
+**See also:** [oidc.md](./oidc.md) · [security-hardening.md](./security-hardening.md) · [domain-service.md](./domain-service.md)

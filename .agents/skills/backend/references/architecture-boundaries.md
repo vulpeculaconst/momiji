@@ -5,16 +5,14 @@
 
 ## Rules
 
-| Do | Don't |
-|---|---|
-| Put domain cores, ports, and services in `internal/<feature>/` (one cohesive package per vertical domain). | Colocate HTTP handlers, SQL queries, and domain logic in one package or split features into per-feature domain/http/storage subpackages. |
-| Hide generated `sqlc` output under `internal/sqlite/internal/sqlcgen` so Go's compiler blocks external imports. | Export `sqlcgen` row types, leak them via `:=`, or place generated SQL outside `internal/sqlite/internal/`. |
-| Default every internal package to `internal/`; reserve `pkg/` for zero-internal-dep, public reusable packages. | Drop app-specific helpers or internal domain packages into `pkg/`. |
-| Wire adapters and concrete dependencies once in `cmd/momiji`. | Instantiate SQLite pools, HTTP clients, or adapters inside feature packages or `init()`. |
-| Keep `cmd/openapi` DB-free: depend only on stdlib, `internal/httpapi`, and `huma/v2`. | Import `database/sql`, `modernc.org/sqlite`, or `internal/sqlite` from `cmd/openapi`. |
-| Communicate across features in a strict DAG via narrow consumer-defined interfaces and local types. | Create circular feature imports or import another feature's concrete `Store`. |
-| Put composite read-model ports in `internal/httpapi` or a dedicated read-only feature package, backed by SQL in `internal/sqlite`. | Compose dashboard screens via N+1 sequential calls across multiple feature services. |
-| Enforce all package-level `depguard` rules below with zero filename globs. | Rely on naming conventions or per-file review comments to prevent layer leaks. |
+- **Vertical domain packages:** Put domain cores, ports, and services in `internal/<feature>/` as one cohesive package per vertical domain (never colocate HTTP handlers, SQL queries, and domain logic in one package, and never split features into per-feature `domain`/`http`/`storage` subpackages).
+- **`sqlcgen` privacy:** Keep generated `sqlc` output under `internal/sqlite/internal/sqlcgen` so Go's compiler blocks external imports (never export `sqlcgen` row types or leak them via `:=`).
+- **Package visibility:** Default every package to `internal/`; reserve `pkg/` strictly for zero-internal-dep, public reusable packages (not app-specific helpers or internal domain packages).
+- **Single composition root:** Wire concrete dependencies (SQLite pools, HTTP clients, adapters) once in `cmd/momiji` (never inside feature packages or `init()`).
+- **DB-free `cmd/openapi`:** Depend only on stdlib, `internal/httpapi`, and `huma/v2` (never import `database/sql`, `modernc.org/sqlite`, or `internal/sqlite`).
+- **Acyclic cross-feature calls:** Communicate across features in a strict DAG via narrow consumer-defined interfaces and local types (never create circular imports or import another feature's concrete `Store`).
+- **Composite read models:** Put composite read-model ports in `internal/httpapi` or a dedicated read-only feature package, backed by SQL in `internal/sqlite` (never compose screens via N+1 sequential calls across multiple feature services).
+- **Automated boundary checks:** Enforce all package-level `depguard` rules below with zero filename globs rather than relying on naming conventions or review comments.
 
 ### Directory Layout
 

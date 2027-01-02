@@ -6,12 +6,20 @@
 ## Routing, Casing & Status Deltas
 
 - **Wire casing:** use **`camelCase`** for **all** JSON request/response keys and query parameters (e.g., `requestId`, `nextCursor`, `displayName`). Only enum values use `snake_case`, and error `code` values use dot-namespaced `snake_case`.
-- **Resource layout:** version under `/api/v1` with plural nouns and prefer shallow paths (≤ 1 level of nesting by default, e.g., `/collections/{id}`, `/cards/{id}`); nest deeper only when a child resource is strictly parent-scoped with no standalone identity (avoid gratuitous nesting when a flat ID route is cleaner), and never use RPC verbs (e.g., `/getCollection`). Inspect `api/openapi.yaml` as the source of truth for live routes and any legacy body-key exceptions.
-- **Action & state sub-resources:** use `PUT` for idempotent state placement (e.g., `PUT /api/v1/srs/enrollments/{collectionId}`), `POST` sub-resources for transitions (e.g., `POST /api/v1/collections/{id}/clone`), and keep targeted `DELETE` routes (e.g., `DELETE /api/v1/me/sessions/{id}`) distinct from bulk `POST` revoke sub-resources (see `api/openapi.yaml`). Multi-provider OIDC discovery/callback rules live in [auth-authz.md](./auth-authz.md).
-- **Non-obvious status codes:**
-  - `201` + `Location` for creates; `204` for deletes or bodyless actions.
-  - `400` for malformed JSON, syntax errors, or invalid/mismatched cursors; `422` for well-formed input failing domain or field validation (including unknown `sort` keys).
-  - `413` over body cap, `415` wrong `Content-Type`, and `429` / `503` with `Retry-After` for rate limits or overload.
+- **Resource layout:** version under `/api/v1` with plural nouns and prefer shallow paths (≤ 1 level of nesting by default, e.g., `/collections/{id}`, `/cards/{id}`); nest deeper only when a child resource is strictly parent-scoped with no standalone identity (avoid gratuitous nesting when a flat ID route is cleaner), and never use RPC verbs (e.g., `/getCollection`). Inspect `api/openapi.yaml` as the source of truth for live routes and any legacy body-key exceptions. Multi-provider OIDC discovery/callback rules live in [auth-authz.md](./auth-authz.md).
+
+| When | Method & Status | Notes |
+|---|---|---|
+| Idempotent state placement | `PUT` | e.g., `PUT /api/v1/srs/enrollments/{collectionId}` |
+| State transition / action | `POST` sub-resource | e.g., `POST /api/v1/collections/{id}/clone` |
+| Targeted removal | `DELETE` | Keep distinct from bulk `POST` revoke sub-resources (e.g., `DELETE /api/v1/me/sessions/{id}`; see `api/openapi.yaml`) |
+| Resource created | `201` | Include `Location` header |
+| Delete or bodyless action | `204` | No response body |
+| Malformed JSON, syntax error, or invalid/mismatched cursor | `400` | Request cannot be parsed or cursor mismatches `sort` |
+| Well-formed input failing domain or field validation | `422` | Includes unknown `sort` keys |
+| Body exceeds size cap | `413` | Rejected before parsing |
+| Wrong `Content-Type` | `415` | Unsupported media type |
+| Rate limited or overloaded | `429` / `503` | Include `Retry-After` header |
 
 ## Canonical `APIError` Envelope
 
@@ -32,13 +40,22 @@ Clients own copy translation (`packages/core/src/i18n/errors.ts` resolves `err.c
 
 ## Cursor Pagination, Sorting & Idempotency
 
-- **Pagination:** cursor-only (`cursor` opaque base64url encoding sort key + tie-breaker ID, plus `limit` with default e.g. `25`, hard cap e.g. `100`; no unbounded lists or SQL `OFFSET`). Validate that `cursor` is length-capped, decodes cleanly, and matches the active `sort` key—return `400` on any mismatch or malformed token. Response shape: `{ "items": [...], "total": <int>, "nextCursor"?: <string> }` (`nextCursor` **omitted** at end of list—never `null`; bounded/short lists return `{ items, total }`).
+- **Pagination:** cursor-only (`cursor` opaque base64url encoding sort key + tie-breaker ID, plus `limit` with default e.g. `25`, hard cap e.g. `100`; no unbounded lists or SQL `OFFSET`). Validate that `cursor` is length-capped, decodes cleanly, and matches the active `sort` key—return `400` on any mismatch or malformed token. Omit `nextCursor` at end of list (never `null`); bounded/short lists return `{ items, total }`:
+
+```json
+{
+  "items": [],
+  "total": 42,
+  "nextCursor": "eyJ..."
+}
+```
+
 - **Filtering & sorting:** explicit `camelCase` query params (e.g., `status`, `collectionId`) and allowlisted `sort` enum (`snake_case` values) mapped via `switch`. Reject unknown sort keys with `422`.
 - **Idempotency:** use the bounded `Idempotency-Key` header (e.g., ≤ 128 ASCII chars) for new retry-sensitive non-credential mutations (e.g., offline review sync)—**banned** on credential/token-issuance endpoints (e.g., OIDC start). Consult `api/openapi.yaml` for legacy body-key idempotency exceptions (e.g., `attemptKey`). Scope keys to `(user_id, route_pattern, key)` with a SHA-256 hash of the canonical request body:
-  - Atomically claim the row inside a transaction (`in_progress` → `completed`); reject concurrent duplicate claims with `409`.
-  - Return `409` (`resource.conflict`) if the same key is reused with a different body hash.
-  - Re-check live AuthZ before replaying any stored response.
-  - Do **not** cache `429` or `5xx` responses; prune expired records on a TTL schedule.
+  1. Atomically claim the row inside a transaction (`in_progress` → `completed`); reject concurrent duplicate claims with `409`.
+  2. Return `409` (`resource.conflict`) if the same key is reused with a different body hash.
+  3. Re-check live AuthZ before replaying any stored response.
+  4. Do **not** cache `429` or `5xx` responses; prune expired records on a TTL schedule.
 
 ## OpenAPI 3.1 Evolution & DTO Hygiene
 

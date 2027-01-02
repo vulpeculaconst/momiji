@@ -22,6 +22,7 @@ How-to guide for Momiji's Go backend. For locked architecture decisions and *why
 | 3 | [`rest-api-dx.md`](references/rest-api-dx.md) | Designing `/api/v1` endpoints, `camelCase` DTOs, `APIError`, cursor pagination, idempotency, or OpenAPI 3.1 DX. |
 | 4 | [`domain-service.md`](references/domain-service.md) | Building `internal/<feature>/` entities, value objects, invariants, or compute-before-write services. |
 | 5 | [`auth-authz.md`](references/auth-authz.md) | Implementing `internal/authz`, `Actor`, scopes, 4-way identity schema, route policies, tenancy, or OIDC drop-in. |
+| 5 | [references/oidc.md](./references/oidc.md) | Designing or implementing multi-provider OIDC (pre-implementation protocol baseline). |
 | 5 | [`security-hardening.md`](references/security-hardening.md) | Handling credentials, token hashing, CSRF, cookies, Argon2id, rate limits, or CSP/security headers. |
 | 5 | [`config.md`](references/config.md) | Adding or modifying `internal/config`, YAML/JSON config schemas, `MOMIJI_*` env vars, `*_FILE` secrets, `momiji config` CLI, or startup guards. |
 | 6 | [`sqlite-storage.md`](references/sqlite-storage.md) | Creating Goose migrations, `sqlc` queries, split reader/writer pools, pragmas, `STRICT` tables, row mappers, or transactions. |

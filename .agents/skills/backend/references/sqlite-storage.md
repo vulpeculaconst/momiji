@@ -26,16 +26,32 @@ Note: `synchronous(NORMAL)` balances WAL throughput against a narrow OS power-lo
 
 - **ER modeling & normalization:** normalize schemas to **3NF by default** (one table per entity, explicit join tables for M:N relationships, `REFERENCES` foreign keys with deliberate `ON DELETE` actions, zero duplicated mutable attributes or comma-separated IDs). Denormalize or store structured JSON columns only when intentionally justified (e.g., nested document ASTs, small closed value lists, or FTS5 search projections) with clear ownership/sync invariants.
 - **Table definitions:** mark new tables **`STRICT`**; use opaque `TEXT` IDs (UUIDv7/ULID/CSPRNG) and UTC Unix epoch **`INTEGER`** timestamps (mapped to `time.Time` in `internal/sqlite` and ISO 8601 UTC on the HTTP wire).
-- **Indexes & uniqueness:** enforce active subsets with partial indexes (`WHERE revoked_at IS NULL`) and login identifiers with a **case-insensitive `UNIQUE` index** on the normalized value. Avoid `NULL` in `UNIQUE` indexes (`NULL != NULL`; use `''` or `COALESCE` expression indexes).
-- **Goose provider:** create forward-only migrations with `make migrate-create NAME=add_kanji`, embed via `//go:embed migrations/*.sql`, and execute via `goose.NewProvider(goose.DialectSQLite3, writerDB, migrationsFS)` (zero package globals) before binding listeners. Never edit already-applied migrations. Add `-- +goose NO TRANSACTION` for FK table-rebuild migrations (`PRAGMA foreign_keys = OFF` requires running outside a transaction).
+- **Indexes & uniqueness:** enforce active subsets with partial indexes (`WHERE revoked_at IS NULL`) and login identifiers with a **case-insensitive `UNIQUE` index** on the normalized value.
+- **Goose provider:** create forward-only migrations with `make migrate-create NAME=add_kanji`, embed via `//go:embed migrations/*.sql`, and execute via `goose.NewProvider(goose.DialectSQLite3, writerDB, migrationsFS)` (zero package globals) before binding listeners. Never edit already-applied migrations.
 
 ## `sqlc` Query Hygiene & Error Mapping
 
-- **Keyset pagination:** write a separate indexed query per `(sort_by, direction)` matching every tuple comparison column and `ORDER BY` direction identically; never use `CASE WHEN` in `ORDER BY`.
-- **Bounds & escaping:** validate `1 <= limit <= maxLimit` in Go before querying (SQLite treats `LIMIT -1` as unbounded!). Escape `LIKE` wildcards (`%`, `_`, `\`) and specify `ESCAPE '\'`.
+- **Keyset pagination:** write a separate indexed query per `(sort_by, direction)` matching every tuple comparison column and `ORDER BY` direction identically.
 - **Full-text & JSON search:** index extracted plain text (e.g., via `pkg/richtext`) in FTS5 virtual tables for text search, and harden any `json_tree` `LIKE` fallback with bound parameters and `ESCAPE '\'`.
 - **Tenant mutations:** use `:execrows` and verify `RowsAffected() == 1` on tenant-scoped `UPDATE`/`DELETE` statements (`AND user_id = @user_id`), returning domain `ErrNotFound` when `0`.
-- **Error mapping:** translate `errors.Is(err, sql.ErrNoRows)` → domain `ErrNotFound`, and inspect `*sqlite.Error` extended codes from `modernc.org/sqlite/lib` (e.g., `SQLITE_CONSTRAINT_UNIQUE`, `FOREIGNKEY`, `CHECK`) → domain conflict/validation errors inside `internal/sqlite/`. Run `make generate` after any migration or `.sql` change.
+- **Regeneration:** run `make generate` after any migration or `.sql` change.
+
+| Trap | Rule |
+|---|---|
+| `LIMIT -1` is unbounded | Validate `1 <= limit <= maxLimit` in Go before querying. |
+| `NULL != NULL` in `UNIQUE` | Avoid `NULL` in `UNIQUE` indexes; use `''` or `COALESCE` expression indexes. |
+| `CASE WHEN` in `ORDER BY` | Defeats indexes; write one indexed query per `(sort_by, direction)`. |
+| Unescaped `LIKE` wildcards | Escape `%`, `_`, and `\` in Go and specify `ESCAPE '\'` (including `json_tree` fallbacks). |
+| FK rebuild in a transaction | Add `-- +goose NO TRANSACTION` (`PRAGMA foreign_keys = OFF` requires running outside a transaction). |
+
+Translate SQLite failures to domain errors inside `internal/sqlite/`, inspecting `*sqlite.Error` extended codes from `modernc.org/sqlite/lib`:
+
+| SQLite Error | Domain Error |
+|---|---|
+| `errors.Is(err, sql.ErrNoRows)` | `ErrNotFound` |
+| `SQLITE_CONSTRAINT_UNIQUE` | Domain conflict error |
+| `SQLITE_CONSTRAINT_FOREIGNKEY` | Domain conflict / validation error |
+| `SQLITE_CONSTRAINT_CHECK` | Domain validation error |
 
 ## Atomic Transactions, Throttling & Pruning
 

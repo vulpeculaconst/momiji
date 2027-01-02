@@ -13,4 +13,23 @@
 - **File layout & size:** name files after their concept (`deck.go`, `enrollment.go`, `errors.go`); never create `utils.go`, `helpers.go`, `common.go`, `models.go`, or `types.go`. Split files around `~200–300` lines or when a file holds `>3` distinct concerns (do not pre-split tiny helpers).
 - **Doc comments:** start every exported symbol's doc comment with its exact name (`// Service manages ...`), documenting contract, invariants, and ownership rather than restating the signature.
 
+```go
+// Store persists decks for Service.
+type Store interface {
+	GetByID(ctx context.Context, id string) (Deck, error)
+	Save(ctx context.Context, d Deck) error
+}
+
+// NewService constructs a Service with required dependencies.
+func NewService(store Store) *Service {
+	if store == nil {
+		panic("deck: nil store")
+	}
+	return &Service{store: store}
+}
+
+// Rename updates a deck's title after validating ownership and invariants.
+func (s *Service) Rename(ctx context.Context, req RenameRequest) (RenameResult, error) { /* ... */ }
+```
+
 **See also:** [architecture-boundaries.md](./architecture-boundaries.md) · [domain-service.md](./domain-service.md) · [errors.md](./errors.md)

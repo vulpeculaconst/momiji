@@ -5,13 +5,9 @@
 
 ## Rules
 
-| Do | Don't |
-|---|---|
-| Define sentinel errors for fixed conditions and typed errors for structured context (e.g., `ErrNotFound`, `ValidationError`) in `internal/authz` and owning `internal/<feature>` packages. | Embed HTTP status codes, JSON tags, or Huma/transport types inside domain or storage packages. |
-| Keep wrapped errors free of PII and secrets; sanitize `*url.Error` in outbound HTTP/OIDC adapters (e.g., `internal/oidc`). | Embed emails, tokens, raw query strings, codes, or URLs in error messages. |
-| Translate `sql.ErrNoRows` and unique/FK constraints to domain errors inside `internal/sqlite`. | Leak `sql.ErrNoRows`, SQLite error codes, table names, or constraint strings upward. |
-| Translate all domain/authz errors to `APIError` `huma.StatusError` once in `internal/httpapi/errors.go`. | Build ad-hoc error payloads in handlers or leak raw `err.Error()` on `5xx`. |
-| Follow **handle or return—never log AND return**. | Log in a repo/service and return the error upward, or double-log `401`/`403` in both middleware and mapper. |
+- **Keep domain errors transport-free:** Define sentinel errors for fixed conditions and typed errors for structured context (e.g., `ErrNotFound`, `ValidationError`) in `internal/authz` and owning `internal/<feature>` packages without HTTP status codes, JSON tags, or Huma/transport types, keeping domain and storage layers decoupled from HTTP.
+- **Keep error messages secret-free and sanitized:** Keep wrapped errors free of emails, tokens, raw query strings, codes, and URLs, and sanitize `*url.Error` in outbound HTTP/OIDC adapters (e.g., `internal/oidc`) because `net/http` embeds full request URLs and query strings inside transport errors.
+- **Return generic `5xx` messages:** Never leak raw `err.Error()` on unhandled `5xx` responses—emit a generic `APIError` message from `internal/httpapi/errors.go` and log the underlying error once at `Error`.
 
 ### HTTP Status-Class Mapping & Wire Code Naming
 
@@ -33,12 +29,22 @@ Errors serialize as Momiji's **`APIError`** (`application/json`: `code`, `messag
 
 **Single source of truth:** define domain/authz errors in `internal/authz` and owning `internal/<feature>` packages, map them in `internal/httpapi/errors.go`, expose the live wire contract in `api/openapi.yaml`, and maintain localized client copy in `packages/core/src/i18n/`.
 
-- **Single worked example (`errors.As` → structured `issues`):** map `*authz.MissingScopeError` under `auth.insufficient_scope` by attaching `Issue{Field: "scope", Code: "auth.missing_scope", Params: map[string]any{"scope": missingScope.Scope}}`. Follow the same `errors.As` pattern for other typed domain errors without leaking internal details.
-- **Unhandled `500` fallback:** emit `slog.ErrorContext` with `component`, `operation`, `route`, `method`, and `err`; return a generic message with zero internal details.
+**Single worked example (`errors.As` → structured `issues`):** follow this pattern for typed domain errors without leaking internal details:
 
-### Handle-or-Return & `Warn` Ownership
-- **Repo / service:** return wrapped errors without logging; sanitize `*url.Error` in outbound HTTP/OIDC adapters (e.g., `internal/oidc`) so raw query strings, codes, or tokens never enter `err.Error()`.
-- **Boundary:** auth middleware emits `Warn` for token/CSRF denials it rejects directly; `internal/httpapi/errors.go` emits `Warn` for service-returned `401`/`403` and `Error` for unexpected `5xx`—never both for the same request.
-- **Exception:** swallowed non-fatal best-effort operations are handled, so log at `Warn` (or `Debug` if routine).
+```go
+var missingScope *authz.MissingScopeError
+if errors.As(err, &missingScope) {
+	return newAPIError(http.StatusForbidden, "auth.insufficient_scope",
+		Issue{Field: "scope", Code: "auth.missing_scope", Params: map[string]any{"scope": missingScope.Scope}})
+}
+```
+
+### Handle-or-Return & Layer Ownership
+
+| Layer | Responsibility | Logs? | Never |
+|---|---|---|---|
+| `internal/sqlite` / `internal/<feature>` | Translate `sql.ErrNoRows` and unique/FK constraints to domain errors (`internal/sqlite`); return wrapped domain/authz errors upward; sanitize `*url.Error` in outbound adapters. | No (except swallowed non-fatal best-effort ops at `Warn`, or `Debug` if routine) | Log **and** return; leak `sql.ErrNoRows`, SQLite error codes, table names, or constraint strings upward. |
+| Auth middleware (`internal/httpapi`) | Reject token/CSRF denials directly before handlers run. | `Warn` once for denials it rejects | Double-log `401`/`403` that also pass through `errors.go`. |
+| `internal/httpapi/errors.go` | Translate all domain/authz errors to `APIError` `huma.StatusError` once. | `Warn` for service-returned `401`/`403`; `Error` (`component`, `operation`, `route`, `method`, `err`) for unhandled `5xx` | Build ad-hoc error payloads in handlers; leak raw `err.Error()` on `5xx` (generic message only); double-log middleware rejections. |
 
 **See also:** [rest-api-dx.md](./rest-api-dx.md) · [logging.md](./logging.md) · [BACKEND.md](../../../../docs/architecture/BACKEND.md)
