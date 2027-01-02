@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.0-alpha.13](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.12...v0.1.0-alpha.13) (2027-01-02)
+
+
+### Features
+
+* **collections,srs:** add Remove from Study flow, learner-friendly copy, and review fixes ([ce49700](https://github.com/vulpeculaconst/momiji/commit/ce49700df78e8051a99c71f391e6af838b767f61))
+* **collections:** add Enroll, status badges, and overflow menu to hub rows ([fe7ede4](https://github.com/vulpeculaconst/momiji/commit/fe7ede496bee6d402fa2fae2b8364ce72bae69ff))
+* **ui,collections:** add animated Collapsible primitive and prioritize SRS panel ([6d73b63](https://github.com/vulpeculaconst/momiji/commit/6d73b63f61b7a84ba71b86996e0b1f89b0885a32))
+* **ui,react:** add Menu.Item link support and shared collection hooks ([da23693](https://github.com/vulpeculaconst/momiji/commit/da236939abf44cc1f3b54a1548096aaf59337fd2))
+
+
+### Refactoring
+
+* **collections:** share deck overflow menu and export action ([c2032a1](https://github.com/vulpeculaconst/momiji/commit/c2032a1262fb38e2e2d76021a8f347bee73ae4bc))
+
 ## [0.1.0-alpha.12](https://github.com/vulpeculaconst/momiji/compare/v0.1.0-alpha.11...v0.1.0-alpha.12) (2026-12-30)
 
 
